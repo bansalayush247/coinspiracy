@@ -579,16 +579,30 @@ function paintSurface(ctx: Ctx, t: string, c: number, r: number, sand: boolean):
     return;
   }
   if (t === 'd' || t === 'M') {
-    tile(jitter(DIRT, rand, 0.07));
-    for (let i = 0; i < 18; i++) {
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(70,50,35,0.35)' : 'rgba(230,210,170,0.25)';
-      ctx.fillRect(c + rand(), r + rand(), 0.04, 0.03);
+    tile(jitter(DIRT, rand, 0.06));
+    // Soft compacted gravel patches and pebbles.
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(72,56,42,0.14)' : 'rgba(218,200,172,0.14)';
+      ctx.beginPath();
+      ctx.ellipse(c + 0.15 + rand() * 0.7, r + 0.15 + rand() * 0.7, 0.14 + rand() * 0.14, 0.08 + rand() * 0.08, rand() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
     }
-    // Tyre tracks across the tip.
-    if ((c + r) % 5 === 0) {
-      ctx.fillStyle = 'rgba(60,45,30,0.18)';
-      ctx.fillRect(c, r + 0.3, 1, 0.08);
-      ctx.fillRect(c, r + 0.6, 1, 0.08);
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = rand() > 0.45 ? 'rgba(65,50,38,0.3)' : 'rgba(226,208,176,0.24)';
+      ctx.beginPath();
+      ctx.arc(c + rand(), r + rand(), 0.018 + rand() * 0.014, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Subtle worn wheel ruts across the yard.
+    if ((c + r) % 4 === 0) {
+      ctx.strokeStyle = 'rgba(64,48,34,0.15)';
+      ctx.lineWidth = 0.055;
+      ctx.beginPath();
+      ctx.moveTo(c, r + 0.34);
+      ctx.quadraticCurveTo(c + 0.5, r + 0.31, c + 1, r + 0.34);
+      ctx.moveTo(c, r + 0.66);
+      ctx.quadraticCurveTo(c + 0.5, r + 0.63, c + 1, r + 0.66);
+      ctx.stroke();
     }
     return;
   }
@@ -1228,23 +1242,38 @@ export function drawBuilding(g: G, b: CityBuilding): void {
     }
     case 'fishMarket':
     case 'warehouse': {
-      prism(g, x0, y0, x1, y1, 0, b.height, wall);
-      // Corrugated siding, with a street entrance at the fish hall.
-      g.lineStyle(1 * ART_SCALE, shade(wall, 0.25), 0.6);
+      // Concrete foundation plinth + corrugated siding.
+      prism(g, x0 - 0.03, y0 - 0.03, x1 + 0.03, y1 + 0.03, 0, 8, 0x7c7872);
+      prism(g, x0, y0, x1, y1, 8, b.height, wall);
+      g.lineStyle(1 * ART_SCALE, shade(wall, 0.25), 0.55);
       for (let x = x0 + 0.2; x < x1; x += 0.25) {
-        const a = P(x, y1, 0);
+        const a = P(x, y1, 8);
         const z = P(x, y1, b.height);
         g.lineBetween(a.x, a.y, z.x, z.y);
       }
       const mid = (x0 + x1) / 2;
       if (b.kind === 'fishMarket') drawFacadeDoor(g, b);
-      else fan(g, shade(wall, 0.35), [P(mid - 0.8, y1 + 0.01, 0), P(mid + 0.8, y1 + 0.01, 0), P(mid + 0.8, y1 + 0.01, b.height * 0.6), P(mid - 0.8, y1 + 0.01, b.height * 0.6)]);
-      // A shallow gable roof along the long side.
+      else {
+        // Framed roller-shutter loading bay.
+        fan(g, 0x3b3d42, [P(mid - 0.85, y1 + 0.01, 0), P(mid + 0.85, y1 + 0.01, 0), P(mid + 0.85, y1 + 0.01, b.height * 0.64), P(mid - 0.85, y1 + 0.01, b.height * 0.64)]);
+        fan(g, shade(wall, 0.36), [P(mid - 0.75, y1 + 0.02, 0), P(mid + 0.75, y1 + 0.02, 0), P(mid + 0.75, y1 + 0.02, b.height * 0.58), P(mid - 0.75, y1 + 0.02, b.height * 0.58)]);
+        g.lineStyle(1 * ART_SCALE, 0x2c2e33, 0.55);
+        for (let z = 10; z < b.height * 0.56; z += 9) {
+          const l = P(mid - 0.75, y1 + 0.03, z);
+          const r = P(mid + 0.75, y1 + 0.03, z);
+          g.lineBetween(l.x, l.y, r.x, r.y);
+        }
+      }
+      // A shallow gable roof along the long side with ridge trim.
       const cy = (y0 + y1) / 2;
       const rise = 34;
       fan(g, shade(roof, 0.2), [P(x0 - 0.1, y0 - 0.1, b.height), P(x1 + 0.1, y0 - 0.1, b.height), P(x1 + 0.1, cy, b.height + rise), P(x0 - 0.1, cy, b.height + rise)]);
       fan(g, shade(wall, 0.1), [P(x1, y0, b.height), P(x1, y1, b.height), P(x1, cy, b.height + rise)]);
       fan(g, lit(roof, 0.08), [P(x0 - 0.1, y1 + 0.1, b.height), P(x1 + 0.1, y1 + 0.1, b.height), P(x1 + 0.1, cy, b.height + rise), P(x0 - 0.1, cy, b.height + rise)]);
+      g.lineStyle(2 * ART_SCALE, lit(roof, 0.25), 0.9);
+      const r0 = P(x0 - 0.1, cy, b.height + rise);
+      const r1 = P(x1 + 0.1, cy, b.height + rise);
+      g.lineBetween(r0.x, r0.y, r1.x, r1.y);
       return;
     }
     case 'arcade': {
@@ -1277,13 +1306,42 @@ export function drawBuilding(g: G, b: CityBuilding): void {
       drawFacadeDoor(g, b);
       return;
     case 'gatehouse': {
-      prism(g, x0 + 1, y0 + 1, x0 + 3, y0 + 3, 0, b.height, 0x8a8070);
-      windows(g, { c0: x0 + 1, r0: y0 + 1, c1: x0 + 2, r1: y0 + 2 }, 0, b.height, b.seed, 0x6a7e94);
-      flatRoof(g, { c0: x0 + 1, r0: y0 + 1, c1: x0 + 2, r1: y0 + 2 }, b.height, 0x5a5048, b.seed);
-      // A sign over the yard: GULLMOOR.
-      const s = P(x1, (y0 + y1) / 2, 70);
-      g.fillStyle(0xe0b84a, 1);
-      g.fillRect(s.x - 46 * ART_SCALE, s.y - 10 * ART_SCALE, 92 * ART_SCALE, 18 * ART_SCALE);
+      const gx0 = x0 + 0.9;
+      const gy0 = y0 + 0.9;
+      const gx1 = x0 + 3.1;
+      const gy1 = y0 + 3.1;
+      // Stone plinth & warm brick watchman cabin.
+      prism(g, gx0 - 0.06, gy0 - 0.06, gx1 + 0.06, gy1 + 0.06, 0, 10, 0x746d66);
+      prism(g, gx0, gy0, gx1, gy1, 10, b.height, 0x9b8c7a);
+      // Warm-lit watchman window and timber cabin door.
+      fan(g, 0x4d3b31, [P(gx0 + 0.35, gy1 + 0.02, 10), P(gx0 + 0.95, gy1 + 0.02, 10), P(gx0 + 0.95, gy1 + 0.02, 54), P(gx0 + 0.35, gy1 + 0.02, 54)]);
+      fan(g, 0x6b503e, [P(gx0 + 0.42, gy1 + 0.03, 12), P(gx0 + 0.88, gy1 + 0.03, 12), P(gx0 + 0.88, gy1 + 0.03, 51), P(gx0 + 0.42, gy1 + 0.03, 51)]);
+      fan(g, 0x434d59, [P(gx0 + 1.2, gy1 + 0.02, 24), P(gx0 + 1.88, gy1 + 0.02, 24), P(gx0 + 1.88, gy1 + 0.02, 50), P(gx0 + 1.2, gy1 + 0.02, 50)]);
+      fan(g, 0xffd27a, [P(gx0 + 1.26, gy1 + 0.03, 27), P(gx0 + 1.82, gy1 + 0.03, 27), P(gx0 + 1.82, gy1 + 0.03, 47), P(gx0 + 1.26, gy1 + 0.03, 47)], 0.92);
+      // Pitched corrugated metal roof with overhanging eaves.
+      const gcy = (gy0 + gy1) / 2;
+      const gr = 24;
+      fan(g, shade(0x5d676f, 0.22), [P(gx0 - 0.16, gy0 - 0.16, b.height), P(gx1 + 0.16, gy0 - 0.16, b.height), P(gx1 + 0.16, gcy, b.height + gr), P(gx0 - 0.16, gcy, b.height + gr)]);
+      fan(g, 0x877868, [P(gx1, gy0, b.height), P(gx1, gy1, b.height), P(gx1, gcy, b.height + gr)]);
+      fan(g, lit(0x5d676f, 0.12), [P(gx0 - 0.16, gy1 + 0.16, b.height), P(gx1 + 0.16, gy1 + 0.16, b.height), P(gx1 + 0.16, gcy, b.height + gr), P(gx0 - 0.16, gcy, b.height + gr)]);
+      // Weighbridge barrier post & striped arm at the yard edge.
+      prism(g, gx1 + 0.15, gy1 - 0.15, gx1 + 0.32, gy1 + 0.02, 0, 30, 0xd8a33a);
+      const b0 = P(gx1 + 0.24, gy1 - 0.06, 26);
+      const b1 = P(gx1 + 1.35, gy1 - 0.06, 26);
+      g.lineStyle(4 * ART_SCALE, 0xd64b3a, 1);
+      g.lineBetween(b0.x, b0.y, b1.x, b1.y);
+      g.lineStyle(4 * ART_SCALE, 0xf6f0e4, 1);
+      g.lineBetween((b0.x + b1.x) * 0.5, (b0.y + b1.y) * 0.5, b1.x, b1.y);
+      // Timber-framed Gullmoor signboard on two posts.
+      const sx = x1 - 0.35;
+      const sy = (y0 + y1) / 2;
+      prism(g, sx - 0.32, sy - 0.04, sx - 0.24, sy + 0.04, 0, 52, 0x5c3e2c);
+      prism(g, sx + 0.24, sy - 0.04, sx + 0.32, sy + 0.04, 0, 52, 0x5c3e2c);
+      const s = P(sx, sy, 48);
+      g.fillStyle(0x4a3224, 1);
+      g.fillRoundedRect(s.x - 40 * ART_SCALE, s.y - 12 * ART_SCALE, 80 * ART_SCALE, 20 * ART_SCALE, 3 * ART_SCALE);
+      g.fillStyle(0xe2b857, 1);
+      g.fillRoundedRect(s.x - 37 * ART_SCALE, s.y - 9 * ART_SCALE, 74 * ART_SCALE, 14 * ART_SCALE, 2 * ART_SCALE);
       return;
     }
     case 'shop':
@@ -2077,23 +2135,46 @@ export function drawContainer(g: G, c: number, r: number, seed: number): void {
   }
 }
 
-// A heap of rubbish bags and scrap at the tip.
+// A heap of rubbish bags, weathered crates, and scrap at the tip.
 export function drawMound(g: G, c: number, r: number, seed: number): void {
   const rand = rng(seed);
-  const foot = P(c + 0.5, r + 0.6);
-  const blobs = [0x3a3a40, 0x5a4a3a, 0x2e4a3a, 0x6a6058, 0x4a3a52];
-  for (let i = 0; i < 9; i++) {
-    g.fillStyle(blobs[Math.floor(rand() * blobs.length)] ?? 0x3a3a40, 1);
-    g.fillEllipse(foot.x + (rand() - 0.5) * 50 * ART_SCALE, foot.y - rand() * 30 * ART_SCALE, (16 + rand() * 14) * ART_SCALE, (11 + rand() * 8) * ART_SCALE);
+  const foot = P(c + 0.5, r + 0.62);
+  // Grounded contact shadow.
+  g.fillStyle(0x28211b, 0.28);
+  g.fillEllipse(foot.x, foot.y + 4 * ART_SCALE, 68 * ART_SCALE, 28 * ART_SCALE);
+  // Base earth & scrap heap.
+  const baseTone = [0x6a5b4a, 0x5c5045, 0x736352][seed % 3] ?? 0x6a5b4a;
+  g.fillStyle(baseTone, 1);
+  g.fillEllipse(foot.x, foot.y - 4 * ART_SCALE, 58 * ART_SCALE, 26 * ART_SCALE);
+  // Tied bin bags with subtle highlight folds.
+  const bags = [0x343840, 0x2b3e36, 0x453d4a, 0x3b444e];
+  for (let i = 0; i < 6; i++) {
+    const bx = foot.x + (rand() - 0.5) * 40 * ART_SCALE;
+    const by = foot.y - (6 + rand() * 22) * ART_SCALE;
+    const rw = (14 + rand() * 10) * ART_SCALE;
+    const rh = (10 + rand() * 7) * ART_SCALE;
+    const col = bags[Math.floor(rand() * bags.length)] ?? 0x343840;
+    g.fillStyle(col, 1);
+    g.fillEllipse(bx, by, rw, rh);
+    g.fillStyle(lit(col, 0.25), 0.55);
+    g.fillEllipse(bx - rw * 0.16, by - rh * 0.2, rw * 0.42, rh * 0.3);
   }
-  // A white bag and a seagull.
-  g.fillStyle(0xf4f0e8, 1);
-  g.fillEllipse(foot.x + 8 * ART_SCALE, foot.y - 24 * ART_SCALE, 14 * ART_SCALE, 9 * ART_SCALE);
+  // Weathered wooden crate / scrap plank accent.
+  const cx = foot.x + (seed % 2 === 0 ? -12 : 10) * ART_SCALE;
+  const cy = foot.y - 10 * ART_SCALE;
+  g.fillStyle(0x8a6442, 1);
+  g.fillRect(cx - 8 * ART_SCALE, cy - 7 * ART_SCALE, 16 * ART_SCALE, 11 * ART_SCALE);
+  g.lineStyle(1 * ART_SCALE, 0x573d26, 0.85);
+  g.strokeRect(cx - 8 * ART_SCALE, cy - 7 * ART_SCALE, 16 * ART_SCALE, 11 * ART_SCALE);
+  // Crisp white sack and perched seagull.
+  g.fillStyle(0xf2ede2, 1);
+  g.fillEllipse(foot.x + 8 * ART_SCALE, foot.y - 22 * ART_SCALE, 15 * ART_SCALE, 10 * ART_SCALE);
   if (seed % 3 === 0) {
     g.fillStyle(0xffffff, 1);
-    g.fillEllipse(foot.x - 6 * ART_SCALE, foot.y - 40 * ART_SCALE, 10 * ART_SCALE, 6 * ART_SCALE);
-    g.fillStyle(0xffa45c, 1);
-    g.fillTriangle(foot.x - 12 * ART_SCALE, foot.y - 40 * ART_SCALE, foot.x - 17 * ART_SCALE, foot.y - 39 * ART_SCALE, foot.x - 12 * ART_SCALE, foot.y - 38 * ART_SCALE);
+    g.fillEllipse(foot.x - 6 * ART_SCALE, foot.y - 36 * ART_SCALE, 10 * ART_SCALE, 6 * ART_SCALE);
+    g.fillCircle(foot.x - 10 * ART_SCALE, foot.y - 39 * ART_SCALE, 3.2 * ART_SCALE);
+    g.fillStyle(0xf09c42, 1);
+    g.fillTriangle(foot.x - 13 * ART_SCALE, foot.y - 39 * ART_SCALE, foot.x - 18 * ART_SCALE, foot.y - 38 * ART_SCALE, foot.x - 13 * ART_SCALE, foot.y - 37 * ART_SCALE);
   }
 }
 

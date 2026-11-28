@@ -74,6 +74,9 @@ export class Atmosphere {
     // The first shower comes after a few minutes; then every so often.
     this.#weatherUntil = scene.time.now + rand(150_000, 240_000);
     this.#nextFlock = scene.time.now + rand(15_000, 30_000);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      audio.setAmbience(0, false);
+    });
   }
 
   // Lamps and windows warm up as the light goes.

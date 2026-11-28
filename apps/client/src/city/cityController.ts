@@ -9,7 +9,7 @@ import type { Session } from '../net/session.js';
 import type { ProfileApi, ProfileSummary } from '../profile/api.js';
 import { mountEmoteBar } from '../ui/emoteBar.js';
 import { shopPanel } from '../ui/shopPanel.js';
-import { pickPanel } from '../ui/pickPanel.js';
+import { pickPanel, type TvChannel } from '../ui/pickPanel.js';
 import { wearOf } from '../game/wear.js';
 import type { Wear } from '../game/guardianArt.js';
 import { el, h } from '../ui/dom.js';
@@ -44,6 +44,12 @@ const DISHES: readonly { readonly name: PlainKey; readonly color: string }[] = [
   { name: 'cook.tea', color: '#c98a4e' },
   { name: 'cook.toast', color: '#e0a84a' },
   { name: 'cook.soup', color: '#d9603f' },
+];
+const TV_CHANNELS: readonly TvChannel[] = [
+  { title: 'But how does bitcoin actually work?', channel: '3Blue1Brown · YouTube', videoId: 'bBC-nXj3Ng4', color: '#4f86c6' },
+  { title: 'How secure is 256 bit security?', channel: '3Blue1Brown · YouTube', videoId: 'S9JGmA5_unY', color: '#6b5ca5' },
+  { title: 'How Bitcoin Works Under the Hood', channel: 'CuriousInventor · YouTube', videoId: 'Lx9zgZCMqXE', color: '#d97a41' },
+  { title: 'Lofi Hip Hop Radio — Beats to Relax/Study', channel: 'Lofi Girl · YouTube', videoId: 'jfKfPfyJRdk', color: '#5fa876' },
 ];
 const WELCOME: Readonly<Record<Exclude<RoomKind, 'shop' | 'fishMarket'>, PlainKey>> = {
   mintHall: 'city.welcomeMint',
@@ -86,6 +92,9 @@ export class CityController {
   readonly #pocket = el('city-pocket', HTMLElement);
   readonly #punch = el('city-punch', HTMLButtonElement);
   readonly #down = el('city-down', HTMLParagraphElement);
+  readonly #driveHud = el('city-drive', HTMLDivElement);
+  readonly #driveGear = el('city-drive-gear', HTMLElement);
+  readonly #driveSpeed = el('city-drive-speed', HTMLElement);
   readonly #deposit = el('city-deposit', HTMLButtonElement);
   readonly #ride = el('city-ride', HTMLButtonElement);
   readonly #door = el('city-door', HTMLButtonElement);
@@ -332,6 +341,11 @@ export class CityController {
     const room = this.#room;
     const pos = this.scene.predictedPosition();
     if (room === null || pos === null) return;
+    const speed = this.#inCar ? this.scene.myCarSpeed() : null;
+    if (speed !== null) {
+      this.#driveGear.textContent = speed > 0.15 ? 'D' : speed < -0.15 ? 'R' : 'P';
+      this.#driveSpeed.textContent = `${String(Math.round(Math.abs(speed) * 7))} km/h`;
+    }
     const near = this.scene.others().filter((o) => !o.npc).length;
     const total = room.state.population;
     this.#pop.textContent = t('city.population', { total: String(total), near: String(near) });
@@ -463,10 +477,11 @@ export class CityController {
               label: t(d.name),
               color: d.color,
               pick: () => {
-                this.#dish = d.name;
-                this.#quiet = null;
-                pickPanel().close();
-                this.#rest();
+                pickPanel().openCooking(t(d.name), d.name, () => {
+                  this.#dish = d.name;
+                  this.#quiet = null;
+                  this.#rest();
+                });
               },
             })),
           );
@@ -485,11 +500,15 @@ export class CityController {
         this.onWardrobe();
         return;
       case 'tv':
-        this.holdStill(true);
-        if (!this.onChronicle()) {
-          this.holdStill(false);
-          this.onToast(t('city.tvNothing'));
-        }
+        this.#withPanel(() => {
+          pickPanel().openTv(TV_CHANNELS, () => {
+            if (!this.onChronicle()) {
+              this.onToast(t('city.tvNothing'));
+              return false;
+            }
+            return true;
+          });
+        });
         return;
       case 'board': {
         const inside = this.scene.inside;
@@ -640,6 +659,7 @@ export class CityController {
   #setDriving(on: boolean): void {
     if (on === this.#inCar) return;
     this.#inCar = on;
+    this.#driveHud.hidden = !on;
     this.scene.driving = on;
     if (!on) return;
     audio.play('chirp');

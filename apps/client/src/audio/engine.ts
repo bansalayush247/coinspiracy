@@ -718,8 +718,8 @@ export class AudioEngine {
     if (ctx === null) return;
     const t = ctx.currentTime;
     if (this.#wind !== null) {
-      this.#wind.gain.gain.setTargetAtTime(0.02 + wind * 0.05, t, 0.5);
-      this.#wind.filter.frequency.setTargetAtTime(300 + wind * 700, t, 0.5);
+      this.#wind.gain.gain.setTargetAtTime(0.006 + wind * 0.014, t, 0.5);
+      this.#wind.filter.frequency.setTargetAtTime(240 + wind * 380, t, 0.5);
     }
     if (raining && this.#rain === null) this.#startRain();
     if (!raining && this.#rain !== null) {
@@ -738,9 +738,9 @@ export class AudioEngine {
     src.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 500;
+    filter.frequency.value = 320;
     const gain = ctx.createGain();
-    gain.gain.value = 0.03;
+    gain.gain.value = 0.008;
     src.connect(filter).connect(gain).connect(this.#ambBus);
     src.start();
     this.#wind = { src, gain, filter };
@@ -754,13 +754,13 @@ export class AudioEngine {
     src.loop = true;
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 1200;
+    hp.frequency.value = 900;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 7000;
+    lp.frequency.value = 4200;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(0.12, ctx.currentTime, 2);
+    gain.gain.setTargetAtTime(0.035, ctx.currentTime, 2);
     src.connect(hp).connect(lp).connect(gain).connect(this.#ambBus);
     src.start();
     this.#rain = { src, gain };

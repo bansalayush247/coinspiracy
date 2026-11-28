@@ -172,6 +172,11 @@
           <button id="city-ferry" class="city-ride city-ferry" type="button" aria-keyshortcuts="E" hidden>Ferry to Beach Town<small>E · board</small></button>
           <button id="city-deposit" class="city-deposit" type="button" aria-keyshortcuts="E" hidden data-i18n="city.vault">Vault my pocket<small data-i18n="city.vaultHint">E · at the Mint Hall</small></button>
           <p id="city-down" class="panel city-down" role="status" hidden data-i18n="city.down">Knocked out! Your pocket hit the pavement. Back on your feet at home in a moment.</p>
+          <div id="city-drive" class="panel city-drive" hidden>
+            <span id="city-drive-gear" class="city-drive-gear">P</span>
+            <b id="city-drive-speed" class="city-drive-speed">0 km/h</b>
+            <span class="city-drive-hint">W/S drive · A/D steer · E exit</span>
+          </div>
           <div class="panel city-map" aria-hidden="true">
             <canvas id="city-minimap"></canvas>
             <canvas id="city-dots"></canvas>
@@ -289,6 +294,18 @@
               <button id="pick-next" type="button" class="cta" data-i18n="books.next">Next</button>
             </div>
           </article>
+          <div id="pick-cook" class="pick-cook" hidden>
+            <div id="pick-cook-stage" class="pick-cook-stage">
+              <span class="pick-cook-steam" aria-hidden="true">~ ~ ~</span>
+              <div id="pick-cook-pot" class="pick-cook-pot"></div>
+            </div>
+            <p id="pick-cook-step" class="pick-cook-step" aria-live="polite"></p>
+            <div class="pick-cook-bar"><div id="pick-cook-fill" class="pick-cook-fill"></div></div>
+            <button id="pick-cook-act" type="button" class="cta"></button>
+          </div>
+          <div id="pick-tv" class="pick-tv" hidden>
+            <div id="pick-tv-screen" class="pick-tv-screen"></div>
+          </div>
           <div class="pick-actions">
             <button id="pick-shelf" type="button" data-i18n="books.all" hidden>All books</button>
             <button id="pick-close" type="button" data-i18n="common.close">Close</button>

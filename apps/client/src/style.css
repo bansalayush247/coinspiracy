@@ -810,6 +810,18 @@ button.hold { background: linear-gradient(90deg, var(--honest) calc(var(--p, 0) 
 .pick-turn { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pick-count { font-size: 13px; opacity: 0.8; font-variant-numeric: tabular-nums; }
 .pick-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.pick-cook { display: grid; gap: 12px; }
+.pick-cook-stage { position: relative; display: grid; place-items: center; padding: 20px 12px 14px; border-radius: 14px; background: radial-gradient(circle at 50% 75%, rgba(255, 166, 77, 0.22), rgba(255, 241, 222, 0.04)); border: 1px solid var(--edge); overflow: hidden; }
+.pick-cook-steam { font-size: 18px; letter-spacing: 6px; color: rgba(255, 241, 222, 0.45); transform: translateY(4px); transition: transform 0.25s ease, color 0.25s ease; user-select: none; }
+.pick-cook-stage.is-active .pick-cook-steam { transform: translateY(-6px); color: rgba(255, 225, 168, 0.9); }
+.pick-cook-pot { font-size: 46px; line-height: 1.1; transition: transform 0.16s ease; user-select: none; }
+.pick-cook-stage.is-active .pick-cook-pot { transform: scale(1.12) rotate(-6deg); }
+.pick-cook-step { margin: 0; font-size: 15px; font-weight: 600; text-align: center; }
+.pick-cook-bar { height: 10px; border-radius: 999px; background: rgba(255, 241, 222, 0.1); overflow: hidden; }
+.pick-cook-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #e0a84a, #e86f3a); transition: width 0.22s ease; }
+.pick-tv { display: grid; gap: 10px; }
+.pick-tv-screen { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #0b0d12; border: 2px solid rgba(255, 241, 222, 0.16); box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.65); }
+.pick-tv-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .shop-pay { display: grid; gap: 8px; }
 .shop-pay-title { margin: 0; font-weight: 700; }
 .shop-notes { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1165,3 +1177,8 @@ button.hold { background: linear-gradient(90deg, var(--honest) calc(var(--p, 0) 
   .city-pocket .eyebrow { display: none; }
 }
 .city-hud.indoors .city-punch { display: none; }
+.city-drive { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px; background: rgba(20, 22, 30, 0.88); backdrop-filter: blur(8px); }
+.city-drive-gear { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #1b1712; font-weight: 800; font-size: 13px; }
+.city-drive-speed { font-variant-numeric: tabular-nums; font-size: 15px; min-width: 66px; }
+.city-drive-hint { font-size: 12px; opacity: 0.72; }
+@media (max-width: 720px) { .city-drive-hint { display: none; } }

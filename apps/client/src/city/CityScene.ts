@@ -198,6 +198,8 @@ export class CityScene extends Phaser.Scene {
   readonly #cars = new Map<string, DrivenCar>();
   #driving = false;
   #following: Phaser.GameObjects.GameObject | null = null;
+  #driveCam: Phaser.GameObjects.Container | null = null;
+  #driveZoom = 1;
   #queue: string[] = [];
   #entities!: Phaser.GameObjects.Layer;
   #names!: Phaser.GameObjects.Layer;
@@ -309,6 +311,9 @@ export class CityScene extends Phaser.Scene {
     this.#signs.clear();
     this.#driving = false;
     this.#following = null;
+    this.#driveCam?.destroy();
+    this.#driveCam = null;
+    this.#driveZoom = 1;
     this.#myId = null;
     this.#myLook = null;
     this.#myServed = null;
@@ -424,6 +429,14 @@ export class CityScene extends Phaser.Scene {
     return false;
   }
 
+  /** Current speed of the car driven by this client (tiles/s), or null if not driving. */
+  myCarSpeed(): number | null {
+    if (this.#myId === null) return null;
+    const myCar = [...this.#cars.values()].find((c) => c.driver === this.#myId);
+    if (myCar === undefined) return null;
+    return this.#carPredictor?.body.speed ?? myCar.body.speed;
+  }
+
   #placeCars(renderTime: number, delta: number): void {
     const turnK = 1 - Math.pow(0.5, delta / CAR_TURN_HALF_LIFE_MS);
     const pr = this.#carPredictor;
@@ -453,9 +466,27 @@ export class CityScene extends Phaser.Scene {
     }
     if (this.#myId === null) return;
     const myCar = [...this.#cars.values()].find((c) => c.driver === this.#myId);
-    const want = myCar?.g ?? this.#avatars.get(this.#myId)?.root ?? null;
+    const targetZoom = myCar !== undefined && this.#driving ? 1.22 : 1;
+    if (Math.abs(targetZoom - this.#driveZoom) > 0.002) {
+      this.#driveZoom += (targetZoom - this.#driveZoom) * Math.min(1, delta * 0.006);
+      if (Math.abs(targetZoom - this.#driveZoom) <= 0.002) this.#driveZoom = targetZoom;
+      this.#applyZoom();
+    }
+    let want: Phaser.GameObjects.GameObject | null = this.#avatars.get(this.#myId)?.root ?? null;
+    if (myCar !== undefined) {
+      const speed = this.#carPredictor?.body.speed ?? myCar.body.speed;
+      const lead = 1.2 + Math.abs(speed) * 0.45;
+      const dir = speed < -0.2 ? -1 : 1;
+      const aim = worldToScreen(
+        myCar.pos.x + Math.cos(myCar.heading) * lead * dir,
+        myCar.pos.y + Math.sin(myCar.heading) * lead * dir,
+      );
+      this.#driveCam ??= this.add.container(aim.x, aim.y);
+      this.#driveCam.setPosition(aim.x, aim.y);
+      want = this.#driveCam;
+    }
     if (want !== null && want !== this.#following) {
-      this.cameras.main.startFollow(want, false, 0.12, 0.12);
+      this.cameras.main.startFollow(want, false, myCar !== undefined ? 0.16 : 0.12, myCar !== undefined ? 0.16 : 0.12);
       this.#following = want;
     }
   }
@@ -1128,7 +1159,7 @@ export class CityScene extends Phaser.Scene {
   #applyZoom(): void {
     const { w, h } = viewSize(this);
     const cam = this.cameras.main;
-    let zoom = fairZoom(w, h) * BASE_ZOOM * this.#userZoom;
+    let zoom = fairZoom(w, h) * BASE_ZOOM * this.#userZoom * (this.#roomBox === null ? this.#driveZoom : 1);
     const box = this.#roomBox;
     if (box !== null) zoom = Math.max(w / box.width, h / box.height) * this.#roomZoom;
     cam.setZoom(sceneDpr(this) * zoom);

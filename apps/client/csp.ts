@@ -12,6 +12,7 @@ export function contentSecurityPolicy(server: ServerEndpoint, frameAncestors: re
     "img-src 'self' data:",
     "font-src 'self'",
     ["connect-src 'self'", ...server.connectSources].join(' '),
+    "frame-src https://www.youtube-nocookie.com https://www.youtube.com",
     // The service worker (/sw.js) and the web app manifest.
     "worker-src 'self'",
     "manifest-src 'self'",

@@ -216,16 +216,15 @@ async function main(): Promise<void> {
           check(await toasted('wide awake'), 'resting at full health says so');
           check((await standOn('wardrobe')).startsWith('Wardrobe'), 'the wardrobe offers a change of clothes');
           await panel('wardrobe', 'the wardrobe', 'flat-wardrobe');
-          check((await standOn('tv')).startsWith('Watch'), 'the TV offers the Chronicle');
+          check((await standOn('tv')).startsWith('Watch'), 'the TV offers channels to watch');
           await rook.keyboard.press('e');
-          const story = await rook.waitForSelector('#story:not([hidden])', { timeout: 4000 }).then(() => true).catch(() => false);
-          check(story || (await toasted('Nothing on yet')), 'the TV opens the Chronicle, or says there is nothing on yet');
-          await rook.waitForTimeout(400);
+          check(await rook.waitForSelector('#pick .pick-option', { timeout: 4000 }).then(() => true).catch(() => false), 'the TV lists YouTube channels to watch');
+          await rook.click('#pick .pick-option');
+          const tvSrc = await rook.getAttribute('#pick-tv-frame', 'src');
+          check(tvSrc !== null && tvSrc.includes('youtube-nocookie.com/embed/'), 'picking a channel plays a YouTube video on the TV');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-tv.png` });
-          if (story) {
-            await rook.keyboard.press('Escape');
-            await rook.waitForSelector('#story', { state: 'hidden', timeout: 3000 }).catch(() => undefined);
-          }
+          await rook.keyboard.press('Escape');
+          await rook.waitForSelector('#pick', { state: 'hidden', timeout: 3000 }).catch(() => undefined);
           check((await standOn('books')).startsWith('Browse'), 'the bookcase offers its books');
           await rook.keyboard.press('e');
           check(await rook.waitForSelector('#pick .pick-option', { timeout: 5000 }).then(() => true).catch(() => false), 'the bookshelf lists books to pick from');
@@ -243,6 +242,11 @@ async function main(): Promise<void> {
           await rook.waitForSelector('#pick .pick-option', { timeout: 5000 }).catch(() => undefined);
           await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-kitchen.png` });
           await rook.click('#pick .pick-option');
+          check(await rook.waitForSelector('#pick-cook:not([hidden])', { timeout: 3000 }).then(() => true).catch(() => false), 'picking a dish opens the cooking activity');
+          while (await rook.isVisible('#pick-cook-act').catch(() => false)) {
+            await rook.click('#pick-cook-act');
+            await rook.waitForTimeout(80);
+          }
           check(await toasted('You make a cup of tea'), 'cooking makes the dish picked');
           const before = { x: walker.x, y: walker.y };
           await rook.keyboard.down('ArrowLeft');
