@@ -54,6 +54,8 @@ for (let y = 1; y < CITY_MAP.height; y++) {
     const material = neighbours.find((d) => d.tile === '=') ?? neighbours.find((d) => !isShallowsBeach(d.c, d.r));
     if (material === undefined || !openGround.has(material.tile) || isShallowsBeach(material.c, material.r)) continue;
     if (neighbours.some((d) => d.tile === '=' && isSeafrontDeck(d.c, d.r))) continue;
+    // Saltmarket's western sandy headland (c = 40, r = 90..96) is swept smoothly by seafront curves.
+    if (x === 40 && y >= 90 && y <= 97) continue;
     if (water && neighbours.some((d) => !openGround.has(d.tile))) continue;
     const { dx, dy } = alone;
     // Shorter curves on single-tile steps leave room for the next bend.

@@ -3,15 +3,37 @@
 import Phaser from 'phaser';
 import { CHUNK, CITY_BUILDINGS, CITY_MAP, ROAD_COLS, ROAD_ROWS, districtAt, doorBySeed, shopTradeOf, type CityBuilding, type DistrictId, type ShopTrade } from '@byzantine-council/shared/city';
 import { tileAt, type Box, type Vec2 } from '@byzantine-council/shared';
-import { P, fan, prism } from '../beach/beachArt.js';
+import { P, drawBeachRock, drawPalm, drawPalmShadow, drawUmbrella, fan, prism } from '../beach/beachArt.js';
+import { bridgeKindAt, paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
 import { hex, jitter, paintPlanks, rng, type Ctx } from '../game/groundPaint.js';
 import { ART_SCALE, TILE_H, TILE_W, mapScreenBounds } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
+import {
+  BEACH_SEA,
+  coastalCaustic,
+  coastalWaterColor,
+  paintBeachSandDetails,
+  paintCoastalSwash,
+  paintCoastalWaterTile,
+  seabedRipple,
+} from '../game/shorePaint.js';
 import { drawHospital, drawOffice, drawResidence, drawStorefront } from './streetArchitecture.js';
-import { CITY_SAND, CITY_WET_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach } from './cityBeach.js';
+import { CITY_SAND, CITY_WET_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach, shallowsShoreDistance } from './cityBeach.js';
 import { coastEdge, coastTileCorners, coastTileOutline, coastWater as isWater, type CoastCorner } from './cityCoast.js';
-import { FERRY_LANDING, inlandSandAt, inlandSandOpacity, isSeafrontDeck, seafrontBank, seafrontBetween, seafrontColumn, seafrontSandWidth, wetSandAt } from './citySeafront.js';
+import {
+  FERRY_LANDING,
+  WEST_HEADLAND_EDGE,
+  inlandSandAt,
+  inlandSandOpacity,
+  isSeafrontDeck,
+  seafrontBank,
+  seafrontBeachDistance,
+  seafrontBetween,
+  seafrontColumn,
+  seafrontRoadCurbRow,
+  wetSandAt,
+} from './citySeafront.js';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -33,8 +55,8 @@ const PAVEMENT: Readonly<Record<DistrictId, number>> = {
 };
 const ASPHALT = 0x524d5a;
 const DIRT = 0x9a8060;
-const PLANKS = 0xc08a58;
-const grassColor = (c: number, r: number): number => (c + r) % 2 === 0 ? 0x8cb868 : 0x86b062;
+const PLANKS = 0xb98555;
+const GRASS_COLOR = 0x84ae5d;
 const parkGround = (t: string, c: number, r: number): boolean =>
   t === ',' || (t === 'T' && [at(c - 1, r), at(c + 1, r), at(c, r - 1), at(c, r + 1)].includes(','));
 const pavementColor = (c: number, r: number): number =>
@@ -45,7 +67,7 @@ export function cityGroundColor(t: string, c: number, r: number): number {
   if (t === '=') return PLANKS;
   if (t === ':') return ASPHALT;
   if (t === 'd' || t === 'M') return DIRT;
-  return parkGround(t, c, r) ? grassColor(c, r) : pavementColor(c, r);
+  return parkGround(t, c, r) ? GRASS_COLOR : pavementColor(c, r);
 }
 
 // Screen rectangle of a chunk's ground, in world pixels.
@@ -59,8 +81,8 @@ export function chunkBounds(cx: number, cy: number): { x: number; y: number; w: 
 export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: string; x: number; y: number; scale: number } {
   const key = `city-chunk-${String(cx)}-${String(cy)}`;
   const inner = chunkBounds(cx, cy);
-  // A margin round the chunk's own diamond, so its corners overlap the neighbours' instead of ending on a point.
-  const pad = TILE_H;
+  // Generous margin round the chunk's own diamond so the +/-0.5 overlap ring never hits the bitmap edge.
+  const pad = TILE_H + 8;
   const b = { x: inner.x - pad, y: inner.y - pad, w: inner.w + 2 * pad, h: inner.h + 2 * pad };
   const scale = quality.current === 'low' ? 0.3 : 0.5;
   if (scene.textures.exists(key)) return { key, x: b.x, y: b.y, scale };
@@ -74,8 +96,12 @@ export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: 
   const c0 = cx * CHUNK;
   const r0 = cy * CHUNK;
   const sea = seaLayer();
-  // Neighbouring chunks' textures overlap at the corners: each also paints a ring of the next one's tiles, exactly as
-  // that one paints them, so their shared edge is solid wherever the two meet.
+  // Clip every ground/water/shore/bridge pass to the exact same shared overlap box [c0-0.5..c0+CHUNK+0.5]
+  // while painting internal passes across [c0-1..c0+CHUNK] so adjacent chunks overlap seamlessly with zero hairlines.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(c0 - 0.5, r0 - 0.5, CHUNK + 1, CHUNK + 1);
+  ctx.clip();
   seaUnderWater(ctx, sea, c0, r0);
   for (let r = r0 - 1; r <= r0 + CHUNK; r++) {
     for (let c = c0 - 1; c <= c0 + CHUNK; c++) paintTile(ctx, c, r);
@@ -88,9 +114,10 @@ export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: 
   for (let r = r0 - 1; r <= r0 + CHUNK; r++) {
     for (let c = c0 - 1; c <= c0 + CHUNK; c++) if (isWater(at(c, r))) paintCoastEdges(ctx, c, r);
   }
-  paintShallowsShore(ctx, sea, c0, r0);
+  paintShallowsShore(ctx, c0, r0);
   paintWaterfrontSand(ctx, c0 - 1, r0 - 1, CHUNK + 2);
   paintHarborTimber(ctx, c0 - 1, r0 - 1, CHUNK + 2);
+  paintBridgesPass(ctx, c0, r0);
   if (quality.current !== 'low') {
     ctx.save();
     ctx.beginPath();
@@ -99,6 +126,7 @@ export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: 
     paintShadows(ctx, c0, r0);
     ctx.restore();
   }
+  ctx.restore();
   scene.textures.addCanvas(key, canvas);
   return { key, x: b.x, y: b.y, scale };
 }
@@ -106,8 +134,7 @@ export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: 
 // Shadows stop inside the ring of neighbouring tiles a chunk paints, where its ground is solid, so a shadow's cut
 // edge never lies over another chunk's ground.
 const SHADOW_RING = 0.5;
-const SEA = { shallow: 0x55a9b4, mid: 0x2f7f9c, deep: 0x1c4d72 };
-export const CITY_SEA = SEA.deep;
+export const CITY_SEA = BEACH_SEA;
 
 /** A continuous base map under the streamed detail, visible while a new chunk is painted. */
 export function cityOverview(scene: Phaser.Scene): Phaser.GameObjects.Image {
@@ -149,10 +176,10 @@ export function cityOverview(scene: Phaser.Scene): Phaser.GameObjects.Image {
   return scene.add.image(bounds.x, 0, key).setOrigin(0).setScale(1 / scale).setDepth(-1);
 }
 // How far from land, in tiles, the sea reaches its deepest blue.
-const SEA_DEPTH_TILES = 4;
+const SEA_DEPTH_TILES = 5;
 let seaColors: HTMLCanvasElement | null = null;
 
-// One sample per tile for the whole harbour. Every chunk interpolates the same water colours.
+// One unified optical sea sample per tile for the entire harbour (zero seams between districts).
 function seaLayer(): HTMLCanvasElement {
   if (seaColors !== null) return seaColors;
   const canvas = document.createElement('canvas');
@@ -165,31 +192,40 @@ function seaLayer(): HTMLCanvasElement {
     for (let i = 0; i < canvas.width; i++) {
       const c = i - 1;
       const r = j - 1;
-      const front = seafrontColumn(c)?.edge[2];
-      if (front !== undefined && r + 0.5 >= front.y - 0.8) {
-        const depth = Math.max(0, r + 0.5 - front.y);
-        const reach = seafrontSandWidth(front.x);
-        const influence = Math.max(0, 1 - depth / (reach + 0.7));
-        const water = waterColor(Math.min(1, depth / SEA_DEPTH_TILES));
-        const sand = Math.min(0.54, reach * 0.43) * influence * influence;
-        ctx.fillStyle = hex(mix(water, 0xb6c9a4, sand));
-        ctx.fillRect(i, j, 1, 1);
-        continue;
-      }
+      const x = c + 0.5;
+      const y = r + 0.5;
       let near = reach;
       let sandDistance = reach;
       for (let dr = -reach; dr <= reach; dr++) {
         for (let dc = -reach; dc <= reach; dc++) {
-          const t = at(c + dc, r + dr);
+          const tc = c + dc;
+          const tr = r + dr;
+          const t = at(tc, tr);
           if (isWater(t)) continue;
           const distance = Math.max(0, Math.hypot(dc, dr) - 0.5);
           near = Math.min(near, distance);
-          if (citySandAt(c + dc, r + dr, t)) sandDistance = Math.min(sandDistance, distance);
+          if (citySandAt(tc, tr, t)) sandDistance = Math.min(sandDistance, distance);
         }
       }
-      const sea = waterColor(near / reach);
-      const sand = Math.max(0, 1 - sandDistance / 2.9);
-      ctx.fillStyle = hex(mix(sea, 0xa4c9b3, 0.53 * sand * sand));
+      const dShallows = shallowsShoreDistance(x, y);
+      near = Math.min(near, dShallows);
+      sandDistance = Math.min(sandDistance, dShallows);
+
+      const dSeafront = seafrontBeachDistance(x, y);
+      const inRiverMouth = c >= 63 && c <= 65 && y < 99.6;
+      if (!inRiverMouth) {
+        near = Math.min(near, dSeafront);
+        sandDistance = Math.min(sandDistance, dSeafront);
+      } else {
+        // River water softly transitions from turquoise seafront mouth into river teal upstream.
+        const mouthBlend = Math.max(0, 1 - (99.6 - y) / 3.5);
+        sandDistance = Math.min(sandDistance, 3.6 - mouthBlend * 2.8);
+      }
+
+      const ripple = seabedRipple(x, y);
+      const depth = Math.max(0, Math.min(1, (near - 0.1 + ripple * 0.4) / reach));
+      const shallow = Math.max(0, Math.min(1, 1 - (sandDistance - 0.12 + ripple * 0.35) / 3.5));
+      ctx.fillStyle = hex(coastalWaterColor(depth, shallow, coastalCaustic(x, y)));
       ctx.fillRect(i, j, 1, 1);
     }
   }
@@ -197,17 +233,15 @@ function seaLayer(): HTMLCanvasElement {
   return canvas;
 }
 
-function waterColor(depth: number): number {
-  return depth < 0.5 ? mix(SEA.shallow, SEA.mid, depth * 2) : mix(SEA.mid, SEA.deep, (depth - 0.5) * 2);
-}
-
-// The sea under the chunk's water tiles and its ring's, and nowhere else, so it never shows past a land tile's edge.
+// The sea under the chunk's water tiles and its ring's, plus under curved Shallows edges so rounded corners stay crisp.
 function seaUnderWater(ctx: Ctx, sea: HTMLCanvasElement, c0: number, r0: number): void {
   ctx.save();
   ctx.beginPath();
   for (let r = r0 - 1; r <= r0 + CHUNK; r++) {
     for (let c = c0 - 1; c <= c0 + CHUNK; c++) {
-      if (isWater(surfaceAt(c, r)) || seafrontColumn(c)?.deck === r) ctx.rect(c - 0.01, r - 0.01, 1.02, 1.02);
+      if (isWater(surfaceAt(c, r)) || seafrontColumn(c)?.deck === r || isShallowsBeach(c, r) || (c === 40 && r >= 90 && r <= 96)) {
+        ctx.rect(c - 0.01, r - 0.01, 1.02, 1.02);
+      }
     }
   }
   ctx.clip();
@@ -277,9 +311,27 @@ function paintWaterfrontSand(ctx: Ctx, c0: number, r0: number, size: number, det
   const spots: { c: number; r: number; alpha: number }[] = [];
   const mask = new Path2D();
   const columns = seafrontBetween(c0, c0 + size - 1);
+  // Build merged clockwise span polygons across non-bridge columns so adjacent strips never leave subpixel slits.
+  let spanInner: Vec2[] = [];
+  let spanEdge: Vec2[] = [];
+  const flushSpan = (): void => {
+    if (spanInner.length > 0 && spanEdge.length > 0) {
+      mask.addPath(outlinePath([...spanInner, ...[...spanEdge].reverse()]));
+    }
+    spanInner = [];
+    spanEdge = [];
+  };
   for (const { c, deck, edge, inner, bridge } of columns) {
+    const curb = seafrontRoadCurbRow(c);
     if (!bridge && deck - 2 < r0 + size && deck + 2 > r0) {
-      mask.addPath(outlinePath([...inner.map(({ x, y }) => ({ x, y: y - 0.19 })), ...[...edge].reverse()]));
+      const clampedInner = inner.map(({ x, y }) => ({
+        x,
+        y: curb !== undefined ? Math.max(y - 0.19, curb) : y - 0.19,
+      }));
+      spanInner.push(...(spanInner.length === 0 ? clampedInner : clampedInner.slice(1)));
+      spanEdge.push(...(spanEdge.length === 0 ? edge : edge.slice(1)));
+    } else {
+      flushSpan();
     }
     for (let r = Math.max(r0, deck - 5); r <= deck + 1 && r < r0 + size; r++) {
       const inland = inlandSandAt(c, r, surfaceAt(c, r));
@@ -288,12 +340,30 @@ function paintWaterfrontSand(ctx: Ctx, c0: number, r0: number, size: number, det
       spots.push({ c, r, alpha: inlandSandOpacity(c + 0.5, r + 0.5) });
     }
   }
+  flushSpan();
+  // Curved western headland wrap around c = 40 using STRICT clockwise winding so Path2D nonzero clip never cancels out.
+  if (c0 <= 42 && c0 + size >= 39 && r0 <= 97 && r0 + size >= 89) {
+    const westPoly = [
+      { x: 40, y: 89.4 },
+      { x: 42.2, y: 89.4 },
+      { x: 42.2, y: 95.62 },
+      ...[...WEST_HEADLAND_EDGE].reverse(),
+    ];
+    mask.addPath(outlinePath(westPoly));
+    for (let r = Math.max(r0, 89); r <= 96 && r < r0 + size; r++) {
+      spots.push({ c: 39, r, alpha: inlandSandOpacity(39.8, r + 0.5) });
+    }
+  }
+  // Softly curved sandy banks around Saltmarket river mouth (c = 63..65) with clockwise winding.
+  if (c0 <= 67 && c0 + size >= 62 && r0 <= 101 && r0 + size >= 96) {
+    mask.addPath(outlinePath([{ x: 62.1, y: 96.2 }, { x: 63.02, y: 97.4 }, { x: 63.1, y: 99.1 }, { x: 63.08, y: 100.3 }, { x: 62.1, y: 100.3 }]));
+    mask.addPath(outlinePath([{ x: 66.0, y: 97.4 }, { x: 66.9, y: 96.2 }, { x: 66.9, y: 100.3 }, { x: 65.92, y: 100.3 }, { x: 65.9, y: 99.1 }]));
+  }
   if (spots.length === 0) return;
   const left = Math.min(...spots.map(({ c }) => c));
   const right = 1 + Math.max(...spots.map(({ c }) => c));
   const top = Math.min(...spots.map(({ r }) => r));
   const bottom = 1 + Math.max(...spots.map(({ r }) => r));
-  // Extra samples around the clipped region keep the gradient identical where chunks meet.
   const samples = 6;
   const pad = 1;
   const blend = document.createElement('canvas');
@@ -318,33 +388,75 @@ function paintWaterfrontSand(ctx: Ctx, c0: number, r0: number, size: number, det
   pixels.putImageData(data, 0, 0);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(c0, r0, size, size);
+  ctx.rect(c0 - 0.1, r0 - 0.1, size + 0.2, size + 0.2);
   ctx.clip();
   ctx.save();
   ctx.clip(mask);
   ctx.drawImage(blend, left - pad, top - pad, blend.width / samples, blend.height / samples);
-  if (detail) for (const { c, r, alpha } of spots) {
-    if (alpha < 0.12) continue;
-    ctx.globalAlpha = alpha * (1 - 0.55 * wetSandAt(c + 0.5, r + 0.5));
-    paintSandGrain(ctx, c, r, rng(c * 7919 + r * 104729));
+  if (detail) {
+    for (const { c, r, alpha } of spots) {
+      if (alpha < 0.12) continue;
+      ctx.globalAlpha = alpha * (1 - 0.55 * wetSandAt(c + 0.5, r + 0.5));
+      paintBeachSandDetails(ctx, c, r, rng(c * 811 + r * 977));
+    }
   }
   ctx.restore();
-  if (detail) {
-    for (const [distance, opacity] of [[0.075, 0.52], [0.24, 0.21]] as const) {
-      const foam = new Path2D();
-      let drawing = false;
-      for (const { edge, bridge } of columns) for (const { x, y } of edge) {
-        const open = !bridge && Math.cos(x * 0.97 + distance * 13) + 0.25 * Math.sin(x * 2.57) > -0.34;
-        const wash = y + distance + 0.035 * Math.sin(x * 2.2 + distance * 11);
-        if (open && drawing) foam.lineTo(x, wash);
-        else if (open) foam.moveTo(x, wash);
-        drawing = open;
-      }
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 0.029;
-      ctx.strokeStyle = hex(0xe8f8e6, opacity);
-      ctx.stroke(foam);
+
+  // Clean dressed-stone coastal promenade kerbs + bollards where asphalt avenues meet the beach promenade.
+  for (const { c } of columns) {
+    const curb = seafrontRoadCurbRow(c);
+    if (curb === undefined || curb < r0 || curb >= r0 + size) continue;
+    ctx.fillStyle = hex(0xcfc5b4);
+    ctx.fillRect(c - 0.01, curb - 0.2, 1.02, 0.22);
+    ctx.fillStyle = hex(0x887d72);
+    ctx.fillRect(c - 0.01, curb - 0.03, 1.02, 0.045);
+    // Stone kerb slab joint & pedestrian crosswalk stripe before the beach.
+    ctx.fillStyle = 'rgba(72,62,54,0.28)';
+    ctx.fillRect(c + 0.49, curb - 0.2, 0.025, 0.22);
+    ctx.fillStyle = 'rgba(255,248,230,0.68)';
+    ctx.fillRect(c + 0.14, curb - 0.34, 0.72, 0.085);
+    // Promenade stone bollards at road edges.
+    for (const bx of [c + 0.08, c + 0.82]) {
+      ctx.fillStyle = 'rgba(42,32,26,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(bx + 0.04, curb - 0.06, 0.055, 0.028, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = hex(0xbcb2a2);
+      ctx.beginPath();
+      ctx.arc(bx, curb - 0.11, 0.045, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = hex(0xe8dfd0);
+      ctx.beginPath();
+      ctx.arc(bx - 0.01, curb - 0.125, 0.024, 0, Math.PI * 2);
+      ctx.fill();
     }
+    // Soft windblown sand drifting gently over the south lip of the kerb.
+    const drift = ctx.createLinearGradient(c, curb - 0.12, c, curb + 0.16);
+    drift.addColorStop(0, hex(CITY_SAND, 0));
+    drift.addColorStop(1, hex(CITY_SAND, 0.85));
+    ctx.fillStyle = drift;
+    ctx.fillRect(c - 0.01, curb - 0.12, 1.02, 0.28);
+  }
+
+  if (detail) {
+    const allCols = seafrontBetween(0, CITY_MAP.width);
+    const shorePts: Vec2[] = [...WEST_HEADLAND_EDGE.slice(0, -1)];
+    for (const { edge } of allCols) {
+      for (const p of edge) {
+        const tail = shorePts.at(-1);
+        if (tail === undefined || Math.hypot(p.x - tail.x, p.y - tail.y) > 0.05) {
+          shorePts.push(p);
+        }
+      }
+    }
+    const skipCoast = (x: number, y: number): boolean => {
+      const col = seafrontColumn(Math.floor(x));
+      if (col?.bridge === true) return true;
+      if (x >= FERRY_LANDING.left - 0.25 && x <= FERRY_LANDING.left + FERRY_LANDING.width + 0.25 && y >= FERRY_LANDING.top - 0.25) return true;
+      if (x < 40.05 && y < 89.8) return true;
+      return false;
+    };
+    paintCoastalSwash(ctx, shorePts, { closed: false, outwardSign: -1, skipAt: skipCoast });
   }
   ctx.restore();
 }
@@ -377,55 +489,62 @@ export function cityFerrySand(scene: Phaser.Scene, origin: Vec2): Phaser.GameObj
   return scene.add.image(left - origin.x, top - origin.y, key).setOrigin(0).setScale(1 / scale);
 }
 
-function paintShallowsShore(ctx: Ctx, sea: HTMLCanvasElement, c0: number, r0: number): void {
+function paintShallowsShore(ctx: Ctx, c0: number, r0: number): void {
+  const nearBridge = (x: number, y: number): boolean => {
+    for (const dy of [-0.55, 0.55]) {
+      for (const dx of [-0.55, 0.55]) {
+        if (at(Math.floor(x + dx), Math.floor(y + dy)) === '=') return true;
+      }
+    }
+    return false;
+  };
   for (const beach of SHALLOWS_BEACHES) {
     const b = beach.box;
     if (b.c1 < c0 - 2 || b.r1 < r0 - 2 || b.c0 > c0 + CHUNK + 1 || b.r0 > r0 + CHUNK + 1) continue;
     const shore = outlinePath(beach.shore);
-    const rim = new Path2D();
-    rim.rect(b.c0 - 0.06, b.r0 - 0.06, b.c1 - b.c0 + 1.12, b.r1 - b.r0 + 1.12);
-    rim.addPath(shore);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(c0 - 1, r0 - 1, CHUNK + 2, CHUNK + 2);
-    ctx.clip();
-    ctx.save();
-    // Cover the sand texture's bleed into water without repainting the planks at bridge landings.
-    ctx.beginPath();
-    ctx.rect(b.c0, b.r0, b.c1 - b.c0 + 1, b.r1 - b.r0 + 1);
-    const allowWater = (c: number, r: number): void => {
-      if (isWater(at(c, r))) ctx.rect(c, r, 1, 1);
-    };
-    for (let c = b.c0 - 1; c <= b.c1 + 1; c++) {
-      allowWater(c, b.r0 - 1);
-      allowWater(c, b.r1 + 1);
-    }
-    for (let r = b.r0; r <= b.r1; r++) {
-      allowWater(b.c0 - 1, r);
-      allowWater(b.c1 + 1, r);
-    }
-    ctx.clip();
-    ctx.clip(rim, 'evenodd');
-    drawSea(ctx, sea);
-    ctx.restore();
-    ctx.lineJoin = 'round';
     ctx.save();
     ctx.clip(shore);
-    for (const [width, alpha] of [[0.8, 0.11], [0.5, 0.18], [0.24, 0.33]] as const) {
-      ctx.strokeStyle = hex(CITY_WET_SAND, alpha);
-      ctx.lineWidth = width;
-      ctx.stroke(shore);
+    for (let r = Math.max(r0 - 1, b.r0 - 1); r <= Math.min(r0 + CHUNK, b.r1 + 1); r++) {
+      for (let c = Math.max(c0 - 1, b.c0 - 1); c <= Math.min(c0 + CHUNK, b.c1 + 1); c++) {
+        paintCitySand(ctx, c, r, rng(c * 7919 + r * 104729));
+      }
     }
     ctx.restore();
-    ctx.strokeStyle = 'rgba(231,251,243,0.54)';
-    ctx.lineWidth = 0.035;
-    ctx.stroke(shore);
-    ctx.restore();
+    paintCoastalSwash(ctx, beach.shore, { closed: true, skipAt: nearBridge });
+  }
+}
+
+function paintBridgesPass(ctx: Ctx, c0: number, r0: number): void {
+  const isBridgeTile = (c: number, r: number): boolean =>
+    at(c, r) === '=' && (!isSeafrontDeck(c, r) || seafrontColumn(c)?.bridge === true);
+  for (let r = r0 - 2; r <= r0 + CHUNK + 1; r++) {
+    for (let c = c0 - 2; c <= c0 + CHUNK + 1; c++) {
+      if (isBridgeTile(c, r)) paintBridgeWaterShadow(ctx, CITY_MAP, c, r, isBridgeTile);
+    }
+  }
+  for (let r = r0 - 1; r <= r0 + CHUNK; r++) {
+    for (let c = c0 - 1; c <= c0 + CHUNK; c++) {
+      if (!isBridgeTile(c, r)) continue;
+      paintBridgeDeck(
+        ctx,
+        CITY_MAP,
+        c,
+        r,
+        rng(c * 7919 + r * 104729),
+        bridgeKindAt(CITY_MAP, c, r),
+        CITY_SAND,
+        (t) => t === '.' || t === ',' || t === 'T',
+      );
+    }
   }
 }
 
 function paintTile(ctx: Ctx, c: number, r: number): void {
   if (seafrontColumn(c)?.deck === r) return;
+  if (isShallowsBeach(c, r) && at(c, r) !== '=') {
+    paintWaves(ctx, c, r, rng(c * 7919 + r * 104729));
+    return;
+  }
   const tile = surfaceAt(c, r);
   paintSurface(ctx, tile, c, r, citySandAt(c, r, tile));
 }
@@ -479,30 +598,7 @@ function paintSurface(ctx: Ctx, t: string, c: number, r: number, sand: boolean):
 function paintCitySand(ctx: Ctx, c: number, r: number, rand: () => number): void {
   ctx.fillStyle = hex(jitter(CITY_SAND, rand, 0.035));
   ctx.fillRect(c - 0.01, r - 0.01, 1.02, 1.02);
-  paintSandGrain(ctx, c, r, rand);
-}
-
-function paintSandGrain(ctx: Ctx, c: number, r: number, rand: () => number): void {
-  for (let i = 0; i < 45; i++) {
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,250,230,0.48)' : 'rgba(157,106,57,0.24)';
-    ctx.fillRect(c + rand(), r + rand(), 0.022, 0.016);
-  }
-  for (let i = 0; i < 3; i++) {
-    const y = r + 0.14 + i * 0.24 + rand() * 0.1;
-    const x = c + 0.05 + rand() * 0.23;
-    ctx.strokeStyle = 'rgba(166,111,63,0.24)';
-    ctx.lineWidth = 0.016;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + 0.25, y - 0.075, x + 0.58, y + 0.035);
-    ctx.stroke();
-  }
-  if (rand() < 0.22) {
-    ctx.fillStyle = rand() < 0.5 ? '#fff2d5' : '#e7ab90';
-    ctx.beginPath();
-    ctx.ellipse(c + 0.2 + 0.6 * rand(), r + 0.2 + 0.6 * rand(), 0.044, 0.028, rand() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  paintBeachSandDetails(ctx, c, r, rand);
 }
 
 // Pavement: slabs in a half-tile grid with worn joints, and a raised kerb where it meets the road.
@@ -553,53 +649,57 @@ function paintPavement(ctx: Ctx, c: number, r: number, rand: () => number, base:
   if (water(0, -1)) ctx.fillRect(c, r, 1, 0.12);
 }
 
-// A lawn mown in stripes, with clumps, blades and the odd flower.
+// Continuous natural coastal meadow turf with organic tone variation, blades and occasional wildflowers.
 function paintGrass(ctx: Ctx, c: number, r: number, rand: () => number): void {
-  const base = grassColor(c, r);
-  ctx.fillStyle = hex(jitter(base, rand, 0.04));
+  const wave = 0.5 + 0.28 * Math.sin(c * 0.37 + r * 0.29) + 0.22 * Math.cos(c * 0.21 - r * 0.43);
+  const base = mix(0x78a152, 0x91b866, wave);
+  ctx.fillStyle = hex(jitter(base, rand, 0.035));
   ctx.fillRect(c - 0.01, r - 0.01, 1.02, 1.02);
-  for (let i = 0; i < 5; i++) {
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(70,110,50,0.18)' : 'rgba(200,225,150,0.18)';
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(62,102,44,0.14)' : 'rgba(202,226,148,0.14)';
     ctx.beginPath();
-    ctx.ellipse(c + rand(), r + rand(), 0.06 + rand() * 0.1, 0.04 + rand() * 0.06, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.ellipse(c + rand(), r + rand(), 0.08 + rand() * 0.14, 0.05 + rand() * 0.08, rand() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
-  for (let i = 0; i < 30; i++) {
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(50,90,40,0.35)' : 'rgba(225,240,190,0.3)';
-    ctx.fillRect(c + rand(), r + rand(), 0.015, 0.045);
+  for (let i = 0; i < 28; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(50,88,38,0.3)' : 'rgba(220,236,184,0.26)';
+    ctx.fillRect(c + rand(), r + rand(), 0.014, 0.042);
   }
-  if (rand() < 0.15) {
-    ctx.fillStyle = ['#ffd27a', '#ff8a9a', '#ffffff'][Math.floor(rand() * 3)] ?? '#fff';
-    for (let i = 0; i < 4; i++) ctx.fillRect(c + rand(), r + rand(), 0.04, 0.04);
+  if (rand() < 0.14) {
+    ctx.fillStyle = ['#ffd27a', '#ff98a4', '#fff8ec'][Math.floor(rand() * 3)] ?? '#fff';
+    for (let i = 0; i < 4; i++) ctx.fillRect(c + rand(), r + rand(), 0.036, 0.036);
   }
 }
 
-// Ripples, glints and foam on top of the smooth sea; the sea's colour is already down.
+// Directional coastal swells, trough shadows and glints on top of the optical sea layer.
 function paintWaves(ctx: Ctx, c: number, r: number, rand: () => number): void {
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 2; i++) {
-    if (rand() > 0.55) continue;
-    const light = rand() > 0.35;
-    ctx.strokeStyle = light ? `rgba(220,245,255,${String(0.12 + rand() * 0.14)})` : 'rgba(10,40,70,0.16)';
-    ctx.lineWidth = 0.02 + rand() * 0.015;
-    const y = r + 0.15 + rand() * 0.7;
-    const x = c + rand() * 0.5;
-    const len = 0.25 + rand() * 0.4;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + len / 2, y - 0.07, x + len, y);
-    ctx.stroke();
+  const inRiver = c >= 63 && c <= 65 && r < 98;
+  const nearShore = shallowsShoreDistance(c + 0.5, r + 0.5) < 3.4 || seafrontBeachDistance(c + 0.5, r + 0.5) < 3.4;
+  if (inRiver) {
+    ctx.lineCap = 'round';
+    if (rand() < 0.48) {
+      ctx.strokeStyle = 'rgba(220,245,252,0.14)';
+      ctx.lineWidth = 0.016;
+      const x = c + 0.18 + rand() * 0.6;
+      const y = r + 0.15 + rand() * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x - 0.03, y + 0.2, x + 0.02, y + 0.42);
+      ctx.stroke();
+    }
+    return;
   }
-  if (rand() < 0.18) {
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.fillRect(c + rand(), r + rand(), 0.03, 0.015);
-  }
+  paintCoastalWaterTile(ctx, c, r, rand, nearShore ? 0.55 : 0.12);
 }
 
 function paintCoastEdges(ctx: Ctx, c: number, r: number): void {
+  const inRiver = c >= 63 && c <= 65 && r < 98;
   for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-    const edge = at(c + dc, r + dr);
-    if (isWater(edge) || isShallowsBeach(c + dc, r + dr) || isSeafrontDeck(c + dc, r + dr)) continue;
+    const nc = c + dc;
+    const nr = r + dr;
+    const edge = at(nc, nr);
+    if (isWater(edge) || isShallowsBeach(nc, nr) || isSeafrontDeck(nc, nr)) continue;
+    if (nc === 40 && nr >= 90 && nr <= 97) continue;
     const [a, b] = coastEdge(c + Math.max(0, dc), r + Math.max(0, dr), dc !== 0);
     if (edge === '=') {
       const shade = ctx.createLinearGradient(a.x, a.y, a.x - dc * 0.3, a.y - dr * 0.3);
@@ -616,7 +716,49 @@ function paintCoastEdges(ctx: Ctx, c: number, r: number): void {
       ctx.stroke();
       continue;
     }
-    for (const [off, alpha, width] of [[0.02, 0.45, 0.035], [0.16, 0.18, 0.02]] as const) {
+    if (inRiver) {
+      // Dressed riverside retaining lip + soft bank reflection + lush waterside reeds on grass banks.
+      const bank = ctx.createLinearGradient(a.x, a.y, a.x - dc * 0.34, a.y - dr * 0.34);
+      bank.addColorStop(0, 'rgba(14,38,44,0.42)');
+      bank.addColorStop(1, 'rgba(14,38,44,0)');
+      ctx.fillStyle = bank;
+      if (dc !== 0) ctx.fillRect(a.x - Math.max(0, dc) * 0.34, a.y, 0.34, b.y - a.y);
+      else ctx.fillRect(a.x, a.y - Math.max(0, dr) * 0.34, b.x - a.x, 0.34);
+
+      const grassBank = edge === ',';
+      ctx.strokeStyle = grassBank ? '#6b7e54' : '#7b736d';
+      ctx.lineWidth = 0.085;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Stone embankment joints & subtle sunlit cope highlight.
+      ctx.strokeStyle = grassBank ? '#91a470' : '#9c9288';
+      ctx.lineWidth = 0.03;
+      ctx.beginPath();
+      ctx.moveTo(a.x + dc * 0.02, a.y + dr * 0.02);
+      ctx.lineTo(b.x + dc * 0.02, b.y + dr * 0.02);
+      ctx.stroke();
+
+      // Occasional waterside reeds & smooth pebbles on grass banks.
+      const rBank = rng(c * 313 + r * 977 + dc * 17 + dr * 29);
+      if (grassBank && rBank() < 0.72) {
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        const reeds = 2 + Math.floor(rBank() * 3);
+        for (let k = 0; k < reeds; k++) {
+          const t = 0.15 + (k / reeds) * 0.7 + rBank() * 0.08;
+          const rx = a.x + (b.x - a.x) * t + dc * 0.06;
+          const ry = a.y + (b.y - a.y) * t + dr * 0.06;
+          ctx.fillStyle = 'rgba(72,96,52,0.55)';
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, 0.055 * (dc !== 0 ? 1 : len), 0.04, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      continue;
+    }
+    for (const [off, alpha, width] of [[0.02, 0.42, 0.032], [0.16, 0.16, 0.018]] as const) {
       const ax = a.x - dc * off;
       const ay = a.y - dr * off;
       const bx = b.x - dc * off;
@@ -1817,9 +1959,26 @@ const LEAVES = [
   { dark: 0x2a5e48, mid: 0x3f8060, light: 0x6aaa7a, glint: 0xa8d4a0 },
 ] as const;
 
-// A street tree lit from the west: its shadow on the ground, a shaded trunk, and a canopy built up from clusters,
-// darkest underneath and on the east side, with leaf flecks on top. Each seed picks a broadleaf, a poplar or a pine.
-export function drawStreetTree(g: G, seed: number): void {
+/** The waterfront uses Beach Town props on the city's existing scenery tiles. */
+export function drawCityTree(g: G, c: number, r: number): void {
+  const front = seafrontColumn(c);
+  const onBeach = isShallowsBeach(c, r) || (front !== undefined && r >= front.deck - 7 && r <= front.deck);
+  if (!onBeach) {
+    drawStreetTree(g, c * 31 + r * 17);
+    return;
+  }
+  if ((c === 61 && r === 99) || (c === 20 && r === 112)) drawUmbrella(g, -0.5, -0.5, 0xff7f6a);
+  else if ((c === 109 && r === 99) || (c === 18 && r === 96)) drawUmbrella(g, -0.5, -0.5, 0x3fa7b5);
+  else if ((c === 30 && r === 105) || (c === 20 && r === 115)) drawBeachRock(g, -0.5, -0.5);
+  else {
+    const seed = c * 13 + r * 7;
+    drawPalmShadow(g, seed);
+    drawPalm(g, seed);
+  }
+}
+
+// A shaded canopy built up from clusters. Each seed picks a broadleaf, a poplar or a pine.
+function drawStreetTree(g: G, seed: number): void {
   const s = ART_SCALE;
   const rand = rng(seed);
   const leaf = LEAVES[seed % LEAVES.length] ?? LEAVES[0];

@@ -33,10 +33,26 @@ function lanesFor(axis: 'col' | 'row', starts: readonly number[], others: readon
         if (road && run === null) run = i;
         if (!road && run !== null) {
           if (i - run >= MIN_RUN) {
-            const lo = run;
-            const hi = i;
-            const crossings = others.filter((o) => o >= lo && o + 2 <= hi).map((o) => [o, o + 2] as const);
-            out.push({ axis, at, dir, from: dir === 1 ? lo : hi, to: dir === 1 ? hi : lo, crossings });
+            let lo = run;
+            let hi = i;
+            // Boardwalks at the end of a street are '=', not road bridges; keep only interior '=' bridges flanked by ':'.
+            const atIdx = (idx: number): string | undefined =>
+              axis === 'col' ? CITY_MAP.rows[idx]?.[line] : CITY_MAP.rows[line]?.[idx];
+            while (lo < hi && atIdx(lo) === '=') lo++;
+            while (hi > lo && atIdx(hi - 1) === '=') hi--;
+            if (hi - lo >= MIN_RUN) {
+              const crossings = others.filter((o) => o >= lo && o + 2 <= hi).map((o) => [o, o + 2] as const);
+              const pad = dir === 1 ? 1.05 : 0;
+              const lead = dir === -1 ? 1.05 : 0;
+              out.push({
+                axis,
+                at,
+                dir,
+                from: dir === 1 ? lo + lead : hi - pad,
+                to: dir === 1 ? hi - pad : lo + lead,
+                crossings,
+              });
+            }
           }
           run = null;
         }

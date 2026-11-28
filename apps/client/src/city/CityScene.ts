@@ -29,7 +29,9 @@ import { drawModernCar } from './carArt.js';
 import { CarPredictor, type DriveInput, type NumberedDrive } from './carPrediction.js';
 import { CAR_COLORS, Traffic } from './traffic.js';
 import { drawFerryDock } from '../ferry/ferryDock.js';
-import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawContainer, drawEntranceMarker, drawMound, drawStreetLamp, drawStreetTree, makeCoinTexture, paintChunk } from './cityArt.js';
+import { addBridgePropsForTile } from '../game/bridgeArt.js';
+import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawMound, drawStreetLamp, makeCoinTexture, paintChunk } from './cityArt.js';
+import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
 import { addOcean, fitOcean } from '../game/ocean.js';
 import { shadowScale, startJump, stepHop } from '../game/jump.js';
 
@@ -881,8 +883,8 @@ export class CityScene extends Phaser.Scene {
         };
         if (t === 'T') {
           prop(add(depth, (g) => {
-            drawStreetTree(g, seed);
-          }, foot.x, foot.y), 34, 90);
+            drawCityTree(g, c, r);
+          }, foot.x, foot.y), 65, 122);
         } else if (t === 'L') {
           const g = add(depth, (gr) => {
             drawStreetLamp(gr, c, r);
@@ -896,6 +898,23 @@ export class CityScene extends Phaser.Scene {
           prop(add(depth, (g) => {
             drawMound(g, c, r, seed);
           }), 42, 56);
+        } else if (t === '=' && (!isSeafrontDeck(c, r) || seafrontColumn(c)?.bridge === true)) {
+          addBridgePropsForTile(
+            this,
+            this.#entities,
+            CITY_MAP,
+            c,
+            r,
+            (cc, rr) =>
+              cc + 0.5 >= FERRY_LANDING.left - 0.5 &&
+              cc + 0.5 <= FERRY_LANDING.left + FERRY_LANDING.width + 0.5 &&
+              rr + 0.5 >= FERRY_LANDING.top - 0.5 &&
+              rr + 0.5 <= FERRY_LANDING.top + FERRY_LANDING.height + 0.5,
+            (g, _d, minX, maxX, minY, maxY) => {
+              props.push(g);
+              boxes.push({ g, left: minX, right: maxX, top: minY, bottom: maxY });
+            },
+          );
         }
       }
     }

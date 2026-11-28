@@ -33,14 +33,16 @@ export const FERRY_NAMES: Readonly<Record<FerryIsland, string>> = { city: 'Port 
 const SHIP_SCALE = 4;
 const GUARDIAN_SCALE = 0.95;
 const SHIP_SEED = 11;
-const SEA = 0x2f86b5;
-const DEEP = 0x1f5f8a;
+const DEEP = 0x1a537b;
+const MID_SEA = 0x25719a;
+const TROUGH = 0x133e5f;
+const CREST = 0x76c5da;
 const FOAM = 0xf4fbfb;
 const ALONG = { x: (-TILE_W / 2) * SHIP_SCALE, y: (TILE_H / 2) * SHIP_SCALE };
 const ACROSS = { x: (TILE_W / 2) * SHIP_SCALE, y: (TILE_H / 2) * SHIP_SCALE };
 const COAST_SCALE = 0.9;
-const WAVES = 90;
-const WAVE_SPAN = 9;
+const WAVES = 115;
+const WAVE_SPAN = 9.5;
 const SEA_SPEED = 1.6;
 
 interface Crest {
@@ -249,21 +251,49 @@ export class FerryScene extends Phaser.Scene {
     const sea = this.#sea;
     sea.clear();
     const view = this.cameras.main.worldView;
-    sea.fillGradientStyle(0x3a9ac6, 0x3a9ac6, DEEP, DEEP, 1);
-    sea.fillRect(view.x - 40, view.y - 40, view.width + 80, view.height + 80);
+    sea.fillGradientStyle(MID_SEA, 0x2f87b0, DEEP, 0x144468, 1);
+    sea.fillRect(view.x - 60, view.y - 60, view.width + 120, view.height + 120);
+    // Broad diagonal open-ocean swell bands moving with the crossing.
+    const bandStep = 140 * ART_SCALE;
+    const bandShift = ((time * 26 * ART_SCALE) % (bandStep * 2)) - bandStep;
+    for (let by = view.y - 300; by < view.bottom + 300; by += bandStep) {
+      const yy = by + bandShift;
+      sea.fillStyle(0x3b99be, 0.1);
+      sea.fillTriangle(view.x - 80, yy, view.right + 80, yy + 95 * ART_SCALE, view.right + 80, yy + 145 * ART_SCALE);
+      sea.fillTriangle(view.x - 80, yy, view.right + 80, yy + 145 * ART_SCALE, view.x - 80, yy + 48 * ART_SCALE);
+    }
     for (const c of this.#crests) {
       c.a -= flow;
       if (c.a < -WAVE_SPAN) c.a += 2 * WAVE_SPAN;
       const x = c.a * ALONG.x + c.b * ACROSS.x;
       const y = c.a * ALONG.y + c.b * ACROSS.y;
       const lift = still ? 0.6 : 0.5 + 0.5 * Math.sin(time * 1.8 + c.phase);
-      const r = 26 * ART_SCALE * c.size;
-      sea.lineStyle(3 * ART_SCALE, FOAM, 0.18 + 0.3 * lift);
+      const len = 54 * ART_SCALE * c.size;
+      const drop = len * 0.18;
+      const sag = 7 * ART_SCALE * (0.5 + 0.5 * lift);
+      // Cool wave trough shadow below the swell.
+      sea.lineStyle(4.8 * ART_SCALE * c.size, TROUGH, 0.22 + 0.14 * lift);
       sea.beginPath();
-      sea.arc(x, y + 6 * lift, r, Math.PI * 1.15, Math.PI * 1.85);
+      sea.moveTo(x - len * 0.5, y + 6.5 * ART_SCALE);
+      sea.lineTo(x - len * 0.15, y + sag * 0.45 + 6.5 * ART_SCALE);
+      sea.lineTo(x + len * 0.15, y + drop * 0.4 + sag * 0.45 + 6.5 * ART_SCALE);
+      sea.lineTo(x + len * 0.5, y + drop + 6.5 * ART_SCALE);
       sea.strokePath();
-      sea.fillStyle(SEA, 0.25 * lift);
-      sea.fillEllipse(x, y + 10 * lift + r * 0.4, r * 1.6, r * 0.35);
+      // Sunlit turquoise swell face & delicate broken whitecap.
+      sea.lineStyle(2.8 * ART_SCALE * c.size, CREST, 0.2 + 0.2 * lift);
+      sea.beginPath();
+      sea.moveTo(x - len * 0.5, y);
+      sea.lineTo(x - len * 0.15, y - sag * 0.22);
+      sea.lineTo(x + len * 0.15, y + drop * 0.35 - sag * 0.22);
+      sea.lineTo(x + len * 0.5, y + drop);
+      sea.strokePath();
+      if (lift > 0.52) {
+        sea.lineStyle(1.7 * ART_SCALE, FOAM, (lift - 0.45) * 0.58);
+        sea.beginPath();
+        sea.moveTo(x - len * 0.26, y - sag * 0.22);
+        sea.lineTo(x + len * 0.24, y + drop * 0.35 - sag * 0.26);
+        sea.strokePath();
+      }
     }
     this.#wake(dt, speed, swell, shipSize);
     this.#birds(dt, time);
@@ -273,23 +303,35 @@ export class FerryScene extends Phaser.Scene {
     coast.setPosition(distance * ALONG.x, elevation * ALONG.y).setScale(COAST_SCALE * size).setAlpha(alpha);
   }
 
-  // Foam churned up at the stern, spreading and fading behind the ferry.
+  // Frothy V-shaped bow wave + churned stern wake spreading and fading behind the ferry.
   #wake(dt: number, speed: number, swell: number, shipSize: number): void {
     const fx = this.#fx;
     fx.clear();
-    if (dt > 0 && Math.random() < Math.min(1, speed * dt * 75) && this.#puffs.length < 70) {
-      this.#puffs.push({ a: -1.35 * shipSize, b: (Math.random() - 0.5) * 0.45 * shipSize, age: 0, life: 1.4 + Math.random(), size: (0.4 + Math.random() * 0.5) * shipSize });
+    const wakePow = 0.35 + 0.65 * swell;
+    // Twin V-shaped Kelvin bow/stern foam arms embracing the moving ferry hull.
+    for (const side of [-1, 1] as const) {
+      const bowX = 1.25 * shipSize * ALONG.x;
+      const bowY = 1.25 * shipSize * ALONG.y + this.#ship.y + 4 * ART_SCALE;
+      const wingX = (-2.1 * ALONG.x + side * 0.85 * ACROSS.x) * shipSize;
+      const wingY = (-2.1 * ALONG.y + side * 0.85 * ACROSS.y) * shipSize + this.#ship.y + 4 * ART_SCALE;
+      fx.lineStyle(14 * ART_SCALE * shipSize, CREST, 0.22 * wakePow);
+      fx.lineBetween(bowX, bowY, wingX, wingY);
+      fx.lineStyle(5 * ART_SCALE * shipSize, FOAM, 0.42 * wakePow);
+      fx.lineBetween(bowX, bowY, (bowX + wingX) * 0.55, (bowY + wingY) * 0.55);
+    }
+    if (dt > 0 && Math.random() < Math.min(1, speed * dt * 85) && this.#puffs.length < 90) {
+      this.#puffs.push({ a: -1.35 * shipSize, b: (Math.random() - 0.5) * 0.5 * shipSize, age: 0, life: 1.5 + Math.random(), size: (0.45 + Math.random() * 0.55) * shipSize });
     }
     this.#puffs = this.#puffs.filter((p) => p.age < p.life);
     for (const p of this.#puffs) {
       p.age += dt;
       p.a -= speed * dt;
-      p.b *= 1 + dt * 0.9;
+      p.b *= 1 + dt * 1.1;
       const fade = 1 - p.age / p.life;
       const x = p.a * ALONG.x + p.b * ACROSS.x;
       const y = p.a * ALONG.y + p.b * ACROSS.y + this.#ship.y;
-      fx.fillStyle(FOAM, (0.18 + 0.26 * swell) * fade);
-      fx.fillEllipse(x, y, 22 * ART_SCALE * p.size * (1 + 0.6 * p.age), 9 * ART_SCALE * p.size * (1 + 0.6 * p.age));
+      fx.fillStyle(FOAM, (0.28 + 0.32 * swell) * fade);
+      fx.fillEllipse(x, y, 26 * ART_SCALE * p.size * (1 + 0.7 * p.age), 11 * ART_SCALE * p.size * (1 + 0.7 * p.age));
     }
   }
 
