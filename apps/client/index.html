@@ -172,9 +172,21 @@
           <button id="city-ferry" class="city-ride city-ferry" type="button" aria-keyshortcuts="E" hidden>Ferry to Beach Town<small>E · board</small></button>
           <button id="city-deposit" class="city-deposit" type="button" aria-keyshortcuts="E" hidden data-i18n="city.vault">Vault my pocket<small data-i18n="city.vaultHint">E · at the Mint Hall</small></button>
           <p id="city-down" class="panel city-down" role="status" hidden data-i18n="city.down">Knocked out! Your pocket hit the pavement. Back on your feet at home in a moment.</p>
+          <div id="city-cockpit" class="city-cockpit" aria-hidden="true" hidden>
+            <canvas id="city-driver-canvas" class="city-driver-canvas"></canvas>
+            <div class="city-cockpit-mirror"><span id="city-mirror-dir">N</span></div>
+          </div>
           <div id="city-drive" class="panel city-drive" hidden>
+            <span id="city-drive-wheel" class="city-drive-wheel" aria-hidden="true">
+              <svg viewBox="0 0 36 36">
+                <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="3.2"/>
+                <circle cx="18" cy="18" r="3.5" fill="currentColor"/>
+                <path d="M5 18h9.5M21.5 18H31M18 21.5V31" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+              </svg>
+            </span>
             <span id="city-drive-gear" class="city-drive-gear">P</span>
             <b id="city-drive-speed" class="city-drive-speed">0 km/h</b>
+            <button id="city-drive-view" class="city-drive-view" type="button" aria-keyshortcuts="V">Driver View <small>V</small></button>
             <span class="city-drive-hint">W/S drive · A/D steer · E exit</span>
           </div>
           <div class="panel city-map" aria-hidden="true">

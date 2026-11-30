@@ -197,6 +197,7 @@ export class CityScene extends Phaser.Scene {
   readonly #carPoses: CarPose[] = [];
   readonly #cars = new Map<string, DrivenCar>();
   #driving = false;
+  #driveView: 'driver' | 'city' = 'driver';
   #following: Phaser.GameObjects.GameObject | null = null;
   #driveCam: Phaser.GameObjects.Container | null = null;
   #driveZoom = 1;
@@ -429,12 +430,35 @@ export class CityScene extends Phaser.Scene {
     return false;
   }
 
-  /** Current speed of the car driven by this client (tiles/s), or null if not driving. */
-  myCarSpeed(): number | null {
+  /** Current camera mode while driving (`'driver'` = zoomed chase cam, `'city'` = wide overview). */
+  get driveView(): 'driver' | 'city' {
+    return this.#driveView;
+  }
+
+  /** Toggles between Driver View and City View while driving. */
+  toggleDriveView(): 'driver' | 'city' {
+    this.#driveView = this.#driveView === 'driver' ? 'city' : 'driver';
+    return this.#driveView;
+  }
+
+  /** Current pose, speed, color, and nearby cars for the first-person driver view, or null if not driving. */
+  myCarInfo(): { readonly x: number; readonly y: number; readonly speed: number; readonly heading: number; readonly color: number; readonly cars: readonly { readonly x: number; readonly y: number; readonly heading: number; readonly color: number }[] } | null {
     if (this.#myId === null) return null;
     const myCar = [...this.#cars.values()].find((c) => c.driver === this.#myId);
     if (myCar === undefined) return null;
-    return this.#carPredictor?.body.speed ?? myCar.body.speed;
+    const cars: { x: number; y: number; heading: number; color: number }[] = [];
+    for (const c of this.#cars.values()) {
+      if (c === myCar) continue;
+      cars.push({ x: c.pos.x, y: c.pos.y, heading: c.heading, color: c.color });
+    }
+    return {
+      x: myCar.pos.x,
+      y: myCar.pos.y,
+      speed: this.#carPredictor?.body.speed ?? myCar.body.speed,
+      heading: this.#carPredictor?.body.heading ?? myCar.heading,
+      color: myCar.color,
+      cars,
+    };
   }
 
   #placeCars(renderTime: number, delta: number): void {
@@ -466,16 +490,16 @@ export class CityScene extends Phaser.Scene {
     }
     if (this.#myId === null) return;
     const myCar = [...this.#cars.values()].find((c) => c.driver === this.#myId);
-    const targetZoom = myCar !== undefined && this.#driving ? 1.22 : 1;
+    const targetZoom = myCar !== undefined && this.#driving ? (this.#driveView === 'driver' ? 1.52 : 0.95) : 1;
     if (Math.abs(targetZoom - this.#driveZoom) > 0.002) {
-      this.#driveZoom += (targetZoom - this.#driveZoom) * Math.min(1, delta * 0.006);
+      this.#driveZoom += (targetZoom - this.#driveZoom) * Math.min(1, delta * 0.007);
       if (Math.abs(targetZoom - this.#driveZoom) <= 0.002) this.#driveZoom = targetZoom;
       this.#applyZoom();
     }
     let want: Phaser.GameObjects.GameObject | null = this.#avatars.get(this.#myId)?.root ?? null;
     if (myCar !== undefined) {
       const speed = this.#carPredictor?.body.speed ?? myCar.body.speed;
-      const lead = 1.2 + Math.abs(speed) * 0.45;
+      const lead = this.#driveView === 'driver' ? 2.0 + Math.abs(speed) * 0.65 : 0.8;
       const dir = speed < -0.2 ? -1 : 1;
       const aim = worldToScreen(
         myCar.pos.x + Math.cos(myCar.heading) * lead * dir,
@@ -486,7 +510,7 @@ export class CityScene extends Phaser.Scene {
       want = this.#driveCam;
     }
     if (want !== null && want !== this.#following) {
-      this.cameras.main.startFollow(want, false, myCar !== undefined ? 0.16 : 0.12, myCar !== undefined ? 0.16 : 0.12);
+      this.cameras.main.startFollow(want, false, myCar !== undefined ? 0.18 : 0.12, myCar !== undefined ? 0.18 : 0.12);
       this.#following = want;
     }
   }
@@ -780,8 +804,10 @@ export class CityScene extends Phaser.Scene {
     const fade = this.#fade;
     fade.clear();
     for (const a of this.#avatars.values()) {
-      const s = worldToScreen(a.pos.x, a.pos.y, this.#tmp);
-      const depth = sortDepth(a.pos.x, a.pos.y);
+      const car = a.isMe && a.inCar ? [...this.#cars.values()].find((c) => c.driver === this.#myId) : undefined;
+      const focus = car?.pos ?? a.pos;
+      const s = worldToScreen(focus.x, focus.y, this.#tmp);
+      const depth = sortDepth(focus.x, focus.y);
       let covered = false;
       for (const w of this.#wallsInView) {
         if (!hides(w, s, depth)) continue;

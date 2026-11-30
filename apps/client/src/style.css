@@ -1177,8 +1177,14 @@ button.hold { background: linear-gradient(90deg, var(--honest) calc(var(--p, 0) 
   .city-pocket .eyebrow { display: none; }
 }
 .city-hud.indoors .city-punch { display: none; }
-.city-drive { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px; background: rgba(20, 22, 30, 0.88); backdrop-filter: blur(8px); }
+.city-drive { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px; background: rgba(18, 20, 28, 0.9); border: 1px solid rgba(255, 241, 222, 0.16); backdrop-filter: blur(10px); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); }
+.city-drive-wheel { width: 28px; height: 28px; color: rgba(255, 241, 222, 0.88); transition: transform 0.08s linear; flex: none; }
 .city-drive-gear { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--gold); color: #1b1712; font-weight: 800; font-size: 13px; }
 .city-drive-speed { font-variant-numeric: tabular-nums; font-size: 15px; min-width: 66px; }
+.city-drive-view { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(255, 241, 222, 0.1); border: 1px solid rgba(255, 241, 222, 0.18); color: var(--text); }
+.city-drive-view small { opacity: 0.65; margin-left: 3px; }
 .city-drive-hint { font-size: 12px; opacity: 0.72; }
+.city-cockpit { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+.city-driver-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.city-cockpit-mirror { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); min-width: 72px; padding: 3px 14px; border-radius: 10px; background: rgba(16, 19, 26, 0.82); border: 2px solid rgba(255, 241, 222, 0.18); text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--gold); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
 @media (max-width: 720px) { .city-drive-hint { display: none; } }

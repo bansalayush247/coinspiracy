@@ -1,5 +1,6 @@
 // Runs a visit to Port Concord: the city room, the HUD, the minimap and district arrivals.
 import { Callbacks } from '@colyseus/sdk';
+import { renderDriverView } from './driverView.js';
 import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, PunchLineSchema, RestResultSchema, VAULT_DOOR, atExit, atVault, buildingName, districtAt, doorAt, doorBySeed, isRough, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
@@ -95,6 +96,11 @@ export class CityController {
   readonly #driveHud = el('city-drive', HTMLDivElement);
   readonly #driveGear = el('city-drive-gear', HTMLElement);
   readonly #driveSpeed = el('city-drive-speed', HTMLElement);
+  readonly #driveWheel = el('city-drive-wheel', HTMLSpanElement);
+  readonly #driveViewBtn = el('city-drive-view', HTMLButtonElement);
+  readonly #cockpit = el('city-cockpit', HTMLDivElement);
+  readonly #driverCanvas = el('city-driver-canvas', HTMLCanvasElement);
+  readonly #mirrorDir = el('city-mirror-dir', HTMLElement);
   readonly #deposit = el('city-deposit', HTMLButtonElement);
   readonly #ride = el('city-ride', HTMLButtonElement);
   readonly #door = el('city-door', HTMLButtonElement);
@@ -160,8 +166,16 @@ export class CityController {
     this.#ride.addEventListener('click', () => {
       this.#room?.send('ride');
     });
+    this.#driveViewBtn.addEventListener('click', () => {
+      this.#toggleDriveView();
+    });
     window.addEventListener('keydown', (e) => {
       if (this.#room === null || this.#hud.hidden || this.#held || shopPanel().isOpen) return;
+      if (e.code === 'KeyV' && !e.repeat && !isEditable(e.target) && this.#inCar) {
+        e.preventDefault();
+        this.#toggleDriveView();
+        return;
+      }
       if (e.code === 'Space' && !e.repeat && !isEditable(e.target)) {
         // A focused HUD button would otherwise be clicked by Space as well.
         if (e.target instanceof HTMLButtonElement) e.target.blur();
@@ -341,10 +355,38 @@ export class CityController {
     const room = this.#room;
     const pos = this.scene.predictedPosition();
     if (room === null || pos === null) return;
-    const speed = this.#inCar ? this.scene.myCarSpeed() : null;
-    if (speed !== null) {
+    const carInfo = this.#inCar ? this.scene.myCarInfo() : null;
+    if (carInfo !== null) {
+      const { speed, heading } = carInfo;
       this.#driveGear.textContent = speed > 0.15 ? 'D' : speed < -0.15 ? 'R' : 'P';
       this.#driveSpeed.textContent = `${String(Math.round(Math.abs(speed) * 7))} km/h`;
+      const steer = this.input.pedals()?.steer ?? 0;
+      this.#driveWheel.style.transform = `rotate(${String(Math.round(steer * 38))}deg)`;
+      const dirs = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'] as const;
+      const idx = ((Math.round((heading * 4) / Math.PI) % 8) + 8) % 8;
+      this.#mirrorDir.textContent = dirs[idx] ?? 'N';
+      const showDriver = this.scene.driveView === 'driver';
+      this.#cockpit.hidden = !showDriver;
+      if (showDriver) {
+        const w = Math.max(320, Math.floor(window.innerWidth * 0.65));
+        const h = Math.max(200, Math.floor(window.innerHeight * 0.65));
+        if (this.#driverCanvas.width !== w || this.#driverCanvas.height !== h) {
+          this.#driverCanvas.width = w;
+          this.#driverCanvas.height = h;
+        }
+        const ctx = this.#driverCanvas.getContext('2d');
+        if (ctx !== null) {
+          renderDriverView(ctx, w, h, {
+            x: carInfo.x,
+            y: carInfo.y,
+            heading: carInfo.heading,
+            speed,
+            steer,
+            carColor: carInfo.color,
+            cars: carInfo.cars,
+          });
+        }
+      }
     }
     const near = this.scene.others().filter((o) => !o.npc).length;
     const total = room.state.population;
@@ -660,10 +702,24 @@ export class CityController {
     if (on === this.#inCar) return;
     this.#inCar = on;
     this.#driveHud.hidden = !on;
+    this.#cockpit.hidden = !on || this.scene.driveView !== 'driver';
+    this.#updateDriveViewLabel();
     this.scene.driving = on;
     if (!on) return;
     audio.play('chirp');
     this.onToast(t('city.driving'));
+  }
+
+  #toggleDriveView(): void {
+    if (!this.#inCar) return;
+    this.scene.toggleDriveView();
+    this.#cockpit.hidden = this.scene.driveView !== 'driver';
+    this.#updateDriveViewLabel();
+  }
+
+  #updateDriveViewLabel(): void {
+    const label = this.scene.driveView === 'driver' ? 'Driver View ' : 'City View ';
+    this.#driveViewBtn.firstChild?.replaceWith(document.createTextNode(label));
   }
 
   #vault(): void {

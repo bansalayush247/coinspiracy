@@ -5,12 +5,12 @@ import { isBlocked, type Vec2 } from '../map.js';
 import { CITY_DISTRICTS, CITY_MAP, CITY_SPAWNS } from './map.js';
 
 export const CAR_RADIUS = 0.45;
-export const CAR_TOP_SPEED = 4.8;
-export const CAR_REVERSE_SPEED = 2.2;
-export const CAR_ACCEL = 5.2;
-export const CAR_BRAKE = 14;
-export const CAR_DRAG = 3.5;
-export const CAR_TURN = 2.15;
+export const CAR_TOP_SPEED = 4.0;
+export const CAR_REVERSE_SPEED = 2.0;
+export const CAR_ACCEL = 24;
+export const CAR_BRAKE = 24;
+export const CAR_DRAG = 8;
+export const CAR_TURN = 2.0;
 export const ENTER_RANGE = 1.8;
 // A driver whose input stops arriving (a dropped connection, a closed tab) lets go of the pedal this soon.
 export const DRIVE_INPUT_TTL_MS = 300;
