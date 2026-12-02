@@ -38,6 +38,7 @@ export const en = {
   'musicStyle.western': 'Western Instrumental',
   'musicStyle.indian': 'Indian Instrumental',
   'musicStyle.hindi': 'Hindi Songs',
+  'musicStyle.latin': 'Latin Instrumental',
 
   'music.dynamic': 'Adaptive',
   'music.menu': 'Mint Citadel',

@@ -38,6 +38,7 @@ export const zu: Messages = {
   'musicStyle.western': 'Izinsimbi zaseNtshonalanga',
   'musicStyle.indian': 'Izinsimbi zaseNdiya',
   'musicStyle.hindi': 'Izingoma zesi-Hindi',
+  'musicStyle.latin': 'Izinsimbi zase-Latin',
 
   'music.dynamic': 'Oguquguqukayo',
   'music.menu': 'Mint Citadel',

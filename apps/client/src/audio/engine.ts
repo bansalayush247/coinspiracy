@@ -9,7 +9,7 @@ export const MUSIC_CHOICES = ['dynamic', 'menu', 'calm', 'proposals', 'final', '
 /** Player preference for scene music selection. */
 export type MusicChoice = (typeof MUSIC_CHOICES)[number];
 /** Available generated soundtrack styles, plus automatic locale-aware selection. */
-export const MUSIC_STYLES = ['auto', 'western', 'indian', 'hindi'] as const;
+export const MUSIC_STYLES = ['auto', 'western', 'indian', 'hindi', 'latin'] as const;
 /** Player preference for soundtrack style. */
 export type MusicStyle = (typeof MUSIC_STYLES)[number];
 /** Concrete generated soundtrack folder. */
@@ -133,6 +133,18 @@ export const TRACK_LOADERS: Readonly<Record<ConcreteMusicStyle, Readonly<Record<
     victory: () => import('./tracks/hindi/victory.mp3'),
     defeat: () => import('./tracks/hindi/defeat.mp3'),
   },
+  latin: {
+    menu: () => import('./tracks/latin/menu.mp3'),
+    calm: () => import('./tracks/latin/calm.mp3'),
+    proposals: () => import('./tracks/latin/proposals.mp3'),
+    final: () => import('./tracks/latin/final.mp3'),
+    council: () => import('./tracks/latin/council.mp3'),
+    story: () => import('./tracks/latin/story.mp3'),
+    beach: () => import('./tracks/latin/beach.mp3'),
+    academy: () => import('./tracks/latin/academy.mp3'),
+    victory: () => import('./tracks/latin/victory.mp3'),
+    defeat: () => import('./tracks/latin/defeat.mp3'),
+  },
 };
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
@@ -153,10 +165,15 @@ export function musicMood(requested: Mood, choice: MusicChoice): Mood {
   return choice === 'dynamic' ? requested : choice;
 }
 
+const AUTO_LOCALE_STYLES: Readonly<Record<string, ConcreteMusicStyle>> = {
+  hi: 'hindi',
+  es: 'latin',
+};
+
 /** Resolves the concrete soundtrack folder given the player's style setting and UI language. */
 export function resolveMusicStyle(style: MusicStyle, locale: string): ConcreteMusicStyle {
   if (style !== 'auto') return style;
-  return locale === 'hi' ? 'hindi' : 'western';
+  return AUTO_LOCALE_STYLES[locale] ?? 'western';
 }
 
 function saveSettings(settings: AudioSettings): void {

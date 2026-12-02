@@ -200,7 +200,7 @@ describe('music selection and generated soundtracks', () => {
     for (const value of ['off', 'silent', 'unknown', 1, null]) expect(isMusicChoice(value)).toBe(false);
 
     for (const style of MUSIC_STYLES) expect(isMusicStyle(style)).toBe(true);
-    for (const value of ['latin', 'old', '', 1, null]) expect(isMusicStyle(value)).toBe(false);
+    for (const value of ['classical', 'old', '', 1, null]) expect(isMusicStyle(value)).toBe(false);
   });
 
   it('keeps scene-aware music in adaptive mode and pins explicit themes', () => {
@@ -210,19 +210,21 @@ describe('music selection and generated soundtracks', () => {
     expect(musicMood('silent', 'council')).toBe('silent');
   });
 
-  it('resolves auto soundtrack to Hindi songs for Hindi locale and Western instrumental otherwise', () => {
+  it('resolves auto soundtrack to Hindi songs for Hindi locale, Latin instrumental for Spanish, and Western otherwise', () => {
     expect(resolveMusicStyle('auto', 'hi')).toBe('hindi');
-    for (const locale of ['en', 'es', 'fr', 'sw', 'ha', 'zu']) {
+    expect(resolveMusicStyle('auto', 'es')).toBe('latin');
+    for (const locale of ['en', 'fr', 'sw', 'ha', 'zu']) {
       expect(resolveMusicStyle('auto', locale)).toBe('western');
     }
     expect(resolveMusicStyle('indian', 'en')).toBe('indian');
     expect(resolveMusicStyle('hindi', 'en')).toBe('hindi');
+    expect(resolveMusicStyle('latin', 'en')).toBe('latin');
     expect(resolveMusicStyle('western', 'hi')).toBe('western');
   });
 
-  it('provides all 10 scene moods across all 3 generated soundtrack sets', async () => {
+  it('provides all 10 scene moods across all 4 generated soundtrack sets', async () => {
     const moods: TrackMood[] = ['menu', 'calm', 'proposals', 'final', 'council', 'story', 'beach', 'academy', 'victory', 'defeat'];
-    for (const style of ['western', 'indian', 'hindi'] as const) {
+    for (const style of ['western', 'indian', 'hindi', 'latin'] as const) {
       for (const mood of moods) {
         const mod = await TRACK_LOADERS[style][mood]();
         expect(mod.default, `${style}:${mood}`).toMatch(/\.mp3$/);
@@ -281,14 +283,19 @@ describe('music selection and generated soundtracks', () => {
     expect(env.trackSources).toHaveLength(2);
     expect(String(env.fetchMock.mock.calls[1]?.[0])).toContain('hindi');
 
-    engine.update({ musicStyle: 'indian' });
+    engine.setLocale('es');
     await flushAsync();
     expect(env.trackSources).toHaveLength(3);
-    expect(String(env.fetchMock.mock.calls[2]?.[0])).toContain('indian');
+    expect(String(env.fetchMock.mock.calls[2]?.[0])).toContain('latin');
+
+    engine.update({ musicStyle: 'indian' });
+    await flushAsync();
+    expect(env.trackSources).toHaveLength(4);
+    expect(String(env.fetchMock.mock.calls[3]?.[0])).toContain('indian');
 
     engine.setLocale('en');
     await flushAsync();
-    expect(env.trackSources).toHaveLength(3);
+    expect(env.trackSources).toHaveLength(4);
 
     engine.setMood('silent');
   });

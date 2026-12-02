@@ -38,6 +38,7 @@ export const sw: Messages = {
   'musicStyle.western': 'Ala za Magharibi',
   'musicStyle.indian': 'Ala za Kihindi',
   'musicStyle.hindi': 'Nyimbo za Kihindi',
+  'musicStyle.latin': 'Ala za Kilatini',
 
   'music.dynamic': 'Unaobadilika',
   'music.menu': 'Mint Citadel',

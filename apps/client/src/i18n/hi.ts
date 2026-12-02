@@ -38,6 +38,7 @@ export const hi: Messages = {
   'musicStyle.western': 'वेस्टर्न इंस्ट्रुमेंटल',
   'musicStyle.indian': 'इंडियन इंस्ट्रुमेंटल',
   'musicStyle.hindi': 'हिंदी गाने',
+  'musicStyle.latin': 'लैटिन इंस्ट्रुमेंटल',
 
   'music.dynamic': 'अडैप्टिव',
   'music.menu': 'Mint Citadel',

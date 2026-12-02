@@ -1018,6 +1018,7 @@ const MUSIC_STYLE_LABELS: Readonly<Record<MusicStyle, PlainKey>> = {
   western: 'musicStyle.western',
   indian: 'musicStyle.indian',
   hindi: 'musicStyle.hindi',
+  latin: 'musicStyle.latin',
 };
 
 // Sound starts on the first tap or key press, as browsers require. Players can keep the

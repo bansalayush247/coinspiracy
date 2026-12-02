@@ -38,6 +38,7 @@ export const ha: Messages = {
   'musicStyle.western': 'Kayan kiɗan Yamma',
   'musicStyle.indian': 'Kayan kiɗan Indiya',
   'musicStyle.hindi': 'Waƙoƙin Hindi',
+  'musicStyle.latin': 'Kayan kiɗan Latin',
 
   'music.dynamic': 'Mai sauyawa',
   'music.menu': 'Mint Citadel',
