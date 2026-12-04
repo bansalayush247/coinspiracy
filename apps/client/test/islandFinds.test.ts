@@ -3,6 +3,7 @@ import { BEACH_LANDMARKS, BEACH_MAP, BEACH_SPAWNS } from '@byzantine-council/sha
 import { FERRY_TUNING } from '@byzantine-council/shared/city';
 import { findPath } from '@byzantine-council/shared/pathfinding';
 import { ISLAND_FINDS, IslandFinds } from '../src/explore/islandFinds.js';
+import { onPreviewIsland } from '../src/explore/islandObjectives.js';
 
 describe('island finds', () => {
   it('requires the right island, rank and distance, and remembers a find only once', () => {
@@ -21,6 +22,12 @@ describe('island finds', () => {
     expect(journal.search('beach', lens.at, 50)).toBe(lens);
     expect(journal.search('beach', lens.at, 50)).toBeNull();
     expect(new IslandFinds(storage).has(lens)).toBe(true);
+  });
+
+  it('keeps every Explore preview island find inside its walkable island bounds', () => {
+    for (const find of ISLAND_FINDS.filter((entry) => entry.island !== 'beach')) {
+      expect(onPreviewIsland(find.at), `${find.island}:${find.id}`).toBe(true);
+    }
   });
 
   it('keeps every Beach Town landmark, find and ferry boarding spot reachable', () => {

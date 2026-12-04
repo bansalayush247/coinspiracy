@@ -3,12 +3,15 @@
 import Phaser from 'phaser';
 import type { Vec2 } from '@byzantine-council/shared';
 import { drawGuardian, drawShadow } from '../game/guardianArt.js';
+import { fairZoom, sceneDpr, viewSize } from '../game/hidpi.js';
 import { ART_SCALE, TILE_H, TILE_W } from '../game/iso.js';
 import { seatColors } from '../game/palette.js';
 import {
   ISLAND_OBJECTIVES,
+  PREVIEW_ISLAND,
   islandObjectiveProgress,
   nearbyObjectivePoint,
+  onPreviewIsland,
   type InteractionPoint,
   type IslandObjective,
   type IslandProgress,
@@ -30,7 +33,8 @@ interface Point {
   readonly y: number;
 }
 
-const CENTER = { x: 10, y: 10 };
+const { center: CENTER, drawRadius: DRAW_RADIUS, spawn: SPAWN } = PREVIEW_ISLAND;
+const BASE_ZOOM = 0.72;
 
 function p(x: number, y: number, z = 0): Point {
   return { x: (x - y) * (TILE_W / 2), y: (x + y) * (TILE_H / 2) - z * ART_SCALE };
@@ -76,7 +80,7 @@ export class IslandScene extends Phaser.Scene {
   #input: IslandDirectionSource | null = null;
   #avatar!: Phaser.GameObjects.Container;
   #body!: Phaser.GameObjects.Graphics;
-  #position = { x: 10, y: 12.5 };
+  #position: { x: number; y: number } = { x: SPAWN.x, y: SPAWN.y };
   #facing: 1 | -1 = 1;
   #back = false;
   #objective: IslandObjective = ISLAND_OBJECTIVES.mint;
@@ -98,7 +102,7 @@ export class IslandScene extends Phaser.Scene {
     this.#island = data.island ?? 'mint';
     this.#rank = data.rank ?? 1;
     this.#objective = ISLAND_OBJECTIVES[this.#island];
-    this.#position = { x: 10, y: 12.5 };
+    this.#position = { x: SPAWN.x, y: SPAWN.y };
     this.#completed.clear();
     this.#nearbyId = null;
   }
@@ -127,8 +131,8 @@ export class IslandScene extends Phaser.Scene {
     this.#emitProgress();
     this.#updateFind();
 
-    const center = p(CENTER.x, CENTER.y);
-    this.cameras.main.centerOn(center.x, center.y - 20);
+    this.cameras.main.centerOn(this.#avatar.x, this.#avatar.y);
+    this.cameras.main.startFollow(this.#avatar, false, 0.12, 0.12);
     this.#fit();
     const resize = (): void => {
       this.#fit();
@@ -136,6 +140,7 @@ export class IslandScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, resize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, resize);
+      this.cameras.main.stopFollow();
       this.#input = null;
     });
   }
@@ -169,11 +174,11 @@ export class IslandScene extends Phaser.Scene {
   override update(_time: number, delta: number): void {
     const direction = this.#input?.direction() ?? { x: 0, y: 0 };
     if (direction.x === 0 && direction.y === 0) return;
-    const step = Math.min(delta, 50) * 0.0042;
+    const step = Math.min(delta, 50) * 0.0046;
     const next = { x: this.#position.x + direction.x * step, y: this.#position.y + direction.y * step };
-    const dx = (next.x - CENTER.x) / 7.4;
-    const dy = (next.y - CENTER.y) / 5.8;
-    if (dx * dx + dy * dy <= 1) this.#position = next;
+    if (onPreviewIsland(next)) this.#position = next;
+    else if (onPreviewIsland({ x: next.x, y: this.#position.y })) this.#position.x = next.x;
+    else if (onPreviewIsland({ x: this.#position.x, y: next.y })) this.#position.y = next.y;
     const pose = poseOf(Math.atan2(direction.y, direction.x));
     if (pose.facing !== this.#facing || pose.back !== this.#back) {
       this.#facing = pose.facing;
@@ -228,62 +233,65 @@ export class IslandScene extends Phaser.Scene {
   }
 
   #fit(): void {
-    const size = this.scale.gameSize;
-    const ceiling = this.#island === 'watchtower' ? 0.68 : this.#island === 'signing' ? 0.78 : 0.82;
-    this.cameras.main.setZoom(Math.max(0.58, Math.min(ceiling, size.width / 1100, size.height / 850)));
+    const { w, h } = viewSize(this);
+    this.cameras.main.setZoom(sceneDpr(this) * fairZoom(w, h) * BASE_ZOOM);
   }
 
   #drawIsland(g: Phaser.GameObjects.Graphics, top: number, edge: number): void {
+    const segments = 64;
     const rim: Point[] = [];
-    for (let i = 0; i < 40; i++) {
-      const angle = (i / 40) * Math.PI * 2;
-      rim.push(p(10 + Math.cos(angle) * 8.2, 10 + Math.sin(angle) * 6.5));
+    for (let i = 0; i < segments; i++) {
+      const angle = (i / segments) * Math.PI * 2;
+      rim.push(p(CENTER.x + Math.cos(angle) * DRAW_RADIUS.x, CENTER.y + Math.sin(angle) * DRAW_RADIUS.y));
     }
-    const lower = rim.map((point) => ({ x: point.x, y: point.y + 95 * ART_SCALE }));
-    fan(g, edge, [...rim.slice(20), ...lower.slice(20).reverse()]);
+    const lower = rim.map((point) => ({ x: point.x, y: point.y + 140 * ART_SCALE }));
+    fan(g, edge, [...rim.slice(segments / 2), ...lower.slice(segments / 2).reverse()]);
     g.fillStyle(0x34223f, 0.24);
     const center = p(CENTER.x, CENTER.y);
-    g.fillEllipse(center.x, center.y + 120, 1050, 250);
+    g.fillEllipse(center.x, center.y + 185 * ART_SCALE, 2100, 500);
     g.fillStyle(top, 1);
     const vectors = rim.map((point) => new Phaser.Math.Vector2(point.x, point.y));
     g.fillPoints(vectors, true);
     g.lineStyle(5 * ART_SCALE, 0xffe2ad, 0.7);
     g.strokePoints(vectors, true);
     // Strata down the visible cliff make the island read as a floating land mass, not a flat disc.
-    for (let i = 21; i < 39; i += 3) {
+    for (let i = segments / 2 + 2; i < segments - 1; i += 3) {
       const at = rim[i];
       if (at === undefined) continue;
-      line(g, at, { x: at.x + (i % 2 === 0 ? 10 : -8), y: at.y + (62 + (i % 4) * 8) * ART_SCALE }, darken(edge, 22), 2, 0.65);
+      line(g, at, { x: at.x + (i % 2 === 0 ? 12 : -10), y: at.y + (90 + (i % 4) * 12) * ART_SCALE }, darken(edge, 22), 2, 0.65);
     }
-    for (let i = 0; i < 24; i++) {
-      const x = 3 + ((i * 47) % 140) / 10;
-      const y = 5 + ((i * 31) % 100) / 10;
-      const dx = (x - 10) / 8.2;
-      const dy = (y - 10) / 6.5;
-      if (dx * dx + dy * dy > 0.82) continue;
+    for (let i = 0; i < 64; i++) {
+      const x = CENTER.x - DRAW_RADIUS.x + ((i * 73) % Math.round(DRAW_RADIUS.x * 20)) / 10;
+      const y = CENTER.y - DRAW_RADIUS.y + ((i * 53) % Math.round(DRAW_RADIUS.y * 20)) / 10;
+      const dx = (x - CENTER.x) / DRAW_RADIUS.x;
+      const dy = (y - CENTER.y) / DRAW_RADIUS.y;
+      if (dx * dx + dy * dy > 0.85) continue;
       const at = p(x, y);
       g.fillStyle(i % 3 === 0 ? 0xffe8a8 : 0xffffff, 0.35);
       g.fillCircle(at.x, at.y, 2.2 * ART_SCALE);
     }
-    // A main route and two smaller branches keep the composition legible while walking.
-    this.#path(g, [[10, 14.7], [10, 12.4], [10, 10.4], [10, 8.5]]);
-    this.#path(g, [[10, 11.6], [7.8, 11], [5.8, 10.4]], true);
-    this.#path(g, [[10, 11.6], [12.3, 11], [14.4, 10]], true);
+    // A main avenue, wing trails, and a scenic north promenade keep the larger island easy to navigate.
+    this.#path(g, [[20, 29.8], [20, 26], [20, 22], [20, 17.5]]);
+    this.#path(g, [[20, 23.6], [15.4, 22.0], [10.4, 20.6]], true);
+    this.#path(g, [[20, 23.6], [24.6, 22.0], [29.8, 20.6]], true);
+    this.#path(g, [[10.4, 20.6], [12.4, 14.5], [20, 11.4], [27.6, 14.5], [29.8, 20.6]], true);
   }
 
   #drawBackdrop(g: Phaser.GameObjects.Graphics, theme: (typeof THEMES)[PreviewIslandId]): void {
     const center = p(CENTER.x, CENTER.y);
     g.fillStyle(theme.accent, 0.16);
-    g.fillCircle(center.x + 430, center.y - 420, 105);
+    g.fillCircle(center.x + 760, center.y - 520, 140);
     const cloud = (x: number, y: number, scale: number): void => {
       g.fillStyle(0xfff3df, 0.12);
-      g.fillEllipse(x, y, 260 * scale, 70 * scale);
-      g.fillEllipse(x - 55 * scale, y - 24 * scale, 120 * scale, 80 * scale);
-      g.fillEllipse(x + 45 * scale, y - 34 * scale, 155 * scale, 100 * scale);
+      g.fillEllipse(x, y, 290 * scale, 76 * scale);
+      g.fillEllipse(x - 62 * scale, y - 26 * scale, 132 * scale, 88 * scale);
+      g.fillEllipse(x + 52 * scale, y - 36 * scale, 170 * scale, 108 * scale);
     };
-    cloud(center.x - 480, center.y - 300, 1);
-    cloud(center.x + 510, center.y - 210, 0.75);
-    cloud(center.x - 590, center.y + 30, 0.55);
+    cloud(center.x - 860, center.y - 420, 1.1);
+    cloud(center.x + 840, center.y - 340, 0.9);
+    cloud(center.x - 940, center.y + 120, 0.72);
+    cloud(center.x + 860, center.y + 200, 0.78);
+    cloud(center.x - 100, center.y - 540, 0.92);
   }
 
   #path(g: Phaser.GameObjects.Graphics, points: readonly (readonly [number, number])[], branch = false): void {
@@ -394,66 +402,67 @@ export class IslandScene extends Phaser.Scene {
   #drawLandmark(g: Phaser.GameObjects.Graphics, theme: (typeof THEMES)[PreviewIslandId]): void {
     switch (this.#island) {
       case 'mint':
-        // The mint vault, with two seal towers and a blind-signing pavilion.
-        prism(g, 7.5, 6.6, 12.5, 9.5, 0, 78, 0xf2d5ae, 0xffebc7);
-        fan(g, 0x8d6bc8, [p(7.1, 6.2, 78), p(12.9, 6.2, 78), p(12.9, 9.9, 78), p(10, 8, 142)]);
-        fan(g, 0x7150af, [p(12.9, 9.9, 78), p(7.1, 9.9, 78), p(10, 8, 142)]);
-        this.#door(g, 10, 9.52, 54, theme.accent);
-        for (const x of [7, 13]) {
-          prism(g, x - 0.55, 8.6, x + 0.55, 9.7, 0, 98, 0xe8c99f, 0xb18ddd);
-          this.#beacon(g, x, 9.15, 105, theme.accent);
+        // The mint vault, with two seal towers, a south gate, and a blind-signing pavilion.
+        prism(g, 16.2, 12.2, 23.8, 16.8, 0, 96, 0xf2d5ae, 0xffebc7);
+        fan(g, 0x8d6bc8, [p(15.6, 11.6, 96), p(24.4, 11.6, 96), p(24.4, 17.4, 96), p(20, 14.5, 172)]);
+        fan(g, 0x7150af, [p(24.4, 17.4, 96), p(15.6, 17.4, 96), p(20, 14.5, 172)]);
+        this.#door(g, 20, 16.82, 62, theme.accent);
+        for (const x of [15.6, 24.4]) {
+          prism(g, x - 0.65, 15.2, x + 0.65, 16.6, 0, 116, 0xe8c99f, 0xb18ddd);
+          this.#beacon(g, x, 15.9, 124, theme.accent);
         }
-        this.#arch(g, 5.1, 10.2, 2.6, 70, 0xf3d9b1, theme.accent);
-        for (const [x, y, size] of [[14.1, 9.6, 58], [14.8, 10.3, 45], [13.8, 10.8, 38]] as const) this.#coin(g, x, y, size, theme.accent);
-        this.#seal(g, 10, 10.4, theme.accent, 66);
+        this.#arch(g, 10.2, 20.5, 3.2, 78, 0xf3d9b1, theme.accent);
+        this.#arch(g, 20, 29.2, 2.8, 66, 0xf3d9b1, theme.accent);
+        for (const [x, y, size] of [[28.2, 19.2, 64], [29.5, 20.4, 52], [27.9, 21.3, 42], [29.0, 21.8, 36]] as const) this.#coin(g, x, y, size, theme.accent);
+        this.#seal(g, 20, 20.8, theme.accent, 86);
         break;
       case 'signing':
-        // A long open signing hall: four lit keys frame the shared threshold table.
-        prism(g, 6.6, 6.9, 13.4, 9.8, 0, 54, 0xe8c58a, 0xffe6ae);
-        fan(g, 0x6f507f, [p(6.2, 6.5, 54), p(13.8, 6.5, 54), p(13.8, 10.2, 54), p(10, 8.3, 112)]);
-        fan(g, 0x513862, [p(13.8, 10.2, 54), p(6.2, 10.2, 54), p(10, 8.3, 112)]);
-        for (const x of [7.1, 9, 11, 12.9]) this.#beacon(g, x, 10.1, 72, x === 12.9 ? 0xff8a9a : theme.accent);
-        prism(g, 8.1, 9.2, 11.9, 10.5, 0, 20, 0x7c5666, 0xf4d49c);
-        line(g, p(8.6, 9.5, 35), p(12.8, 6.4, 170), theme.accent, 6);
-        fan(g, 0xfff1c9, [p(12.8, 6.4, 170), p(12.3, 6.6, 145), p(13.3, 6.1, 155)]);
-        this.#arch(g, 4.7, 10.5, 2.4, 64, 0xe3c382, 0xffe0a0);
-        this.#arch(g, 13.2, 10.5, 2.4, 64, 0xe3c382, 0xffe0a0);
+        // A broad signing hall: four lit keys frame the shared threshold table between east and west gates.
+        prism(g, 13.5, 12.6, 26.5, 17.2, 0, 68, 0xe8c58a, 0xffe6ae);
+        fan(g, 0x6f507f, [p(13.0, 12.1, 68), p(27.0, 12.1, 68), p(27.0, 17.7, 68), p(20, 14.9, 138)]);
+        fan(g, 0x513862, [p(27.0, 17.7, 68), p(13.0, 17.7, 68), p(20, 14.9, 138)]);
+        for (const x of [14.6, 18.2, 21.8, 25.4]) this.#beacon(g, x, 19.6, 78, x === 25.4 ? 0xff8a9a : theme.accent);
+        prism(g, 16.5, 17.8, 23.5, 19.8, 0, 24, 0x7c5666, 0xf4d49c);
+        line(g, p(17.5, 18.6, 40), p(24.8, 13.2, 195), theme.accent, 6);
+        fan(g, 0xfff1c9, [p(24.8, 13.2, 195), p(24.1, 13.5, 168), p(25.5, 12.8, 178)]);
+        this.#arch(g, 9.6, 20.5, 2.8, 70, 0xe3c382, 0xffe0a0);
+        this.#arch(g, 30.4, 20.5, 2.8, 70, 0xe3c382, 0xffe0a0);
         break;
       case 'council':
-        // A circular open-air council with nine seats, three banners, and the rotation seal.
-        this.#surface(g, 10, 9, 500, 185, 0x7656a5, 0.7);
+        // A wide circular open-air council with nine seats, three banners, and the rotation seal.
+        this.#surface(g, 20, 18, 920, 340, 0x7656a5, 0.7);
         for (let i = 0; i < 9; i++) {
           const a = (i / 9) * Math.PI * 2;
-          const x = 10 + Math.cos(a) * 4.2;
-          const y = 9 + Math.sin(a) * 3.2;
-          prism(g, x - 0.42, y - 0.42, x + 0.42, y + 0.42, 0, 30, 0x4f385f, i % 3 === 0 ? 0xffd27a : 0xd2b2ff);
+          const x = 20 + Math.cos(a) * 8.2;
+          const y = 18 + Math.sin(a) * 6.0;
+          prism(g, x - 0.48, y - 0.48, x + 0.48, y + 0.48, 0, 32, 0x4f385f, i % 3 === 0 ? 0xffd27a : 0xd2b2ff);
         }
-        this.#seal(g, 10, 9, theme.accent, 110);
-        for (const [x, y, color] of [[5.2, 7.7, 0x5fd3b0], [14.8, 7.7, 0xff8a9a], [10, 5.1, 0xffd27a]] as const) this.#banner(g, x, y, color);
-        this.#arch(g, 8.7, 13.2, 2.6, 68, 0x8062a0, theme.accent);
+        this.#seal(g, 20, 18, theme.accent, 128);
+        for (const [x, y, color] of [[9.6, 15.6, 0x5fd3b0], [30.4, 15.6, 0xff8a9a], [20, 10.0, 0xffd27a]] as const) this.#banner(g, x, y, color);
+        this.#arch(g, 20, 26.8, 3.2, 74, 0x8062a0, theme.accent);
         break;
       case 'watchtower':
-        // The central watchtower and two relay outposts joined by visible signal lines.
-        prism(g, 8.8, 7.5, 11.2, 9.9, 0, 175, 0xd8c7b3, 0xbde7ff);
-        prism(g, 8.1, 6.8, 11.9, 10.6, 175, 24, 0x456b89, 0x7fc8ff);
-        fan(g, theme.accent, [p(7.9, 6.6, 199), p(12.1, 6.6, 199), p(10, 8.2, 260)]);
-        line(g, p(10, 8.2, 260), p(10, 8.2, 315), 0xffe9b0, 3);
-        this.#relay(g, 5.2, 10.4, 0x5fd3b0);
-        this.#relay(g, 14.8, 10.4, 0xff8a9a);
-        line(g, p(5.2, 10.4, 86), p(9, 8.7, 155), theme.accent, 3, 0.85);
-        line(g, p(11, 8.7, 155), p(14.8, 10.4, 86), theme.accent, 3, 0.85);
-        for (const [x, y] of [[6.6, 6.8], [13.5, 7.1], [7, 12.8], [13.3, 12.5]] as const) this.#rock(g, x, y, 34, 0x65788a);
+        // The central watchtower and two ridge relay outposts joined by overhead signal lines.
+        prism(g, 18.2, 13.6, 21.8, 17.2, 0, 195, 0xd8c7b3, 0xbde7ff);
+        prism(g, 17.4, 12.8, 22.6, 18.0, 195, 26, 0x456b89, 0x7fc8ff);
+        fan(g, theme.accent, [p(17.1, 12.5, 221), p(22.9, 12.5, 221), p(20, 14.8, 290)]);
+        line(g, p(20, 14.8, 290), p(20, 14.8, 355), 0xffe9b0, 3);
+        this.#relay(g, 10.2, 21.4, 0x5fd3b0);
+        this.#relay(g, 29.8, 21.4, 0xff8a9a);
+        line(g, p(10.2, 21.4, 90), p(18.4, 16.0, 175), theme.accent, 3, 0.85);
+        line(g, p(21.6, 16.0, 175), p(29.8, 21.4, 90), theme.accent, 3, 0.85);
+        for (const [x, y] of [[13.4, 13.6], [27.5, 13.8], [14.2, 25.4], [26.4, 25.0], [9.2, 16.6], [31.2, 17.8]] as const) this.#rock(g, x, y, 36, 0x65788a);
         break;
       case 'reef':
-        // A shallow reef lagoon with coral routes and a Lightning gateway arch.
-        this.#surface(g, 10, 8.8, 650, 235, 0x2388b3, 0.9);
-        this.#surface(g, 10, 8.8, 520, 170, 0x73d9d4, 0.45);
-        this.#arch(g, 8.2, 8.5, 3.6, 115, 0x3b6991, theme.accent);
-        line(g, p(9.1, 8.5, 120), p(11, 7.6, 205), theme.accent, 7);
-        line(g, p(11, 7.6, 205), p(10.2, 8.5, 205), theme.accent, 7);
-        line(g, p(10.2, 8.5, 205), p(12.2, 7.9, 275), theme.accent, 7);
-        for (const [x, y, color] of [[6, 8, 0xff718b], [13.8, 8.7, 0xffb15c], [7.2, 11.4, 0xa983ff], [13.2, 11.8, 0x5fd3b0], [10.5, 12.5, 0xff718b]] as const) this.#coral(g, x, y, color);
-        for (const [x, y] of [[5.4, 12.3], [14.7, 12.4], [5.7, 6.7], [14.4, 6.8]] as const) this.#rock(g, x, y, 28, 0x437a8c);
+        // A broad shallow reef lagoon with coral routes and a Lightning gateway arch.
+        this.#surface(g, 20, 18.2, 1220, 440, 0x2388b3, 0.9);
+        this.#surface(g, 20, 18.2, 980, 320, 0x73d9d4, 0.45);
+        this.#arch(g, 17.2, 17.2, 4.2, 125, 0x3b6991, theme.accent);
+        line(g, p(18.2, 17.2, 130), p(21.4, 15.6, 220), theme.accent, 7);
+        line(g, p(21.4, 15.6, 220), p(20.1, 17.2, 220), theme.accent, 7);
+        line(g, p(20.1, 17.2, 220), p(23.6, 15.8, 300), theme.accent, 7);
+        for (const [x, y, color] of [[11.8, 16.4, 0xff718b], [28.2, 17.6, 0xffb15c], [14.2, 22.8, 0xa983ff], [26.2, 23.0, 0x5fd3b0], [20.4, 24.8, 0xff718b]] as const) this.#coral(g, x, y, color);
+        for (const [x, y] of [[9.8, 24.6], [29.8, 24.4], [11.2, 13.2], [29.2, 13.4]] as const) this.#rock(g, x, y, 30, 0x437a8c);
         break;
     }
   }
@@ -469,10 +478,10 @@ export class IslandScene extends Phaser.Scene {
 
   #addDetails(g: Phaser.GameObjects.Graphics, theme: (typeof THEMES)[PreviewIslandId]): void {
     const treeColor = this.#island === 'watchtower' ? 0x365e68 : this.#island === 'reef' ? 0x287a69 : 0x4b744c;
-    for (const [x, y, scale] of [[4.2, 9, 1], [5.5, 13, 0.8], [14.7, 6.5, 0.85], [15.7, 12.5, 1.05], [4.8, 6.8, 0.65]] as const) this.#tree(g, x, y, scale, treeColor);
-    for (const [x, y] of [[7.2, 13.4], [12.8, 13.2], [4.6, 11.7], [15.3, 9]] as const) this.#lamp(g, x, y, theme.accent);
-    const glow = p(10, 9, 20);
+    for (const [x, y, scale] of [[8.2, 18.0, 1.05], [10.6, 26.2, 0.85], [31.8, 23.8, 1.05], [31.0, 14.4, 0.9], [8.8, 13.4, 0.72], [24.8, 10.6, 0.8], [14.8, 10.6, 0.78], [29.2, 26.4, 0.9], [33.2, 22.0, 1.0], [6.8, 20.2, 0.7]] as const) this.#tree(g, x, y, scale, treeColor);
+    for (const [x, y] of [[16.6, 26.4], [23.4, 26.4], [13.8, 22.0], [26.2, 22.0], [8.8, 21.8], [31.2, 21.8], [15.2, 11.8], [24.8, 11.8]] as const) this.#lamp(g, x, y, theme.accent);
+    const glow = p(CENTER.x, CENTER.y - 1, 20);
     g.fillStyle(theme.accent, 0.13);
-    g.fillCircle(glow.x, glow.y, 135);
+    g.fillCircle(glow.x, glow.y, 240);
   }
 }
