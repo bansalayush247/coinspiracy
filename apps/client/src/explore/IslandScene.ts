@@ -2,10 +2,16 @@
 // They are local-only: exploring never changes progression or sends game messages.
 import Phaser from 'phaser';
 import type { Vec2 } from '@byzantine-council/shared';
+import { audio } from '../audio/engine.js';
+import { Effects } from '../game/effects.js';
+import { poseOf } from '../game/facing.js';
 import { drawGuardian, drawShadow } from '../game/guardianArt.js';
 import { fairZoom, sceneDpr, viewSize } from '../game/hidpi.js';
-import { ART_SCALE, TILE_H, TILE_W } from '../game/iso.js';
+import { ART_SCALE, TILE_H, TILE_W, isoDepth } from '../game/iso.js';
+import { shadowScale, startJump, stepHop } from '../game/jump.js';
 import { seatColors } from '../game/palette.js';
+import { PhysicsFx, makeFxTextures } from '../game/physics.js';
+import { quality } from '../game/quality.js';
 import {
   ISLAND_OBJECTIVES,
   PREVIEW_ISLAND,
@@ -17,7 +23,6 @@ import {
   type IslandProgress,
   type PreviewIslandId,
 } from './islandObjectives.js';
-import { poseOf } from '../game/facing.js';
 import { findSparkle, islandFinds } from './findJournal.js';
 import { FIND_REACH, type IslandFind } from './islandFinds.js';
 
@@ -75,12 +80,40 @@ const THEMES: Readonly<Record<PreviewIslandId, { sky: number; grass: number; edg
   reef: { sky: 0x2f7798, grass: 0x42b5bd, edge: 0x416579, accent: 0xffe36a },
 };
 
+const AMBIENT_FX: Readonly<Record<PreviewIslandId, {
+  color: number;
+  texture: string;
+  gravity: number;
+  wind: number;
+  z: number;
+  vz: readonly [number, number];
+  spread: readonly [number, number];
+  life: readonly [number, number];
+  size: number;
+}>> = {
+  mint: { color: 0xffe49c, texture: 'fx-spark', gravity: -0.04, wind: 0.35, z: 6, vz: [18, 42], spread: [12, 9], life: [1.6, 2.8], size: 0.28 },
+  signing: { color: 0xffd28a, texture: 'fx-dot', gravity: -0.03, wind: 0.45, z: 8, vz: [14, 34], spread: [11, 8], life: [1.5, 2.5], size: 0.24 },
+  council: { color: 0xd9b8ff, texture: 'fx-spark', gravity: -0.05, wind: 0.25, z: 6, vz: [22, 48], spread: [11, 8], life: [1.7, 2.8], size: 0.3 },
+  watchtower: { color: 0xe6f7ff, texture: 'fx-dot', gravity: 0.14, wind: 0.85, z: 110, vz: [-18, 8], spread: [13, 10], life: [1.8, 3.0], size: 0.26 },
+  reef: { color: 0xbefcf5, texture: 'fx-spark', gravity: 0, wind: 0.2, z: 2, vz: [6, 18], spread: [10, 6.5], life: [0.9, 1.5], size: 0.24 },
+};
+
+const rand = (min: number, max: number): number => min + Math.random() * (max - min);
+
 export class IslandScene extends Phaser.Scene {
   #island: PreviewIslandId = 'mint';
   #input: IslandDirectionSource | null = null;
   #avatar!: Phaser.GameObjects.Container;
+  #soft!: Phaser.GameObjects.Image;
   #body!: Phaser.GameObjects.Graphics;
+  #entities!: Phaser.GameObjects.Layer;
+  #physics!: PhysicsFx;
+  #effects!: Effects;
   #position: { x: number; y: number } = { x: SPAWN.x, y: SPAWN.y };
+  #hopper = { hop: 0, hopV: 0 };
+  #stride = 0;
+  #moteAt = 0;
+  #reduced = false;
   #facing: 1 | -1 = 1;
   #back = false;
   #objective: IslandObjective = ISLAND_OBJECTIVES.mint;
@@ -103,11 +136,17 @@ export class IslandScene extends Phaser.Scene {
     this.#rank = data.rank ?? 1;
     this.#objective = ISLAND_OBJECTIVES[this.#island];
     this.#position = { x: SPAWN.x, y: SPAWN.y };
+    this.#hopper = { hop: 0, hopV: 0 };
+    this.#stride = 0;
+    this.#moteAt = 0;
+    this.#facing = 1;
+    this.#back = false;
     this.#completed.clear();
     this.#nearbyId = null;
   }
 
   create(): void {
+    this.#reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const theme = THEMES[this.#island];
     this.cameras.main.setBackgroundColor(theme.sky);
     const backdrop = this.add.graphics().setDepth(-10);
@@ -119,15 +158,24 @@ export class IslandScene extends Phaser.Scene {
     this.#addDetails(props, theme);
     this.#markers = this.add.graphics().setDepth(14);
     this.#find = this.add.graphics().setDepth(15);
+    this.#entities = this.add.layer().setDepth(20);
+    const sky = this.add.layer().setDepth(200);
+    makeFxTextures(this);
+    this.#physics = new PhysicsFx(this, this.#entities, sky);
+    this.#effects = new Effects(this, this.#physics, this.#entities, this.#reduced);
     this.#drawMarkers();
 
+    this.#soft = new Phaser.GameObjects.Image(this, 6 * ART_SCALE, 2 * ART_SCALE, 'fx-shadow')
+      .setScale(0.2, 0.2)
+      .setTint(0x3b2752)
+      .setAlpha(0.45);
     const shadow = new Phaser.GameObjects.Graphics(this);
     drawShadow(shadow, true);
     this.#body = new Phaser.GameObjects.Graphics(this);
     drawGuardian(this.#body, seatColors(1), this.#facing, { hat: '', shades: '', outfit: '' });
-    this.#avatar = new Phaser.GameObjects.Container(this, 0, 0, [shadow, this.#body]).setDepth(30);
-    this.add.existing(this.#avatar);
-    this.#placeAvatar();
+    this.#avatar = new Phaser.GameObjects.Container(this, 0, 0, [this.#soft, shadow, this.#body]);
+    this.#entities.add(this.#avatar);
+    this.#placeAvatar(0, false);
     this.#emitProgress();
     this.#updateFind();
 
@@ -150,9 +198,15 @@ export class IslandScene extends Phaser.Scene {
     this.#emitProgress();
   }
 
+  /** Performs a hop in place or while moving. */
+  jump(): void {
+    startJump(this.#hopper);
+  }
+
   interact(): void {
     const found = islandFinds.search(this.#island, this.#position, this.#rank);
     if (found !== null) {
+      this.#effects.taskDone(found.at, 0xffd27a, false);
       this.onFind(found);
       this.#updateFind();
       return;
@@ -166,31 +220,59 @@ export class IslandScene extends Phaser.Scene {
     this.#completed.add(point.id);
     const complete = this.#completed.size >= this.#objective.target;
     this.#nearbyId = null;
-    this.#drawMarkers();
+    this.#playObjectiveFx(point, complete);
+    this.#drawMarkers(this.time.now);
     this.#emitProgress();
     this.onActivated(complete);
   }
 
-  override update(_time: number, delta: number): void {
+  override update(time: number, delta: number): void {
+    this.#physics.update(delta);
+    const dt = Math.min(delta, 50) / 1000;
     const direction = this.#input?.direction() ?? { x: 0, y: 0 };
-    if (direction.x === 0 && direction.y === 0) return;
-    const step = Math.min(delta, 50) * 0.0046;
-    const next = { x: this.#position.x + direction.x * step, y: this.#position.y + direction.y * step };
-    if (onPreviewIsland(next)) this.#position = next;
-    else if (onPreviewIsland({ x: next.x, y: this.#position.y })) this.#position.x = next.x;
-    else if (onPreviewIsland({ x: this.#position.x, y: next.y })) this.#position.y = next.y;
-    const pose = poseOf(Math.atan2(direction.y, direction.x));
-    if (pose.facing !== this.#facing || pose.back !== this.#back) {
-      this.#facing = pose.facing;
-      this.#back = pose.back;
-      drawGuardian(this.#body, seatColors(1), pose.facing, { hat: '', shades: '', outfit: '' }, pose.back);
+    let moving = false;
+    if (direction.x !== 0 || direction.y !== 0) {
+      const beforeX = this.#position.x;
+      const beforeY = this.#position.y;
+      const step = dt * 4.6;
+      const next = { x: beforeX + direction.x * step, y: beforeY + direction.y * step };
+      if (onPreviewIsland(next)) this.#position = next;
+      else if (onPreviewIsland({ x: next.x, y: beforeY })) this.#position.x = next.x;
+      else if (onPreviewIsland({ x: beforeX, y: next.y })) this.#position.y = next.y;
+      const walked = Math.hypot(this.#position.x - beforeX, this.#position.y - beforeY);
+      moving = walked > 1e-4;
+      if (moving && this.#hopper.hop === 0) {
+        this.#stride += walked;
+        if (this.#stride >= 0.62) {
+          this.#stride = 0;
+          this.#effects.footstep(this.#position, false, true, this.#island === 'reef' ? 'sand' : 'stone');
+        }
+      }
+      const pose = poseOf(Math.atan2(direction.y, direction.x));
+      if (pose.facing !== this.#facing || pose.back !== this.#back) {
+        this.#facing = pose.facing;
+        this.#back = pose.back;
+        drawGuardian(this.#body, seatColors(1), pose.facing, { hat: '', shades: '', outfit: '' }, pose.back);
+      }
+      this.#updateFind();
+      const nearby = this.#nearbyPoint()?.id ?? null;
+      if (nearby !== this.#nearbyId) {
+        this.#nearbyId = nearby;
+        this.#emitProgress();
+      }
     }
-    this.#placeAvatar();
-    this.#updateFind();
-    const nearby = this.#nearbyPoint()?.id ?? null;
-    if (nearby !== this.#nearbyId) {
-      this.#nearbyId = nearby;
-      this.#emitProgress();
+    if (stepHop(this.#hopper, dt) && !this.#reduced) {
+      this.#effects.ring(this.#position, THEMES[this.#island].accent, 0.45, 320);
+      audio.play(this.#island === 'reef' ? 'stepSand' : 'step');
+    }
+    this.#placeAvatar(time, moving);
+    if (!this.#reduced) {
+      this.#drawMarkers(time);
+      if (this.#find.visible) this.#find.setScale(1 + 0.14 * Math.sin(time / 220));
+      if (time >= this.#moteAt && quality.current === 'high') {
+        this.#moteAt = time + 190;
+        this.#spawnAmbient();
+      }
     }
   }
 
@@ -198,9 +280,63 @@ export class IslandScene extends Phaser.Scene {
     return nearbyObjectivePoint(this.#objective, this.#completed, this.#position);
   }
 
+  #playObjectiveFx(point: InteractionPoint, complete: boolean): void {
+    const theme = THEMES[this.#island];
+    switch (this.#island) {
+      case 'mint':
+        this.#effects.taskDone(point, theme.accent);
+        break;
+      case 'signing':
+        this.#effects.stamp(point, true);
+        break;
+      case 'council':
+        if (point.id === 'ballot') this.#effects.council(point);
+        else this.#effects.taskDone(point, theme.accent);
+        break;
+      case 'watchtower':
+        this.#effects.beam(point, { x: CENTER.x, y: 15.6 });
+        break;
+      case 'reef':
+        this.#effects.splash(point, 0x73d9d4, 14);
+        this.#effects.lightning(point, { x: CENTER.x, y: 16.8 }, theme.accent);
+        break;
+    }
+    if (complete) {
+      this.#effects.ring(CENTER, theme.accent, 6, 900);
+      this.#effects.fireworks(CENTER, [theme.accent, 0x5fd3b0, 0xfff1c9]);
+    }
+  }
+
+  #spawnAmbient(): void {
+    const fx = AMBIENT_FX[this.#island];
+    const angle = rand(0, Math.PI * 2);
+    const radius = Math.sqrt(Math.random());
+    const cx = CENTER.x + Math.cos(angle) * radius * fx.spread[0];
+    const cy = (this.#island === 'reef' ? 18.2 : CENTER.y) + Math.sin(angle) * radius * fx.spread[1];
+    this.#physics.spawn({
+      x: cx,
+      y: cy,
+      z: fx.z * ART_SCALE,
+      vx: rand(-0.08, 0.08),
+      vy: rand(-0.05, 0.05),
+      vz: rand(fx.vz[0], fx.vz[1]) * ART_SCALE,
+      life: rand(fx.life[0], fx.life[1]),
+      texture: fx.texture,
+      color: fx.color,
+      size: fx.size * ART_SCALE,
+      blend: 'add',
+      gravity: fx.gravity,
+      drag: 0.35,
+      wind: fx.wind,
+      fadeIn: 0.35,
+      spin: fx.texture === 'fx-spark' ? rand(-2, 2) : 0,
+    });
+  }
+
   #updateFind(): void {
     const found = islandFinds.nearby(this.#island, this.#position, this.#rank, 1.85);
     findSparkle(this.#find, found);
+    if (found === null) this.#find.setScale(1);
     this.onFindNearby(found !== null && Math.hypot(found.at.x - this.#position.x, found.at.y - this.#position.y) <= FIND_REACH);
   }
 
@@ -208,28 +344,35 @@ export class IslandScene extends Phaser.Scene {
     this.onProgress(islandObjectiveProgress(this.#objective, this.#completed, this.#position));
   }
 
-  #drawMarkers(): void {
+  #drawMarkers(time = 0): void {
     this.#markers.clear();
     const complete = this.#completed.size >= this.#objective.target;
     const accent = THEMES[this.#island].accent;
+    const breath = this.#reduced ? 0 : Math.sin(time / 300);
+    const bob = this.#reduced ? 0 : Math.sin(time / 240) * 4 * ART_SCALE;
     for (const point of this.#objective.points) {
       const at = p(point.x, point.y, 4);
       const done = this.#completed.has(point.id);
+      const active = !done && !complete;
       const color = done ? 0x5fd3b0 : complete ? 0x8f8298 : accent;
-      this.#markers.fillStyle(color, done ? 0.22 : 0.12);
+      this.#markers.fillStyle(color, done ? 0.22 : active ? 0.14 + breath * 0.04 : 0.12);
       this.#markers.fillEllipse(at.x, at.y, 76, 27);
-      this.#markers.lineStyle(2.5 * ART_SCALE, color, done ? 0.8 : 1);
-      this.#markers.strokeEllipse(at.x, at.y, done ? 54 : 68, done ? 18 : 24);
-      if (!done && !complete) {
-        this.#markers.fillStyle(color, 0.9);
-        this.#markers.fillTriangle(at.x, at.y - 42, at.x - 8, at.y - 27, at.x + 8, at.y - 27);
+      this.#markers.lineStyle(2.5 * ART_SCALE, color, done ? 0.8 : active ? 0.78 + breath * 0.2 : 0.6);
+      this.#markers.strokeEllipse(at.x, at.y, done ? 54 : active ? 68 + breath * 4 : 60, done ? 18 : active ? 24 + breath * 1.5 : 20);
+      if (active) {
+        this.#markers.fillStyle(color, 0.92);
+        this.#markers.fillTriangle(at.x, at.y - 42 + bob, at.x - 8, at.y - 27 + bob, at.x + 8, at.y - 27 + bob);
       }
     }
   }
 
-  #placeAvatar(): void {
+  #placeAvatar(time: number, moving: boolean): void {
     const at = p(this.#position.x, this.#position.y);
-    this.#avatar.setPosition(at.x, at.y).setDepth(20 + (this.#position.x + this.#position.y) * 2);
+    const bob = moving && !this.#reduced ? Math.sin(time / 90) * 1.6 * ART_SCALE : 0;
+    const shadow = shadowScale(this.#hopper.hop);
+    this.#soft.setScale(0.2 * shadow).setAlpha(0.45 * shadow);
+    this.#body.y = bob - this.#hopper.hop * 0.5;
+    this.#avatar.setPosition(at.x, at.y).setDepth(isoDepth(this.#position.x, this.#position.y));
   }
 
   #fit(): void {

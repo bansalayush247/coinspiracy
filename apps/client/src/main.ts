@@ -8,7 +8,7 @@ import { tierRefusal } from './ui/tierText.js';
 import type { CouncilState, PlayerState, ProposalState } from '@byzantine-council/shared/state';
 import { CitadelScene, SCENE_KEY } from './game/CitadelScene.js';
 import { REG_DPR, hiDpiScaleConfig, installHiDpi } from './game/hidpi.js';
-import { PlayerInput } from './game/input.js';
+import { PlayerInput, isEditable } from './game/input.js';
 import { closeMessage, joinErrorMessage, tokenIsDead } from './net/errors.js';
 import { codeFromHash } from './net/invite.js';
 import { Session, tokenStore, type GameRoom } from './net/session.js';
@@ -334,7 +334,15 @@ class Controller {
     el('island-action', HTMLButtonElement).addEventListener('click', interactIsland);
     el('island-search', HTMLButtonElement).addEventListener('click', interactIsland);
     window.addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyE' || e.repeat || el('island-hud', HTMLElement).hidden) return;
+      if (el('island-hud', HTMLElement).hidden || findJournalOpen() || isEditable(e.target)) return;
+      if (e.code === 'Space' && !e.repeat) {
+        if (e.target instanceof HTMLButtonElement) e.target.blur();
+        e.preventDefault();
+        const preview = this.scene.scene.get(ISLAND_SCENE_KEY);
+        if (preview instanceof IslandScene && preview.scene.isActive()) preview.jump();
+        return;
+      }
+      if (e.code !== 'KeyE' || e.repeat) return;
       e.preventDefault();
       interactIsland();
     });
@@ -464,7 +472,7 @@ class Controller {
       action.textContent = t(progress.complete ? 'island.complete' : 'island.interact');
     };
     preview.onActivated = (complete) => {
-      audio.play(complete ? 'rankUp' : 'sign');
+      if (complete) audio.play('rankUp');
     };
     preview.onFindNearby = (nearby) => {
       action.hidden = nearby;
