@@ -98,9 +98,14 @@ export class CityController {
   readonly #driveSpeed = el('city-drive-speed', HTMLElement);
   readonly #driveWheel = el('city-drive-wheel', HTMLSpanElement);
   readonly #driveViewBtn = el('city-drive-view', HTMLButtonElement);
+  readonly #driveHornBtn = el('city-drive-horn', HTMLButtonElement);
+  readonly #driveLightsBtn = el('city-drive-lights', HTMLButtonElement);
+  readonly #driveRadioBtn = el('city-drive-radio', HTMLButtonElement);
   readonly #cockpit = el('city-cockpit', HTMLDivElement);
   readonly #driverCanvas = el('city-driver-canvas', HTMLCanvasElement);
   readonly #mirrorDir = el('city-mirror-dir', HTMLElement);
+  #headlights = false;
+  #radioIdx = 0;
   readonly #deposit = el('city-deposit', HTMLButtonElement);
   readonly #ride = el('city-ride', HTMLButtonElement);
   readonly #door = el('city-door', HTMLButtonElement);
@@ -169,11 +174,35 @@ export class CityController {
     this.#driveViewBtn.addEventListener('click', () => {
       this.#toggleDriveView();
     });
+    this.#driveHornBtn.addEventListener('click', () => {
+      if (this.#inCar) audio.play('horn');
+    });
+    this.#driveLightsBtn.addEventListener('click', () => {
+      this.#toggleHeadlights();
+    });
+    this.#driveRadioBtn.addEventListener('click', () => {
+      this.#cycleRadio();
+    });
     window.addEventListener('keydown', (e) => {
       if (this.#room === null || this.#hud.hidden || this.#held || shopPanel().isOpen) return;
       if (e.code === 'KeyV' && !e.repeat && !isEditable(e.target) && this.#inCar) {
         e.preventDefault();
         this.#toggleDriveView();
+        return;
+      }
+      if (e.code === 'KeyH' && !e.repeat && !isEditable(e.target) && this.#inCar) {
+        e.preventDefault();
+        audio.play('horn');
+        return;
+      }
+      if (e.code === 'KeyL' && !e.repeat && !isEditable(e.target) && this.#inCar) {
+        e.preventDefault();
+        this.#toggleHeadlights();
+        return;
+      }
+      if (e.code === 'KeyR' && !e.repeat && !isEditable(e.target) && this.#inCar) {
+        e.preventDefault();
+        this.#cycleRadio();
         return;
       }
       if (e.code === 'Space' && !e.repeat && !isEditable(e.target)) {
@@ -356,6 +385,7 @@ export class CityController {
     const pos = this.scene.predictedPosition();
     if (room === null || pos === null) return;
     const carInfo = this.#inCar ? this.scene.myCarInfo() : null;
+    audio.setEngine(carInfo?.speed ?? null);
     if (carInfo !== null) {
       const { speed, heading } = carInfo;
       this.#driveGear.textContent = speed > 0.15 ? 'D' : speed < -0.15 ? 'R' : 'P';
@@ -384,6 +414,9 @@ export class CityController {
             steer,
             carColor: carInfo.color,
             cars: carInfo.cars,
+            people: this.scene.others(),
+            headlights: this.#headlights,
+            time: performance.now(),
           });
         }
       }
@@ -495,13 +528,78 @@ export class CityController {
         void this.#openShop();
         return;
       case 'bed':
-      case 'reception':
-      case 'candles':
-      case 'cushion':
-      case 'diya':
         this.#dish = null;
-        this.#quiet = spot.kind === 'bed' || spot.kind === 'reception' ? null : spot.kind;
+        this.#quiet = null;
         this.#rest();
+        return;
+      case 'reception':
+        this.#withPanel(() => {
+          pickPanel().openActivity(
+            'Port Concord Hospital',
+            '🩺',
+            [
+              { prompt: 'Check pulse and take a breath', action: 'Check pulse', taps: 1 },
+              { prompt: 'Wrap a clean bandage', action: 'Bandage up', taps: 1 },
+            ],
+            () => {
+              this.#dish = null;
+              this.#quiet = null;
+              this.#rest();
+            },
+          );
+        });
+        return;
+      case 'candles':
+        this.#withPanel(() => {
+          pickPanel().openActivity(
+            'Harbour Chapel',
+            '🕯️',
+            [
+              { prompt: 'Strike a match at the stand', action: 'Strike match', taps: 1 },
+              { prompt: 'Light the three altar candles', action: 'Light candle', taps: 3 },
+            ],
+            () => {
+              this.#dish = null;
+              this.#quiet = 'candles';
+              this.#rest();
+            },
+          );
+        });
+        return;
+      case 'diya':
+        this.#withPanel(() => {
+          pickPanel().openActivity(
+            buildingName(this.scene.inside),
+            '🪔',
+            [
+              { prompt: 'Pour warm oil and place the wick', action: 'Prepare diya', taps: 1 },
+              { prompt: 'Touch the flame to the brass diya', action: 'Light diya', taps: 1 },
+            ],
+            () => {
+              this.#dish = null;
+              this.#quiet = 'diya';
+              this.#rest();
+            },
+          );
+        });
+        return;
+      case 'cushion':
+        this.#withPanel(() => {
+          pickPanel().openActivity(
+            'Tidewater Temple',
+            '🪷',
+            [
+              { prompt: 'Sit quietly and breathe in', action: 'Inhale', taps: 1 },
+              { prompt: 'Hold a calm, steady moment', action: 'Hold', taps: 1 },
+              { prompt: 'Breathe out slowly', action: 'Exhale', taps: 1 },
+            ],
+            () => {
+              this.#dish = null;
+              this.#quiet = 'cushion';
+              this.#rest();
+            },
+          );
+        });
         return;
       case 'bell':
         this.#ringBell();
@@ -705,7 +803,15 @@ export class CityController {
     this.#cockpit.hidden = !on || this.scene.driveView !== 'driver';
     this.#updateDriveViewLabel();
     this.scene.driving = on;
-    if (!on) return;
+    if (!on) {
+      audio.setEngine(null);
+      if (this.#radioIdx !== 0) {
+        this.#radioIdx = 0;
+        audio.setMood('calm');
+        this.#driveRadioBtn.firstChild?.replaceWith(document.createTextNode('Radio '));
+      }
+      return;
+    }
     audio.play('chirp');
     this.onToast(t('city.driving'));
   }
@@ -715,6 +821,28 @@ export class CityController {
     this.scene.toggleDriveView();
     this.#cockpit.hidden = this.scene.driveView !== 'driver';
     this.#updateDriveViewLabel();
+  }
+
+  #toggleHeadlights(): void {
+    if (!this.#inCar) return;
+    this.#headlights = !this.#headlights;
+    audio.play('click');
+    this.#driveLightsBtn.firstChild?.replaceWith(document.createTextNode(this.#headlights ? 'Lights On ' : 'Lights '));
+  }
+
+  #cycleRadio(): void {
+    if (!this.#inCar) return;
+    const stations = [
+      { label: 'Radio ', mood: 'calm' },
+      { label: 'FM Beach ', mood: 'beach' },
+      { label: 'FM Story ', mood: 'story' },
+      { label: 'FM Mute ', mood: 'silent' },
+    ] as const;
+    this.#radioIdx = (this.#radioIdx + 1) % stations.length;
+    const st = stations[this.#radioIdx] ?? stations[0];
+    audio.play('click');
+    audio.setMood(st.mood);
+    this.#driveRadioBtn.firstChild?.replaceWith(document.createTextNode(st.label));
   }
 
   #updateDriveViewLabel(): void {

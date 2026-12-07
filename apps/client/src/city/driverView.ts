@@ -16,6 +16,9 @@ export interface DriverViewState {
   readonly steer: number;
   readonly carColor: number;
   readonly cars: readonly DriverOtherCar[];
+  readonly people?: readonly Vec2[];
+  readonly headlights?: boolean;
+  readonly time?: number;
 }
 
 const FOV_HALF = 0.64;
@@ -82,11 +85,21 @@ function sampleGroundRgb(t: string, wx: number, wy: number, dist: number): reado
   return [206 + grid, 194 + grid, 176 + grid];
 }
 
-function drawSkyAndHorizon(ctx: CanvasRenderingContext2D, w: number, horizonY: number, heading: number): void {
+function drawSkyAndHorizon(ctx: CanvasRenderingContext2D, w: number, horizonY: number, heading: number, daylight: string): void {
   const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 2);
-  sky.addColorStop(0, '#457fb3');
-  sky.addColorStop(0.55, '#8abbd9');
-  sky.addColorStop(1, '#ddeaf0');
+  if (daylight === 'dusk') {
+    sky.addColorStop(0, '#18243d');
+    sky.addColorStop(0.6, '#39466a');
+    sky.addColorStop(1, '#716789');
+  } else if (daylight === 'sunset') {
+    sky.addColorStop(0, '#44598c');
+    sky.addColorStop(0.55, '#c27b78');
+    sky.addColorStop(1, '#f0b88c');
+  } else {
+    sky.addColorStop(0, '#457fb3');
+    sky.addColorStop(0.55, '#8abbd9');
+    sky.addColorStop(1, '#ddeaf0');
+  }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, horizonY + 2);
 
@@ -290,8 +303,12 @@ function drawWorldObjects(
   for (const car of state.cars) {
     const proj = projectPoint({ x: car.x, y: car.y }, state.x, state.y, cosH, sinH, w);
     if (proj === null || proj.dist > MAX_DIST || proj.dist < 0.7) continue;
-    const cw = Math.min(w * 0.44, (w * 0.25) / proj.dist);
-    const ch = cw * 0.54;
+    const rel = Math.atan2(Math.sin(car.heading - state.heading), Math.cos(car.heading - state.heading));
+    const isSide = Math.abs(rel) >= 0.65 && Math.abs(rel) <= Math.PI - 0.65;
+    const isFront = Math.abs(rel) > Math.PI - 0.65;
+    const baseW = Math.min(w * 0.44, (w * 0.25) / proj.dist);
+    const cw = isSide ? baseW * 1.45 : baseW;
+    const ch = baseW * 0.54;
     if (proj.sx + cw < 0 || proj.sx - cw > w) continue;
     const baseY = horizonY + (EYE_HEIGHT * h) / Math.max(0.8, proj.dist);
     items.push({
@@ -305,27 +322,71 @@ function drawWorldObjects(
         ctx.ellipse(proj.sx, baseY + 1, cw * 0.54, Math.max(2, ch * 0.12), 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#1d2028';
-        ctx.fillRect(left + cw * 0.06, baseY - ch * 0.22, cw * 0.16, ch * 0.22);
-        ctx.fillRect(left + cw * 0.78, baseY - ch * 0.22, cw * 0.16, ch * 0.22);
+        if (isSide) {
+          ctx.beginPath();
+          ctx.arc(left + cw * 0.22, baseY - ch * 0.1, ch * 0.16, 0, Math.PI * 2);
+          ctx.arc(left + cw * 0.78, baseY - ch * 0.1, ch * 0.16, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(left + cw * 0.06, baseY - ch * 0.22, cw * 0.16, ch * 0.22);
+          ctx.fillRect(left + cw * 0.78, baseY - ch * 0.22, cw * 0.16, ch * 0.22);
+        }
         // Rounded car body & cabin.
         ctx.fillStyle = hexColor(car.color);
         ctx.beginPath();
-        ctx.roundRect(left, top + ch * 0.34, cw, ch * 0.56, Math.max(3, cw * 0.08));
+        ctx.roundRect(left, top + ch * 0.34, cw, ch * 0.56, Math.max(3, ch * 0.14));
         ctx.fill();
         ctx.fillStyle = hexColor(car.color, 0.86);
         ctx.beginPath();
-        ctx.roundRect(left + cw * 0.15, top, cw * 0.7, ch * 0.44, Math.max(3, cw * 0.1));
+        ctx.roundRect(left + cw * (isSide ? 0.2 : 0.15), top, cw * (isSide ? 0.56 : 0.7), ch * 0.44, Math.max(3, ch * 0.16));
         ctx.fill();
-        // Rear window + taillights + bumper.
+        // Windows + headlights/taillights + bumper.
         ctx.fillStyle = '#293a4c';
         ctx.beginPath();
-        ctx.roundRect(left + cw * 0.2, top + ch * 0.08, cw * 0.6, ch * 0.24, 2);
+        ctx.roundRect(left + cw * (isSide ? 0.24 : 0.2), top + ch * 0.08, cw * (isSide ? 0.48 : 0.6), ch * 0.24, 2);
         ctx.fill();
-        ctx.fillStyle = '#ff4d3d';
-        ctx.fillRect(left + cw * 0.08, top + ch * 0.48, cw * 0.14, ch * 0.14);
-        ctx.fillRect(left + cw * 0.78, top + ch * 0.48, cw * 0.14, ch * 0.14);
+        if (!isSide) {
+          ctx.fillStyle = isFront ? '#fff2b8' : '#ff4d3d';
+          ctx.fillRect(left + cw * 0.08, top + ch * 0.48, cw * 0.14, ch * 0.14);
+          ctx.fillRect(left + cw * 0.78, top + ch * 0.48, cw * 0.14, ch * 0.14);
+          if (isFront) {
+            ctx.fillStyle = '#2b303a';
+            ctx.fillRect(left + cw * 0.32, top + ch * 0.5, cw * 0.36, ch * 0.12);
+          }
+        }
         ctx.fillStyle = '#282c36';
         ctx.fillRect(left + cw * 0.04, top + ch * 0.74, cw * 0.92, ch * 0.12);
+      },
+    });
+  }
+
+  // Pedestrians and guardians walking along sidewalks and crossings.
+  for (const person of state.people ?? []) {
+    const proj = projectPoint(person, state.x, state.y, cosH, sinH, w);
+    if (proj === null || proj.dist > 18 || proj.dist < 0.9) continue;
+    const ph = Math.min(h * 0.32, (h * 0.22) / proj.dist);
+    const pw = ph * 0.45;
+    if (proj.sx + pw < 0 || proj.sx - pw > w) continue;
+    const baseY = horizonY + (EYE_HEIGHT * h) / Math.max(0.9, proj.dist);
+    items.push({
+      dist: proj.dist,
+      draw: () => {
+        ctx.fillStyle = 'rgba(0,0,0,0.24)';
+        ctx.beginPath();
+        ctx.ellipse(proj.sx, baseY, pw * 0.55, Math.max(2, ph * 0.08), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4876a8';
+        ctx.beginPath();
+        ctx.moveTo(proj.sx - pw * 0.46, baseY);
+        ctx.lineTo(proj.sx - pw * 0.24, baseY - ph * 0.72);
+        ctx.lineTo(proj.sx + pw * 0.24, baseY - ph * 0.72);
+        ctx.lineTo(proj.sx + pw * 0.46, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#252936';
+        ctx.beginPath();
+        ctx.arc(proj.sx, baseY - ph * 0.82, pw * 0.28, 0, Math.PI * 2);
+        ctx.fill();
       },
     });
   }
@@ -363,6 +424,20 @@ function drawCockpit(ctx: CanvasRenderingContext2D, w: number, h: number, state:
   ctx.lineTo(w * 0.3, dashTop - 3);
   ctx.closePath();
   ctx.fill();
+
+  // Windshield wipers (sweeping when raining).
+  const raining = document.documentElement.dataset['weather'] === 'rain';
+  const sweep = raining ? 0.5 - 0.5 * Math.cos((state.time ?? performance.now()) * 0.0055) : 0;
+  ctx.strokeStyle = '#181b22';
+  ctx.lineWidth = 3;
+  for (const px of [w * 0.26, w * 0.56]) {
+    const angle = -0.15 - sweep * 1.15;
+    const len = w * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(px, dashTop - 2);
+    ctx.lineTo(px + Math.cos(angle) * len, dashTop - 2 + Math.sin(angle) * len);
+    ctx.stroke();
+  }
 
   // Slim A-pillars + side mirrors + roof header.
   ctx.fillStyle = '#151821';
@@ -419,6 +494,15 @@ function drawCockpit(ctx: CanvasRenderingContext2D, w: number, h: number, state:
   ctx.beginPath();
   ctx.arc(wx, dashTop + 36, wr * 0.34, Math.PI * 1.1, Math.PI * 1.9);
   ctx.stroke();
+  // Live speedometer needle.
+  const speedNorm = Math.min(1, Math.abs(state.speed) / 4);
+  const needleAngle = Math.PI * 1.1 + speedNorm * Math.PI * 0.8;
+  ctx.strokeStyle = '#ff6b4a';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(wx, dashTop + 36);
+  ctx.lineTo(wx + Math.cos(needleAngle) * (wr * 0.32), dashTop + 36 + Math.sin(needleAngle) * (wr * 0.32));
+  ctx.stroke();
 
   ctx.save();
   ctx.translate(wx, wy);
@@ -446,8 +530,36 @@ function drawCockpit(ctx: CanvasRenderingContext2D, w: number, h: number, state:
 /** Renders a live first-person front-seat windshield view of Port Concord while driving. */
 export function renderDriverView(ctx: CanvasRenderingContext2D, w: number, h: number, state: DriverViewState): void {
   const horizonY = h * HORIZON_RATIO;
-  drawSkyAndHorizon(ctx, w, horizonY, state.heading);
+  const daylight = document.documentElement.dataset['daylight'] ?? 'day';
+  const raining = document.documentElement.dataset['weather'] === 'rain';
+  drawSkyAndHorizon(ctx, w, horizonY, state.heading, daylight);
   drawGround(ctx, w, h, horizonY, state);
+  if (state.headlights === true || daylight === 'dusk') {
+    const beam = ctx.createLinearGradient(0, h * 0.76, 0, horizonY + 10);
+    beam.addColorStop(0, 'rgba(255, 240, 180, 0.28)');
+    beam.addColorStop(1, 'rgba(255, 240, 180, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.26, h * 0.78);
+    ctx.lineTo(w * 0.12, horizonY + 10);
+    ctx.lineTo(w * 0.88, horizonY + 10);
+    ctx.lineTo(w * 0.74, h * 0.78);
+    ctx.closePath();
+    ctx.fill();
+  }
   drawWorldObjects(ctx, w, h, horizonY, state);
+  if (raining) {
+    const t = (state.time ?? performance.now()) * 0.004;
+    ctx.strokeStyle = 'rgba(210, 235, 255, 0.38)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 36; i++) {
+      const rx = ((i * 97 + t * 18) % w);
+      const ry = ((i * 53 + t * 110) % (h * 0.78));
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 4, ry + 16);
+      ctx.stroke();
+    }
+  }
   drawCockpit(ctx, w, h, state);
 }

@@ -41,7 +41,8 @@ export type Sfx =
   | 'whiff'
   | 'knockout'
   | 'templeBell'
-  | 'mandirBell';
+  | 'mandirBell'
+  | 'horn';
 
 /** Player audio preferences stored under localStorage key `bc.audio`. */
 export interface AudioSettings {
@@ -226,6 +227,7 @@ export class AudioEngine {
   #wind: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
   #rain: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   #surf: { src: AudioBufferSourceNode; gain: GainNode; lfo: OscillatorNode; lfo2: OscillatorNode } | null = null;
+  #engine: { osc: OscillatorNode; gain: GainNode } | null = null;
   #lastStep = 0;
   readonly #listeners = new Set<() => void>();
   #held = false;
@@ -686,6 +688,10 @@ export class AudioEngine {
         this.#tone(660, t, 1.6, 0.12, 'sine', 1760);
         this.#noiseHit(t, 0.05, out, 'highpass', 5000, 1.5);
         return;
+      case 'horn':
+        this.#tone(340, t, 0.2, 0.12, 'triangle');
+        this.#tone(425, t, 0.2, 0.1, 'triangle');
+        return;
     }
   }
 
@@ -745,6 +751,38 @@ export class AudioEngine {
       rain.gain.gain.setTargetAtTime(0, t, 1.5);
       rain.src.stop(t + 6);
     }
+  }
+
+  /** Plays or stops a gentle speed-reactive car engine hum while driving. */
+  setEngine(speed: number | null): void {
+    const ctx = this.#ctx;
+    if (ctx === null || this.#sfxBus === null) return;
+    const t = ctx.currentTime;
+    if (speed === null || this.#settings.muted) {
+      if (this.#engine !== null) {
+        const eng = this.#engine;
+        this.#engine = null;
+        eng.gain.gain.setTargetAtTime(0, t, 0.15);
+        eng.osc.stop(t + 0.8);
+      }
+      return;
+    }
+    if (this.#engine === null) {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = 52;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 180;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(filter).connect(gain).connect(this.#sfxBus);
+      osc.start();
+      this.#engine = { osc, gain };
+    }
+    const norm = Math.min(1, Math.abs(speed) / 4);
+    this.#engine.osc.frequency.setTargetAtTime(52 + norm * 40, t, 0.12);
+    this.#engine.gain.gain.setTargetAtTime(0.018 + norm * 0.018, t, 0.12);
   }
 
   #startWind(): void {

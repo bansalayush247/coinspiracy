@@ -212,32 +212,31 @@ export class PickPanel {
     this.choose(title, t('board.pick'), [{ label: t('board.quests'), sub: t('board.questsSub'), color: QUEST_COLOR, pick: onQuests }, ...pinned]);
   }
 
-  /** Runs a short step-by-step cooking mini-activity for `dishKey`, calling `onDone` when finished. */
-  openCooking(dishLabel: string, dishKey: string, onDone: () => void): void {
-    const recipe = COOK_RECIPES[dishKey] ?? DEFAULT_RECIPE;
-    const totalTaps = recipe.steps.reduce((sum, s) => sum + s.taps, 0);
+  /** Runs a short step-by-step interactive activity (`steps` + `icon`), calling `onDone` when finished. */
+  openActivity(title: string, icon: string, steps: readonly CookStep[], onDone: () => void, stepSound: 'stepWood' | 'click' = 'click'): void {
+    const totalTaps = steps.reduce((sum, s) => sum + s.taps, 0);
     let stepIndex = 0;
     let stepTaps = 0;
     let doneTaps = 0;
     this.#stopTv();
     this.#reading = null;
-    this.#title.textContent = dishLabel;
+    this.#title.textContent = title;
     this.#hint.hidden = true;
     this.#list.hidden = true;
     this.#hideSubViews();
     this.#shelf.hidden = true;
     this.#cook.hidden = false;
-    this.#cookPot.textContent = recipe.icon;
+    this.#cookPot.textContent = icon;
     const render = (): void => {
-      const step = recipe.steps[stepIndex];
+      const step = steps[stepIndex];
       if (step === undefined) return;
       const remaining = step.taps - stepTaps;
-      this.#cookStep.textContent = `Step ${String(stepIndex + 1)}/${String(recipe.steps.length)}: ${step.prompt}`;
+      this.#cookStep.textContent = `Step ${String(stepIndex + 1)}/${String(steps.length)}: ${step.prompt}`;
       this.#cookAct.textContent = remaining > 1 ? `${step.action} (${String(remaining)}×)` : step.action;
       this.#cookFill.style.width = `${String(Math.round((doneTaps / totalTaps) * 100))}%`;
     };
     this.#cookTap = () => {
-      const step = recipe.steps[stepIndex];
+      const step = steps[stepIndex];
       if (step === undefined) return;
       stepTaps += 1;
       doneTaps += 1;
@@ -251,19 +250,25 @@ export class PickPanel {
         stepIndex += 1;
         stepTaps = 0;
       }
-      if (stepIndex >= recipe.steps.length) {
+      if (stepIndex >= steps.length) {
         this.#cookFill.style.width = '100%';
         audio.play('taskDone');
         this.close();
         onDone();
         return;
       }
-      audio.play('stepWood');
+      audio.play(stepSound);
       render();
     };
     render();
     this.#show();
     this.#cookAct.focus();
+  }
+
+  /** Runs a short step-by-step cooking mini-activity for `dishKey`, calling `onDone` when finished. */
+  openCooking(dishLabel: string, dishKey: string, onDone: () => void): void {
+    const recipe = COOK_RECIPES[dishKey] ?? DEFAULT_RECIPE;
+    this.openActivity(dishLabel, recipe.icon, recipe.steps, onDone, 'stepWood');
   }
 
   /** Opens the TV channel list and embeds YouTube videos cleanly inside the modal. */

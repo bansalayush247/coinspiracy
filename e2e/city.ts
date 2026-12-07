@@ -264,9 +264,17 @@ async function main(): Promise<void> {
           await rook.screenshot({ path: `${INTERIOR_SHOTS}mint-counter.png` });
           walker.pocket = 0;
         }
+        const doActivity = async (): Promise<void> => {
+          await rook.waitForSelector('#pick-cook:not([hidden])', { timeout: 3000 }).catch(() => undefined);
+          while (await rook.isVisible('#pick-cook-act').catch(() => false)) {
+            await rook.click('#pick-cook-act');
+            await rook.waitForTimeout(60);
+          }
+        };
         if (name === 'hospital') {
           check((await standOn('reception')).startsWith('Get patched'), 'the hospital desk offers to patch you up');
           await rook.keyboard.press('e');
+          await doActivity();
           check(await toasted('you are fine'), 'the desk says a healthy guardian is fine');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}hospital-desk.png` });
         }
@@ -278,12 +286,14 @@ async function main(): Promise<void> {
         if (name === 'chapel') {
           check((await standOn('candles')).startsWith('Light'), 'the chapel offers a candle to light');
           await rook.keyboard.press('e');
+          await doActivity();
           check(await toasted('You light a candle'), 'lighting a candle says so');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}chapel-candles.png` });
         }
         if (name === 'mandir' || name === 'mandir-shore') {
           check((await standOn('diya')).startsWith('Light a diya'), `${buildingName(door.building.seed)} offers a diya to light`);
           await rook.keyboard.press('e');
+          await doActivity();
           check(await toasted('You light a diya'), 'lighting a diya says so');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}${name}-diya.png` });
           await rook.waitForTimeout(DOOR_TUNING.restGapMs);
@@ -299,6 +309,7 @@ async function main(): Promise<void> {
           await rook.waitForTimeout(DOOR_TUNING.restGapMs);
           check((await standOn('cushion')).startsWith('Sit'), 'a temple cushion offers a seat');
           await rook.keyboard.press('e');
+          await doActivity();
           check(await toasted('You sit and breathe'), 'sitting on a cushion says so');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}temple-cushion.png` });
         }
