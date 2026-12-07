@@ -3,6 +3,7 @@
 import { EMOTES, EMOTE_GLYPHS, type Emote } from '@byzantine-council/shared/hub';
 import { onLocaleChange, t } from '../i18n/index.js';
 import { h } from './dom.js';
+import { svg } from './svg.js';
 
 const NAMES: Readonly<Record<Emote, 'emote.wave' | 'emote.cheer' | 'emote.dance' | 'emote.heart' | 'emote.laugh' | 'emote.shaka'>> = {
   wave: 'emote.wave',
@@ -15,8 +16,9 @@ const NAMES: Readonly<Record<Emote, 'emote.wave' | 'emote.cheer' | 'emote.dance'
 
 /** Fills `root` with the emote picker; `onEmote` is called with the emote picked. */
 export function mountEmoteBar(root: HTMLElement, onEmote: (emote: Emote) => void): void {
-  const toggle = h('button', 'emote-toggle', '😊');
+  const toggle = h('button', 'emote-toggle');
   toggle.type = 'button';
+  toggle.append(faceIcon());
   toggle.setAttribute('aria-expanded', 'false');
   const tray = h('div', 'emote-tray');
   tray.hidden = true;
@@ -55,4 +57,16 @@ export function mountEmoteBar(root: HTMLElement, onEmote: (emote: Emote) => void
   onLocaleChange(label);
   label();
   root.replaceChildren(tray, toggle);
+}
+
+// A line-drawn smiley in the HUD's cream ink, so the corner button matches the rest of the controls.
+function faceIcon(): SVGSVGElement {
+  const icon = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false', class: 'emote-icon' });
+  icon.append(
+    svg('circle', { cx: 12, cy: 12, r: 9.25, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8 }),
+    svg('circle', { cx: 8.8, cy: 10, r: 1.35, fill: 'currentColor' }),
+    svg('circle', { cx: 15.2, cy: 10, r: 1.35, fill: 'currentColor' }),
+    svg('path', { d: 'M8 14.2c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' }),
+  );
+  return icon;
 }

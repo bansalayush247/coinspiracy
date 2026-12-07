@@ -66,55 +66,161 @@
             <button id="sound" type="button" class="corner-toggle" aria-label="Sound: on">Sound on</button>
           </div>
         </details>
-        <section id="menu" class="panel menu" aria-labelledby="menu-title" hidden>
-          <header class="brand">
-            <p class="eyebrow" data-i18n="menu.eyebrow">A game about federated ecash</p>
-            <h1 id="menu-title">Byzantine Council</h1>
-            <p class="tagline" data-i18n="menu.tagline">Guardians keep the mint honest. A few of them are lying.</p>
-          </header>
-          <form id="menu-form" novalidate autocomplete="off">
-            <label for="nickname" data-i18n="menu.nickname">Nickname</label>
-            <input id="nickname" name="nickname" maxlength="16" required spellcheck="false" autocapitalize="off" placeholder="Satoshi" />
-            <div class="actions">
-              <button type="submit" class="cta" data-action="quick" data-i18n="menu.quick">Quick match</button>
-              <button type="submit" data-action="create" data-i18n="menu.create">Create private room</button>
-            </div>
-            <div class="divider"><span data-i18n="menu.orJoin">or join friends</span></div>
-            <label for="room-code" data-i18n="menu.roomCode">Room code</label>
-            <div class="join-row">
-              <input id="room-code" name="code" maxlength="8" placeholder="K7Q-X9M" autocapitalize="characters" spellcheck="false" />
-              <button type="submit" data-action="join" data-i18n="menu.join">Join</button>
-            </div>
-            <p id="menu-error" class="error" role="alert"></p>
-            <p id="menu-status" class="status" aria-live="polite"></p>
-          </form>
-          <button id="open-progress" type="button" class="progress-chip" hidden></button>
-          <div class="menu-tiles">
-            <button id="open-city" type="button" class="city-open">Port Concord<small data-i18n="tile.city">Open city</small></button>
-            <button id="open-story" type="button" class="story-open">The Dump<small data-i18n="tile.story1">Story · act one · crew of 4</small></button>
-            <button id="open-ransom" type="button" class="story-open ransom-open">The Ransom Call<small data-i18n="tile.story2">Story · act two · crew of 4</small></button>
-            <button id="open-insider" type="button" class="story-open insider-open">The Insider<small data-i18n="tile.story3">Story · act three · crew of 4</small></button>
-            <button id="open-founder" type="button" class="story-open founder-open">The Founder’s Coins<small data-i18n="tile.story4">Story · act four · crew of 4</small></button>
-            <button id="open-overflow" type="button" class="story-open overflow-open">The Overflow<small data-i18n="tile.season2act1">Season two · act one · crew of 4</small></button>
-            <button id="open-split" type="button" class="story-open split-open">The Split<small data-i18n="tile.season2act2">Season two · act two · crew of 4</small></button>
-            <button id="open-receipt" type="button" class="story-open receipt-open">The Old Receipt<small data-i18n="tile.season2act3">Season two · act three · crew of 4</small></button>
-            <button id="open-alert" type="button" class="story-open alert-open">The Last Alert<small data-i18n="tile.season2act4">Season two · act four · crew of 4</small></button>
-            <button id="open-dust" type="button" class="story-open dust-open">The Dust<small data-i18n="tile.season3act1">Season three · act one · crew of 4</small></button>
-            <button id="open-envelope" type="button" class="story-open envelope-open">The Envelope<small data-i18n="tile.season3act2">Season three · act two · crew of 4</small></button>
-            <button id="open-clock" type="button" class="story-open clock-open">The Clock<small data-i18n="tile.season3act3">Season three · act three · crew of 4</small></button>
-            <button id="open-book" type="button" class="story-open book-open">The Little Book<small data-i18n="tile.season3act4">Season three · act four · crew of 4</small></button>
-            <button id="open-cases" type="button" class="story-open cases-open" data-i18n="tile.casebook">Casebook<small data-i18n="tile.casebookCaption">Side cases · crew of 4</small></button>
-            <button id="open-academy" type="button" class="academy-open" data-i18n="tile.academy">Academy<small data-i18n="tile.academyCaption">Play solo</small></button>
-            <button id="open-world" type="button" class="world-open" hidden>Explore<small>Island map</small></button>
-            <button id="open-wardrobe" type="button" class="wardrobe-open" hidden data-i18n="tile.wardrobe">Wardrobe<small data-i18n="tile.wardrobeCaption">Your look</small></button>
-            <button id="open-feedback" type="button" class="feedback-open" data-i18n="feedback.tile">Feedback<small data-i18n="feedback.tileCaption">Tell us how it went</small></button>
+        <section id="menu" class="menu" aria-labelledby="menu-title" hidden>
+          <div class="panel menu-main">
+            <header class="brand">
+              <p class="eyebrow" data-i18n="menu.eyebrow">A game about federated ecash</p>
+              <h1 id="menu-title">Byzantine Council</h1>
+              <p class="tagline" data-i18n="menu.tagline">Guardians keep the mint honest. A few of them are lying.</p>
+            </header>
+            <form id="menu-form" class="menu-form" novalidate autocomplete="off">
+              <div class="menu-who">
+                <div class="menu-name">
+                  <label for="nickname" data-i18n="menu.nickname">Nickname</label>
+                  <input id="nickname" name="nickname" maxlength="16" required spellcheck="false" autocapitalize="off" placeholder="Satoshi" />
+                </div>
+                <button id="open-progress" type="button" class="progress-chip" hidden></button>
+              </div>
+              <div class="menu-heroes">
+                <button id="open-city" type="button" class="hero hero-city city-open">
+                  <svg class="hero-art" viewBox="0 0 320 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+                    <rect width="320" height="220" fill="#ffc597"/>
+                    <rect y="78" width="320" height="64" fill="#ffd2a1"/>
+                    <rect y="142" width="320" height="44" fill="#ffe1b6"/>
+                    <circle cx="246" cy="146" r="20" fill="#fff4dc"/>
+                    <path d="M38 58c4-10 18-12 24-4 6-6 18-4 20 4 8 0 10 8 4 10H36c-6-2-4-10 2-10ZM196 92c3-8 14-9 19-3 5-5 14-3 16 3 6 0 8 6 3 8h-36c-5-2-3-8-2-8Z" fill="#ffe3c2"/>
+                    <path d="M128 44l6 4 6-4M150 34l5 3.5 5-3.5M268 70l5 3.5 5-3.5" fill="none" stroke="#9a5f4c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <g transform="translate(0 100)">
+                      <path d="M0 74C40 58 78 62 112 70S200 60 240 68 300 62 320 66V90H0Z" fill="#eaa98c"/>
+                      <path d="M8 86V58l17-14 17 14v28Z" fill="#f7e6c8"/>
+                      <path d="M4 59l21-18 21 18Z" fill="#d8694a"/>
+                      <path d="M42 86V50h30v36Z" fill="#bfe3cf"/>
+                      <path d="M39 51l18-13 18 13Z" fill="#3f7f78"/>
+                      <path d="M72 86V62l14-11 14 11v24Z" fill="#f2c69c"/>
+                      <path d="M69 63l17-14 17 14Z" fill="#d8694a"/>
+                      <path d="M100 86V54h26v32Z" fill="#cfe1f2"/>
+                      <path d="M97 55l16-12 16 12Z" fill="#5b6fa8"/>
+                      <path d="M16 64h6v6h-6ZM50 58h6v6h-6ZM60 58h6v6h-6ZM80 68h6v6h-6ZM106 62h6v6h-6ZM114 62h6v6h-6ZM50 70h6v6h-6Z" fill="#ffc35a"/>
+                      <path d="M158 86l4-46h12l4 46Z" fill="#fff6e8"/>
+                      <path d="M160.5 70h15l1 8h-17ZM162 52h12l.6 7h-13.2Z" fill="#d8694a"/>
+                      <path d="M160 40h16l-2-6h-12Z" fill="#3a2a44"/>
+                      <path d="M0 86h320v6H0Z" fill="#b07a52"/>
+                      <path d="M0 92h320v28H0Z" fill="#3f8fc4"/>
+                      <path d="M20 100h34M80 108h44M150 99h26M196 112h40M280 102h30" stroke="#86c8ea" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M222 100h70l-8 11h-56Z" fill="#fff6e8"/>
+                      <path d="M225 104h64l-1.5 2.4h-61Z" fill="#3a9e8f"/>
+                      <path d="M234 100v-9h38v9Z" fill="#f7e6c8"/>
+                      <path d="M240 94h5v3h-5ZM250 94h5v3h-5ZM260 94h5v3h-5Z" fill="#3f8fc4"/>
+                      <path d="M264 91v-8h6v8Z" fill="#d8694a"/>
+                    </g>
+                  </svg>
+                  <span class="hero-body">
+                    <small class="hero-kicker" data-i18n="tile.city">Open city</small>
+                    <b class="hero-title">Port Concord</b>
+                    <span class="hero-text" data-i18n="menu.cityBlurb">Roam the harbour with other players. Shops, cars, and a ferry to Beach Town.</span>
+                    <span class="hero-go" data-i18n="menu.cityGo">Walk in</span>
+                  </span>
+                </button>
+                <div class="hero hero-match" role="group" aria-labelledby="menu-play-title">
+                  <svg class="hero-art" viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+                    <defs>
+                      <g id="menu-guardian">
+                        <ellipse cx="0" cy="0" rx="15" ry="4" fill="#5a3a2a" opacity="0.22"/>
+                        <path d="M-13 0V-30a13 13 0 0 1 26 0V0Z"/>
+                        <path d="M-13 -13h26v4h-26Z" fill="#2a1a33" opacity="0.22"/>
+                        <ellipse cx="0" cy="-30" rx="8.5" ry="7.5" fill="#1d1426"/>
+                        <circle cx="-3.2" cy="-30" r="1.7" fill="#fff6e8"/>
+                        <circle cx="3.2" cy="-30" r="1.7" fill="#fff6e8"/>
+                      </g>
+                    </defs>
+                    <rect width="320" height="120" fill="#f3d8ad"/>
+                    <path d="M0 34L60 0H0ZM320 34L260 0H320Z" fill="#ead0a3"/>
+                    <ellipse cx="160" cy="84" rx="132" ry="34" fill="#ecd1a4" stroke="#dcb57a" stroke-width="2"/>
+                    <ellipse cx="160" cy="84" rx="86" ry="21" fill="none" stroke="#e6c48c" stroke-width="2"/>
+                    <path d="M150 84V66h20V84Z" fill="#c9a26f"/>
+                    <path d="M146 66h28v-5h-28Z" fill="#b48a58"/>
+                    <path d="M160 34l8 13-8 13-8-13Z" fill="#ffd27a" stroke="#c58a2c" stroke-width="1.5"/>
+                    <use href="#menu-guardian" x="98" y="70" fill="#9b8cff"/>
+                    <use href="#menu-guardian" x="222" y="70" fill="#5fd3b0"/>
+                    <use href="#menu-guardian" x="62" y="100" fill="#6fa8ff"/>
+                    <use href="#menu-guardian" x="258" y="100" fill="#ff8f8f"/>
+                    <use href="#menu-guardian" x="160" y="112" fill="#ffc35a"/>
+                  </svg>
+                  <div class="hero-body">
+                    <small class="hero-kicker" data-i18n="menu.playKicker">Social deduction</small>
+                    <h2 id="menu-play-title" class="hero-title" data-i18n="menu.playTitle">Play a match</h2>
+                    <p class="hero-text" data-i18n="menu.playBlurb">For 5–9 players. Sign the real withdrawals and vote out the liars.</p>
+                    <div class="actions">
+                      <button type="submit" class="cta" data-action="quick" data-i18n="menu.quick">Quick match</button>
+                      <button type="submit" data-action="create" data-i18n="menu.create">Create private room</button>
+                    </div>
+                    <div class="divider"><span data-i18n="menu.orJoin">or join friends</span></div>
+                    <label for="room-code" class="sr-only" data-i18n="menu.roomCode">Room code</label>
+                    <div class="join-row">
+                      <input id="room-code" name="code" maxlength="8" placeholder="K7Q-X9M" autocapitalize="characters" spellcheck="false" />
+                      <button type="submit" data-action="join" data-i18n="menu.join">Join</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p id="menu-error" class="error" role="alert"></p>
+              <p id="menu-status" class="status" aria-live="polite"></p>
+            </form>
+            <p class="fine" data-i18n="menu.fine">Play money only. No sign-up and no personal data.</p>
           </div>
-          <aside id="season" class="season" aria-labelledby="season-title" hidden>
-            <p id="season-title" class="season-title"></p>
-            <p id="season-headline" class="season-headline"></p>
-            <p id="season-blurb" class="season-blurb"></p>
-          </aside>
-          <p class="fine" data-i18n="menu.fine">Play money only. No sign-up and no personal data.</p>
+          <div class="panel menu-side">
+            <aside id="season" class="season" aria-labelledby="season-title" hidden>
+              <p id="season-title" class="season-title"></p>
+              <p id="season-headline" class="season-headline"></p>
+              <p id="season-blurb" class="season-blurb"></p>
+            </aside>
+            <section class="menu-story" aria-labelledby="menu-story-title">
+              <header class="menu-head">
+                <div>
+                  <p class="menu-kicker" data-i18n="menu.story">Story</p>
+                  <h2 id="menu-story-title">The Cold Key</h2>
+                </div>
+                <span class="menu-badge" data-i18n="menu.storyCrew">Crew of up to 4</span>
+              </header>
+              <div class="season-group" data-season="1" role="group" aria-labelledby="menu-season-1">
+                <h3 id="menu-season-1" data-i18n="menu.season1">Season one</h3>
+                <div class="acts">
+                  <button id="open-story" type="button" class="act story-open"><span class="act-no">1</span><b class="act-title">The Dump</b><small data-i18n="tile.story1">Dig for a lost wallet</small></button>
+                  <button id="open-ransom" type="button" class="act ransom-open"><span class="act-no">2</span><b class="act-title">The Ransom Call</b><small data-i18n="tile.story2">Twelve words by midnight</small></button>
+                  <button id="open-insider" type="button" class="act insider-open"><span class="act-no">3</span><b class="act-title">The Insider</b><small data-i18n="tile.story3">A leaked customer list</small></button>
+                  <button id="open-founder" type="button" class="act founder-open"><span class="act-no">4</span><b class="act-title">The Founder’s Coins</b><small data-i18n="tile.story4">Prove who the Founder was</small></button>
+                </div>
+              </div>
+              <div class="season-group" data-season="2" role="group" aria-labelledby="menu-season-2">
+                <h3 id="menu-season-2" data-i18n="menu.season2">Season two</h3>
+                <div class="acts">
+                  <button id="open-overflow" type="button" class="act overflow-open"><span class="act-no">1</span><b class="act-title">The Overflow</b><small data-i18n="tile.season2act1">Billions minted overnight</small></button>
+                  <button id="open-split" type="button" class="act split-open"><span class="act-no">2</span><b class="act-title">The Split</b><small data-i18n="tile.season2act2">An upgrade splits the city</small></button>
+                  <button id="open-receipt" type="button" class="act receipt-open"><span class="act-no">3</span><b class="act-title">The Old Receipt</b><small data-i18n="tile.season2act3">A month-old receipt</small></button>
+                  <button id="open-alert" type="button" class="act alert-open"><span class="act-no">4</span><b class="act-title">The Last Alert</b><small data-i18n="tile.season2act4">One key every radio obeys</small></button>
+                </div>
+              </div>
+              <div class="season-group" data-season="3" role="group" aria-labelledby="menu-season-3">
+                <h3 id="menu-season-3" data-i18n="menu.season3">Season three</h3>
+                <div class="acts">
+                  <button id="open-dust" type="button" class="act dust-open"><span class="act-no">1</span><b class="act-title">The Dust</b><small data-i18n="tile.season3act1">A free coin from a friend</small></button>
+                  <button id="open-envelope" type="button" class="act envelope-open"><span class="act-no">2</span><b class="act-title">The Envelope</b><small data-i18n="tile.season3act2">Sign it without seeing it</small></button>
+                  <button id="open-clock" type="button" class="act clock-open"><span class="act-no">3</span><b class="act-title">The Clock</b><small data-i18n="tile.season3act3">A stopwatch at the gate</small></button>
+                  <button id="open-book" type="button" class="act book-open"><span class="act-no">4</span><b class="act-title">The Little Book</b><small data-i18n="tile.season3act4">A lawyer at every door</small></button>
+                </div>
+              </div>
+            </section>
+            <section class="menu-more" aria-labelledby="menu-more-title">
+              <h2 id="menu-more-title" class="menu-kicker" data-i18n="menu.more">More to do</h2>
+              <div class="menu-extras">
+                <button id="open-cases" type="button" class="extra cases-open" data-i18n="tile.casebook">Casebook<small data-i18n="tile.casebookCaption">Side cases</small></button>
+                <button id="open-academy" type="button" class="extra academy-open" data-i18n="tile.academy">Academy<small data-i18n="tile.academyCaption">Play solo</small></button>
+                <button id="open-world" type="button" class="extra world-open" hidden>Explore<small>Island map</small></button>
+                <button id="open-wardrobe" type="button" class="extra wardrobe-open" hidden data-i18n="tile.wardrobe">Wardrobe<small data-i18n="tile.wardrobeCaption">Your look</small></button>
+                <button id="open-feedback" type="button" class="extra feedback-open" data-i18n="feedback.tile">Feedback<small data-i18n="feedback.tileCaption">Tell us how it went</small></button>
+              </div>
+            </section>
+          </div>
         </section>
 
         <section id="world" class="panel modal world" role="dialog" aria-modal="true" aria-labelledby="world-title" tabindex="-1" hidden>
@@ -158,13 +264,19 @@
         </section>
 
         <section id="city-hud" class="city-hud" aria-label="Port Concord" hidden>
-          <div class="panel city-bar">
-            <div><span class="eyebrow">Port Concord</span><b id="city-district" class="city-district">Port Concord</b></div>
-            <p id="city-was" class="city-was"></p>
-            <p id="city-pop" class="city-pop"></p>
-            <p id="city-zone" class="city-zone" data-rough="false">Safe streets</p>
-            <p class="city-pocket"><span class="eyebrow" data-i18n="city.pocket">Pocket</span><span class="city-pocket-row"><svg class="coin-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="15.5" fill="#2a1a33"/><circle cx="16" cy="16" r="14.5" fill="#b8862f"/><circle cx="16" cy="15.5" r="12.5" fill="#ffd27a"/><path transform="translate(15.25 15.5) rotate(14) scale(0.25)" d="M-14 -26V26M-14 -26H4A13 13 0 0 1 4 0H-14M-14 0H6A13 13 0 0 1 6 26H-14M-8 -26V-38M2 -26V-38M-8 26V38M2 26V38" fill="none" stroke="#8a5a14" stroke-width="10" stroke-linejoin="round"/></svg><b id="city-pocket">0</b></span></p>
-            <button id="city-leave" type="button" data-i18n="common.backToMap">Back to the map</button>
+          <div class="city-top">
+            <div class="panel city-bar">
+              <div><span class="eyebrow">Port Concord</span><b id="city-district" class="city-district">Port Concord</b></div>
+              <p id="city-was" class="city-was"></p>
+              <p id="city-pop" class="city-pop"></p>
+              <p id="city-zone" class="city-zone" data-rough="false">Safe streets</p>
+              <p class="city-pocket"><span class="eyebrow" data-i18n="city.pocket">Pocket</span><span class="city-pocket-row"><svg class="coin-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="15.5" fill="#2a1a33"/><circle cx="16" cy="16" r="14.5" fill="#b8862f"/><circle cx="16" cy="15.5" r="12.5" fill="#ffd27a"/><path transform="translate(15.25 15.5) rotate(14) scale(0.25)" d="M-14 -26V26M-14 -26H4A13 13 0 0 1 4 0H-14M-14 0H6A13 13 0 0 1 6 26H-14M-8 -26V-38M2 -26V-38M-8 26V38M2 26V38" fill="none" stroke="#8a5a14" stroke-width="10" stroke-linejoin="round"/></svg><b id="city-pocket">0</b></span></p>
+              <button id="city-leave" type="button" data-i18n="common.backToMap">Back to the map</button>
+            </div>
+            <div class="panel city-map" aria-hidden="true">
+              <canvas id="city-minimap"></canvas>
+              <canvas id="city-dots"></canvas>
+            </div>
           </div>
           <button id="city-punch" class="city-punch" type="button" aria-keyshortcuts="F" disabled data-i18n="city.punch">Punch<small>F</small></button>
           <button id="city-ride" class="city-ride" type="button" aria-keyshortcuts="E" hidden>Get in<small>E</small></button>
@@ -192,10 +304,6 @@
             <button id="city-drive-lights" class="city-drive-view" type="button" aria-keyshortcuts="L">Lights <small>L</small></button>
             <button id="city-drive-radio" class="city-drive-view" type="button" aria-keyshortcuts="R">Radio <small>R</small></button>
             <span class="city-drive-hint">W/S drive · A/D steer · E exit</span>
-          </div>
-          <div class="panel city-map" aria-hidden="true">
-            <canvas id="city-minimap"></canvas>
-            <canvas id="city-dots"></canvas>
           </div>
           <div id="city-emotes" class="beach-emotes city-emotes" role="group" aria-label="Emotes" data-i18n-aria-label="common.emotes"></div>
         </section>
