@@ -60,28 +60,31 @@ export function drawShareCard(info: ShareInfo): HTMLCanvasElement {
     c.ellipse(x, 425, 7, 8, 0, 0, Math.PI * 2);
     c.fill();
   };
-  robe(915, '#a983ff');
+  robe(915, '#ffd27a');
   robe(1025, '#5fd3b0');
   robe(970, info.winner === 'honest' ? '#5fa8ff' : '#ff8a9a');
   // Text panel.
-  c.fillStyle = 'rgba(34, 22, 48, 0.86)';
+  c.fillStyle = 'rgba(34, 22, 48, 0.9)';
   c.beginPath();
-  c.roundRect(60, 70, 700, 470, 28);
+  c.roundRect(60, 70, 700, 470, 24);
   c.fill();
+  c.strokeStyle = 'rgba(255, 224, 190, 0.22)';
+  c.lineWidth = 2;
+  c.stroke();
   c.fillStyle = '#ffd27a';
-  c.font = '700 26px system-ui, sans-serif';
-  c.fillText('BYZANTINE COUNCIL', 100, 130);
+  c.font = '600 26px system-ui, -apple-system, sans-serif';
+  c.fillText('Byzantine Council', 100, 128);
   c.fillStyle = '#fff1de';
   const winners = t(info.winner === 'honest' ? 'share.honestWinners' : 'share.byzWinners');
   const win = t('share.win');
-  let size = 64;
-  c.font = `800 ${String(size)}px system-ui, sans-serif`;
-  while (size > 40 && Math.max(c.measureText(winners).width, c.measureText(win).width) > 700) {
+  let size = 62;
+  c.font = `700 ${String(size)}px Georgia, 'Iowan Old Style', serif`;
+  while (size > 40 && Math.max(c.measureText(winners).width, c.measureText(win).width) > 620) {
     size -= 2;
-    c.font = `800 ${String(size)}px system-ui, sans-serif`;
+    c.font = `700 ${String(size)}px Georgia, 'Iowan Old Style', serif`;
   }
-  c.fillText(winners, 100, 215);
-  c.fillText(win, 100, 290);
+  c.fillText(winners, 100, 212);
+  c.fillText(win, 100, 286);
   c.fillStyle = info.won ? '#5fd3b0' : '#ff9a6a';
   c.font = '700 34px system-ui, sans-serif';
   const who =

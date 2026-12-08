@@ -1,5 +1,3 @@
-// The shop window shared by Beach Town's stalls and Port Concord's shops: a shop's wares, tried on your guardian before
-// you pay, then paying for one with notes picked from the wallet, the same rule the mint applies saying when they are enough.
 import { toDenominations } from '@byzantine-council/shared';
 import { DEFAULT_LOOK, getShop, itemsInShop, ownsItem, payWithNotes, type CatalogItem, type CosmeticSlot, type Look, type ShopId } from '@byzantine-council/shared/economy';
 import type { Wear } from '../game/guardianArt.js';
@@ -35,8 +33,10 @@ const withItem = (look: Look, item: CatalogItem): Look => {
 /** The one shop window on the page; open it with a shop id and the host that pays. */
 export class ShopPanel {
   readonly #root = el('shop', HTMLElement);
+  readonly #eyebrow = el('shop-eyebrow', HTMLParagraphElement);
   readonly #title = el('shop-title', HTMLHeadingElement);
   readonly #sells = el('shop-sells', HTMLParagraphElement);
+  readonly #body = el('shop-body', HTMLDivElement);
   readonly #items = el('shop-items', HTMLDivElement);
   readonly #pay = el('shop-pay', HTMLDivElement);
   readonly #payTitle = el('shop-pay-title', HTMLParagraphElement);
@@ -52,13 +52,15 @@ export class ShopPanel {
   #selected: number[] = [];
 
   constructor() {
-    this.#root.insertBefore(this.#preview, this.#items);
+    this.#body.insertBefore(this.#preview, this.#items);
     el('shop-close', HTMLButtonElement).addEventListener('click', () => {
       this.close();
     });
     el('shop-pay-back', HTMLButtonElement).addEventListener('click', () => {
+      this.#buying = null;
       this.#pay.hidden = true;
       this.#items.hidden = false;
+      this.#renderPreview();
     });
     this.#payGo.addEventListener('click', () => {
       void this.#confirm();
@@ -80,8 +82,11 @@ export class ShopPanel {
     this.#host = host;
     this.#profile = profile;
     this.#shop = shop;
+    this.#buying = null;
+    this.#eyebrow.textContent = host.title !== undefined && host.title !== info.name ? info.name : t('shop.eyebrow');
     this.#title.textContent = host.title ?? info.name;
     this.#sells.textContent = info.sells;
+    this.#sells.hidden = info.sells === '';
     this.#pay.hidden = true;
     this.#items.hidden = false;
     this.#trying = null;
@@ -100,12 +105,16 @@ export class ShopPanel {
       if (item.source.kind !== 'shop' || item.source.price < 1) return [];
       const price = item.source.price;
       const trying = this.#trying?.id === item.id;
-      const row = h('div', `shop-item${trying ? ' trying' : ''}`);
-      const swatch = h('span', 'swatch');
-      swatch.style.background = item.hints.swatch;
       const wearable = slotOf(item) !== null;
       const have = wearable && ownsItem(owned, item.id);
-      row.append(swatch, h('span', 'name', item.name), h('span', 'price', t('progress.sats', { sats: String(price) })));
+      const row = h('div', `shop-item${trying ? ' trying' : ''}${have ? ' owned' : ''}`);
+      const info = h('div', 'shop-item-info');
+      const swatch = h('span', 'swatch');
+      swatch.style.background = item.hints.swatch;
+      const text = h('div', 'shop-item-text');
+      text.append(h('span', 'name', item.name), h('span', 'price', t('progress.sats', { sats: String(price) })));
+      info.append(swatch, text);
+      const actions = h('div', 'shop-item-actions');
       if (wearable) {
         const tryOn = h('button', 'shop-try', t(trying ? 'shop.trying' : 'shop.try'));
         tryOn.type = 'button';
@@ -116,26 +125,29 @@ export class ShopPanel {
           this.#renderItems();
           this.#renderPreview();
         });
-        row.append(tryOn);
+        actions.append(tryOn);
       }
-      const buy = h('button', have ? '' : 'cta', t(have ? 'beach.owned' : 'beach.buy'));
+      const buy = h('button', have ? 'shop-buy' : 'shop-buy cta', t(have ? 'beach.owned' : 'beach.buy'));
       buy.type = 'button';
       buy.disabled = have || profile === null;
       buy.addEventListener('click', () => {
         this.#startPay(item, price);
       });
-      row.append(buy);
+      actions.append(buy);
+      row.append(info, actions);
       return [row];
     });
     this.#items.replaceChildren(...rows);
   }
 
-  // The guardian in the look being tried on, in the window and out in the world; hidden for shops that sell only food.
+  // Shows the guardian in the look being tried on inside the window and world; hidden on food-only shops or checkout.
   #renderPreview(): void {
     const shop = this.#shop;
     const wearables = shop !== null && itemsInShop(shop).some((i) => slotOf(i) !== null);
-    this.#preview.hidden = !wearables;
-    if (!wearables) return;
+    const show = wearables && this.#pay.hidden;
+    this.#preview.hidden = !show;
+    this.#root.classList.toggle('has-preview', show);
+    if (!show) return;
     const base = this.#profile?.look ?? DEFAULT_LOOK;
     const look = this.#trying === null ? base : withItem(base, this.#trying);
     this.#preview.replaceChildren(guardianPortrait(this.#host?.seat ?? 0, lookWear(look)));
@@ -146,6 +158,7 @@ export class ShopPanel {
   close(): void {
     if (this.#root.hidden) return;
     this.#root.hidden = true;
+    this.#root.classList.remove('has-preview');
     this.#buying = null;
     this.#trying = null;
     const host = this.#host;
@@ -160,6 +173,7 @@ export class ShopPanel {
     this.#payTitle.textContent = t('beach.payTitle', { name: item.name, sats: String(price) });
     this.#items.hidden = true;
     this.#pay.hidden = false;
+    this.#renderPreview();
     this.#renderNotes();
   }
 
@@ -170,7 +184,7 @@ export class ShopPanel {
     const notes = [...p.notes].sort((x, y) => y - x);
     const picked = [...this.#selected];
     const buttons = notes.map((note, i) => {
-      const btn = h('button', '', String(note));
+      const btn = h('button', 'shop-note', String(note));
       btn.type = 'button';
       const on = picked.includes(i);
       btn.setAttribute('aria-pressed', String(on));
@@ -186,6 +200,7 @@ export class ShopPanel {
     const sum = chosen.reduce((a, n) => a + n, 0);
     const check = chosen.length === 0 ? null : payWithNotes(p.notes, chosen, b.price);
     this.#payStatus.classList.toggle('ok', check?.ok === true);
+    this.#payStatus.classList.toggle('err', check !== null && !check.ok);
     if (check === null) this.#payStatus.textContent = t('beach.selectedNone', { price: String(b.price) });
     else if (check.ok) {
       const change = sum - b.price;
@@ -208,6 +223,8 @@ export class ShopPanel {
     this.#payGo.disabled = true;
     const next = await host.profiles.buy(b.item.id, shop, chosen);
     if (next === null) {
+      this.#payStatus.classList.remove('ok');
+      this.#payStatus.classList.add('err');
       this.#payStatus.textContent = t('beach.refused');
       this.#payGo.disabled = false;
       return;
@@ -219,7 +236,6 @@ export class ShopPanel {
       if (this.#host === host) this.open(shop, next, host);
       return;
     }
-    // Bought to wear: put it on straight away, so the guardian walks out in it.
     const dressed = await host.profiles.wear(withItem(next.look, b.item));
     if (dressed !== null) {
       host.onProfile(dressed);

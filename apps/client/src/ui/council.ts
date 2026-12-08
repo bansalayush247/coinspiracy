@@ -150,7 +150,7 @@ export class CouncilPanel {
         return id === null ? null : { phrase: 'audited', proposalId: id, forged: false };
       }),
     );
-    this.#compose.append(simple, about, place, withdrawal);
+    this.#compose.replaceChildren(simple, about, place, withdrawal);
   }
 
   show(view: CouncilView, nameOf: (id: string) => string): void {

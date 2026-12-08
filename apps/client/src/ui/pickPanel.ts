@@ -1,10 +1,9 @@
-// A small window for choosing one thing from a few, used indoors: a book from the shelf (then read page by page), a
-// notice on a board, or something to cook in the kitchen.
 import { audio } from '../audio/engine.js';
 import { BOOK_COLORS, bookText, loadBooks, type BookId } from '../i18n/books.js';
 import { t } from '../i18n/index.js';
 import { loadNotices, noticeText } from '../i18n/notices.js';
 import { el, h } from './dom.js';
+import { svg } from './svg.js';
 
 /** One choice in the window: its label, an optional line under it, its colour, and what picking it does. */
 export interface PickOption {
@@ -30,7 +29,7 @@ interface CookStep {
 
 const COOK_RECIPES: Readonly<Record<string, { readonly icon: string; readonly steps: readonly CookStep[] }>> = {
   'cook.tea': {
-    icon: '🫖',
+    icon: 'tea',
     steps: [
       { prompt: 'Boil fresh water in the kettle', action: 'Boil water', taps: 1 },
       { prompt: 'Steep the tea leaves and swirl', action: 'Swirl pot', taps: 3 },
@@ -38,7 +37,7 @@ const COOK_RECIPES: Readonly<Record<string, { readonly icon: string; readonly st
     ],
   },
   'cook.toast': {
-    icon: '🍞',
+    icon: 'toast',
     steps: [
       { prompt: 'Slice thick bread and warm the pan', action: 'Toast bread', taps: 1 },
       { prompt: 'Flip until golden and crisp', action: 'Flip toast', taps: 2 },
@@ -46,7 +45,7 @@ const COOK_RECIPES: Readonly<Record<string, { readonly icon: string; readonly st
     ],
   },
   'cook.soup': {
-    icon: '🍜',
+    icon: 'soup',
     steps: [
       { prompt: 'Simmer broth with ginger and greens', action: 'Add broth', taps: 1 },
       { prompt: 'Stir the noodles gently', action: 'Stir pot', taps: 3 },
@@ -56,7 +55,7 @@ const COOK_RECIPES: Readonly<Record<string, { readonly icon: string; readonly st
 };
 
 const DEFAULT_RECIPE = {
-  icon: '🍳',
+  icon: 'pan',
   steps: [
     { prompt: 'Prep the ingredients', action: 'Prep', taps: 1 },
     { prompt: 'Stir over a warm flame', action: 'Stir', taps: 3 },
@@ -64,19 +63,95 @@ const DEFAULT_RECIPE = {
   ],
 } as const;
 
-// What the window reads out: a heading, who it is by, and its pages.
+const STEAM_ICONS = new Set(['tea', 'toast', 'soup', 'pan', '🫖', '🍞', '🍜', '🍳']);
+
 interface Readable {
   readonly title: string;
   readonly by: string;
   readonly pages: readonly string[];
 }
 
-const QUEST_COLOR = '#e0b84a';
+const QUEST_COLOR = '#ffd27a';
 const NOTE_COLORS = ['#e8d9a8', '#cfe3c4', '#f2c6b4', '#c9d8ef', '#f0e0a0'] as const;
+
+// Draws an inline SVG emblem for indoor activities so no emoji labels appear in the UI.
+function activityArt(icon: string): SVGSVGElement {
+  const root = svg('svg', { viewBox: '0 0 64 64', class: 'pick-cook-svg', 'aria-hidden': 'true', focusable: 'false' });
+  switch (icon) {
+    case 'tea':
+    case '🫖':
+      root.append(
+        svg('path', { d: 'M18 32c0-7 6-12 14-12s14 5 14 12c0 8-5 15-14 15s-14-7-14-15Z', fill: '#d87a52', stroke: '#ffd27a', 'stroke-width': 2 }),
+        svg('path', { d: 'M46 28c6 0 9 3 9 7s-3 7-9 7', fill: 'none', stroke: '#ffd27a', 'stroke-width': 2.5, 'stroke-linecap': 'round' }),
+        svg('path', { d: 'M18 35l-8-7 2-3 8 5', fill: '#d87a52', stroke: '#ffd27a', 'stroke-width': 2, 'stroke-linejoin': 'round' }),
+        svg('ellipse', { cx: 32, cy: 20, rx: 7, ry: 2.5, fill: '#ffd27a' }),
+        svg('circle', { cx: 32, cy: 16, r: 2.2, fill: '#fff1de' }),
+      );
+      return root;
+    case 'toast':
+    case '🍞':
+      root.append(
+        svg('path', { d: 'M16 26c0-7 7-12 16-12s16 5 16 12c0 3-2 5-3 6v16a3 3 0 0 1-3 3H22a3 3 0 0 1-3-3V32c-1-1-3-3-3-6Z', fill: '#e0a85c', stroke: '#8c5328', 'stroke-width': 2 }),
+        svg('path', { d: 'M21 27c0-4 5-7 11-7s11 3 11 7v17H21Z', fill: '#f6dcb0' }),
+        svg('ellipse', { cx: 32, cy: 33, rx: 7, ry: 5, fill: '#d9584a' }),
+      );
+      return root;
+    case 'soup':
+    case '🍜':
+      root.append(
+        svg('path', { d: 'M12 31h40c0 12-8 19-20 19s-20-7-20-19Z', fill: '#5fd3b0', stroke: '#fff1de', 'stroke-width': 2 }),
+        svg('ellipse', { cx: 32, cy: 31, rx: 20, ry: 5, fill: '#ffd27a' }),
+        svg('path', { d: 'M21 31c4 2 8-2 12 0s7 2 10 0', fill: 'none', stroke: '#d8694a', 'stroke-width': 2.5, 'stroke-linecap': 'round' }),
+        svg('path', { d: 'M22 50h20v4H22Z', fill: '#2e8a72', rx: 2 }),
+      );
+      return root;
+    case '🩺':
+      root.append(
+        svg('rect', { x: 14, y: 20, width: 36, height: 28, rx: 6, fill: '#fff1de', stroke: '#5fd3b0', 'stroke-width': 2.5 }),
+        svg('path', { d: 'M25 20v-4a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4', fill: 'none', stroke: '#5fd3b0', 'stroke-width': 2.5 }),
+        svg('path', { d: 'M32 27v14M25 34h14', stroke: '#ff6b4a', 'stroke-width': 4, 'stroke-linecap': 'round' }),
+      );
+      return root;
+    case '🕯️':
+      root.append(
+        svg('rect', { x: 16, y: 46, width: 32, height: 5, rx: 2.5, fill: '#b8862f' }),
+        svg('rect', { x: 20, y: 28, width: 7, height: 18, rx: 2, fill: '#fff1de' }),
+        svg('rect', { x: 28.5, y: 22, width: 7, height: 24, rx: 2, fill: '#fff1de' }),
+        svg('rect', { x: 37, y: 30, width: 7, height: 16, rx: 2, fill: '#fff1de' }),
+        svg('path', { d: 'M23.5 19c2 3 2 6 0 7-2-1-2-4 0-7ZM32 13c2 3 2 6 0 7-2-1-2-4 0-7ZM40.5 21c2 3 2 6 0 7-2-1-2-4 0-7Z', fill: '#ffd27a' }),
+      );
+      return root;
+    case '🪔':
+      root.append(
+        svg('path', { d: 'M14 38c4 9 11 13 18 13s14-4 18-13H14Z', fill: '#d89b38', stroke: '#ffd27a', 'stroke-width': 2 }),
+        svg('path', { d: 'M46 38l8-4-4 7Z', fill: '#d89b38' }),
+        svg('path', { d: 'M51 22c3.5 5 3.5 9 0 11-3.5-2-3.5-6 0-11Z', fill: '#ff8a5c' }),
+        svg('path', { d: 'M51 25c1.8 3 1.8 5 0 6.5-1.8-1.5-1.8-3.5 0-6.5Z', fill: '#ffd27a' }),
+      );
+      return root;
+    case '🪷':
+      root.append(
+        svg('ellipse', { cx: 32, cy: 46, rx: 20, ry: 6, fill: '#5fd3b0', opacity: 0.25 }),
+        svg('path', { d: 'M32 16c6 8 6 18 0 25-6-7-6-17 0-25Z', fill: '#ff9c74' }),
+        svg('path', { d: 'M22 23c6 5 8 13 7 18-7-2-10-10-7-18ZM42 23c-6 5-8 13-7 18 7-2 10-10 7-18Z', fill: '#ffd27a', opacity: 0.9 }),
+        svg('path', { d: 'M14 33c7 1 12 5 14 9-8 1-14-3-14-9ZM50 33c-7 1-12 5-14 9 8 1 14-3 14-9Z', fill: '#ff8a9a', opacity: 0.8 }),
+      );
+      return root;
+    default:
+      root.append(
+        svg('ellipse', { cx: 28, cy: 36, rx: 16, ry: 8, fill: '#392a4d', stroke: '#ffd27a', 'stroke-width': 2 }),
+        svg('path', { d: 'M44 36l11-4', stroke: '#ffd27a', 'stroke-width': 3.5, 'stroke-linecap': 'round' }),
+        svg('circle', { cx: 28, cy: 35, r: 5, fill: '#fff1de' }),
+        svg('circle', { cx: 29, cy: 35, r: 2.5, fill: '#ff8a5c' }),
+      );
+      return root;
+  }
+}
 
 /** The one pick window on the page. */
 export class PickPanel {
   readonly #root = el('pick', HTMLElement);
+  readonly #eyebrow = el('pick-eyebrow', HTMLParagraphElement);
   readonly #title = el('pick-title', HTMLHeadingElement);
   readonly #hint = el('pick-hint', HTMLParagraphElement);
   readonly #list = el('pick-list', HTMLDivElement);
@@ -86,6 +161,7 @@ export class PickPanel {
   readonly #count = el('pick-count', HTMLSpanElement);
   readonly #prev = el('pick-prev', HTMLButtonElement);
   readonly #next = el('pick-next', HTMLButtonElement);
+  readonly #actions = el('pick-actions', HTMLDivElement);
   readonly #shelf = el('pick-shelf', HTMLButtonElement);
   readonly #turnRow = el('pick-turn', HTMLDivElement);
   readonly #cook = el('pick-cook', HTMLDivElement);
@@ -134,14 +210,16 @@ export class PickPanel {
   }
 
   /** Shows a list of choices under a title. */
-  choose(title: string, hint: string, options: readonly PickOption[]): void {
+  choose(title: string, hint: string, options: readonly PickOption[], eyebrow?: string): void {
     this.#stopTv();
     this.#reading = null;
+    this.#setEyebrow(eyebrow);
     this.#title.textContent = title;
     this.#hint.textContent = hint;
-    this.#hint.hidden = false;
+    this.#hint.hidden = hint === '';
     this.#hideSubViews();
     this.#shelf.hidden = true;
+    this.#actions.hidden = true;
     this.#list.hidden = false;
     this.#list.replaceChildren(
       ...options.map((o) => {
@@ -161,7 +239,6 @@ export class PickPanel {
       }),
     );
     this.#show();
-    this.#list.querySelector('button')?.focus();
   }
 
   /** Shows a bookshelf holding these books, in the player's language once it has loaded. */
@@ -179,13 +256,14 @@ export class PickPanel {
           sub: t('books.by', { author: book.author }),
           color: BOOK_COLORS[id],
           pick: () => {
-            this.#read(() => {
+            this.#read(t('pick.library'), () => {
               const b = bookText(id);
               return { title: b.title, by: t('books.by', { author: b.author }), pages: b.pages };
             });
           },
         };
       }),
+      t('pick.library'),
     );
   }
 
@@ -202,36 +280,44 @@ export class PickPanel {
         sub: t('board.from', { who: n.from }),
         color: NOTE_COLORS[i % NOTE_COLORS.length] ?? '#e8d9a8',
         pick: () => {
-          this.#read(() => {
+          this.#read(t('city.useBoard'), () => {
             const w = noticeText(id) ?? n;
             return { title: w.title, by: t('board.from', { who: w.from }), pages: [w.body] };
           });
         },
       }];
     });
-    this.choose(title, t('board.pick'), [{ label: t('board.quests'), sub: t('board.questsSub'), color: QUEST_COLOR, pick: onQuests }, ...pinned]);
+    this.choose(
+      title,
+      t('board.pick'),
+      [{ label: t('board.quests'), sub: t('board.questsSub'), color: QUEST_COLOR, pick: onQuests }, ...pinned],
+      t('city.useBoard'),
+    );
   }
 
   /** Runs a short step-by-step interactive activity (`steps` + `icon`), calling `onDone` when finished. */
-  openActivity(title: string, icon: string, steps: readonly CookStep[], onDone: () => void, stepSound: 'stepWood' | 'click' = 'click'): void {
+  openActivity(title: string, icon: string, steps: readonly CookStep[], onDone: () => void, stepSound: 'stepWood' | 'click' = 'click', eyebrow?: string): void {
     const totalTaps = steps.reduce((sum, s) => sum + s.taps, 0);
     let stepIndex = 0;
     let stepTaps = 0;
     let doneTaps = 0;
     this.#stopTv();
     this.#reading = null;
+    this.#setEyebrow(eyebrow);
     this.#title.textContent = title;
     this.#hint.hidden = true;
     this.#list.hidden = true;
     this.#hideSubViews();
     this.#shelf.hidden = true;
+    this.#actions.hidden = true;
     this.#cook.hidden = false;
-    this.#cookPot.textContent = icon;
+    this.#cookStage.dataset['kind'] = STEAM_ICONS.has(icon) ? 'steam' : 'calm';
+    this.#cookPot.replaceChildren(activityArt(icon));
     const render = (): void => {
       const step = steps[stepIndex];
       if (step === undefined) return;
       const remaining = step.taps - stepTaps;
-      this.#cookStep.textContent = `Step ${String(stepIndex + 1)}/${String(steps.length)}: ${step.prompt}`;
+      this.#cookStep.textContent = t('pick.step', { n: String(stepIndex + 1), total: String(steps.length), prompt: step.prompt });
       this.#cookAct.textContent = remaining > 1 ? `${step.action} (${String(remaining)}×)` : step.action;
       this.#cookFill.style.width = `${String(Math.round((doneTaps / totalTaps) * 100))}%`;
     };
@@ -262,13 +348,12 @@ export class PickPanel {
     };
     render();
     this.#show();
-    this.#cookAct.focus();
   }
 
   /** Runs a short step-by-step cooking mini-activity for `dishKey`, calling `onDone` when finished. */
   openCooking(dishLabel: string, dishKey: string, onDone: () => void): void {
     const recipe = COOK_RECIPES[dishKey] ?? DEFAULT_RECIPE;
-    this.openActivity(dishLabel, recipe.icon, recipe.steps, onDone, 'stepWood');
+    this.openActivity(dishLabel, recipe.icon, recipe.steps, onDone, 'stepWood', t('cook.title'));
   }
 
   /** Opens the TV channel list and embeds YouTube videos cleanly inside the modal. */
@@ -276,7 +361,7 @@ export class PickPanel {
     this.#back = () => {
       this.openTv(channels, onChronicle);
     };
-    this.#shelf.textContent = 'Channels';
+    this.#shelf.textContent = t('pick.tvChannels');
     const options: PickOption[] = channels.map((ch) => ({
       label: ch.title,
       sub: ch.channel,
@@ -284,6 +369,7 @@ export class PickPanel {
       pick: () => {
         this.#stopTv();
         this.#reading = null;
+        this.#setEyebrow(t('pick.tvEyebrow'));
         this.#title.textContent = ch.title;
         this.#hint.textContent = ch.channel;
         this.#hint.hidden = false;
@@ -291,6 +377,7 @@ export class PickPanel {
         this.#hideSubViews();
         this.#tv.hidden = false;
         this.#shelf.hidden = false;
+        this.#actions.hidden = false;
         audio.setDialogueOpen(true);
         const frame = document.createElement('iframe');
         frame.id = 'pick-tv-frame';
@@ -301,20 +388,20 @@ export class PickPanel {
         frame.src = `https://www.youtube-nocookie.com/embed/${ch.videoId}?autoplay=1&rel=0`;
         this.#tvScreen.replaceChildren(frame);
         this.#tvFrame = frame;
-        this.#shelf.focus();
+        this.#root.focus();
       },
     }));
     if (onChronicle !== null) {
       options.push({
-        label: 'Port Concord Chronicle',
-        sub: 'Read the latest unlocked chapter',
+        label: t('pick.chronicle'),
+        sub: t('pick.chronicleSub'),
         color: QUEST_COLOR,
         pick: () => {
           if (onChronicle()) this.close();
         },
       });
     }
-    this.choose('Port Concord TV', 'Pick a channel to watch.', options);
+    this.choose(t('pick.tvTitle'), t('pick.tvPick'), options, t('pick.tvEyebrow'));
   }
 
   /** Closes the window. */
@@ -325,6 +412,11 @@ export class PickPanel {
     this.#root.hidden = true;
     this.#reading = null;
     this.onClosed();
+  }
+
+  #setEyebrow(eyebrow: string | undefined): void {
+    this.#eyebrow.textContent = eyebrow ?? '';
+    this.#eyebrow.hidden = eyebrow === undefined || eyebrow === '';
   }
 
   #hideSubViews(): void {
@@ -341,16 +433,18 @@ export class PickPanel {
     }
   }
 
-  #read(words: () => Readable): void {
+  #read(eyebrow: string, words: () => Readable): void {
     this.#stopTv();
     this.#reading = { words, page: 0 };
+    this.#setEyebrow(eyebrow);
     this.#hint.hidden = true;
     this.#list.hidden = true;
     this.#hideSubViews();
     this.#book.hidden = false;
     this.#shelf.hidden = false;
+    this.#actions.hidden = false;
     this.#renderPage();
-    (this.#turnRow.hidden ? this.#shelf : this.#next).focus();
+    this.#root.focus();
   }
 
   #turn(step: number): void {
@@ -370,6 +464,7 @@ export class PickPanel {
     const words = r.words();
     this.#title.textContent = words.title;
     this.#by.textContent = words.by;
+    this.#by.hidden = words.by === '';
     this.#page.textContent = words.pages[r.page] ?? '';
     this.#count.textContent = t('books.page', { n: String(r.page + 1), total: String(words.pages.length) });
     this.#prev.disabled = r.page === 0;

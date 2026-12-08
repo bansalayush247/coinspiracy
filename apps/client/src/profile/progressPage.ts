@@ -167,7 +167,7 @@ export class ProgressPage {
         const parentShown = seal.parent === null || state.get(seal.parent)?.visible === true;
         if (s?.visible !== true && !parentShown) continue;
         const li = h('li', ['seal-card', seal.frame, s?.done === true ? 'done' : '', s?.visible === true ? '' : 'locked'].filter(Boolean).join(' '));
-        li.style.marginLeft = `${String(Math.min(4, depth(seal)) * 14)}px`;
+        li.style.setProperty('--depth', String(Math.min(4, depth(seal))));
         if (s === undefined || !s.visible) {
           li.append(h('b', '', seal.hidden ? '???' : t('progress.locked')), h('span', 'goal', t(seal.hidden ? 'progress.hiddenSeal' : 'progress.lockedSeal')));
         } else {

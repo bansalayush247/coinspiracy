@@ -215,7 +215,7 @@
               <div class="menu-extras">
                 <button id="open-cases" type="button" class="extra cases-open" data-i18n="tile.casebook">Casebook<small data-i18n="tile.casebookCaption">Side cases</small></button>
                 <button id="open-academy" type="button" class="extra academy-open" data-i18n="tile.academy">Academy<small data-i18n="tile.academyCaption">Play solo</small></button>
-                <button id="open-world" type="button" class="extra world-open" hidden>Explore<small>Island map</small></button>
+                <button id="open-world" type="button" class="extra world-open" hidden data-i18n="world.explore">Explore<small data-i18n="world.mapCaption">Island map</small></button>
                 <button id="open-wardrobe" type="button" class="extra wardrobe-open" hidden data-i18n="tile.wardrobe">Wardrobe<small data-i18n="tile.wardrobeCaption">Your look</small></button>
                 <button id="open-feedback" type="button" class="extra feedback-open" data-i18n="feedback.tile">Feedback<small data-i18n="feedback.tileCaption">Tell us how it went</small></button>
               </div>
@@ -224,12 +224,12 @@
         </section>
 
         <section id="world" class="panel modal world" role="dialog" aria-modal="true" aria-labelledby="world-title" tabindex="-1" hidden>
-          <header class="progress-head">
-            <div>
+          <header class="modal-head progress-head">
+            <div class="modal-titles">
               <p class="eyebrow" data-i18n="world.eyebrow">Your journey</p>
               <h2 id="world-title" data-i18n="world.title">The archipelago</h2>
             </div>
-            <button id="world-close" type="button" data-i18n="common.close">Close</button>
+            <button id="world-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
           </header>
           <div class="world-progress">
             <div><b id="world-progress-text" data-i18n="world.loading">Loading islands…</b><span id="world-progress-left"></span></div>
@@ -350,17 +350,23 @@
             </div>
             <div id="story-log" class="story-log" aria-label="What has been said" data-i18n-aria-label="dialogue.historyLabel" hidden></div>
           </section>
-          <section id="story-end" class="panel story-end" role="dialog" aria-labelledby="story-end-title" hidden>
-            <span id="story-end-eyebrow" class="eyebrow">End of the act</span>
-            <h2 id="story-end-title"></h2>
+          <section id="story-end" class="panel modal story-end" role="dialog" aria-labelledby="story-end-title" tabindex="-1" hidden>
+            <header class="modal-head">
+              <div class="modal-titles">
+                <span id="story-end-eyebrow" class="eyebrow">End of the act</span>
+                <h2 id="story-end-title"></h2>
+              </div>
+            </header>
             <p id="story-lesson" class="story-lesson"></p>
             <ul id="story-remembers" class="story-remembers"></ul>
             <p id="story-honest" class="story-honest"></p>
             <p id="story-reward" class="story-reward"></p>
             <p id="story-end-next" class="story-next"></p>
-            <button id="story-finale" type="button" class="cta" hidden></button>
-            <button id="story-feedback" type="button" class="feedback-link" data-i18n="feedback.button">How was it?</button>
-            <button id="story-end-leave" type="button" data-i18n="common.backToMap">Back to the map</button>
+            <div class="story-end-actions">
+              <button id="story-finale" type="button" class="cta" hidden></button>
+              <button id="story-feedback" type="button" class="feedback-link" data-i18n="feedback.button">How was it?</button>
+              <button id="story-end-leave" type="button" data-i18n="common.backToMap">Back to the map</button>
+            </div>
           </section>
         </section>
         <section id="beach-hud" class="beach-hud" aria-label="Beach Town" hidden>
@@ -390,27 +396,40 @@
           <ol id="finds-list"></ol>
         </dialog>
         <section id="shop" class="panel modal shop" role="dialog" aria-modal="true" aria-labelledby="shop-title" tabindex="-1" hidden>
-          <h2 id="shop-title"></h2>
-          <p id="shop-sells" class="hint"></p>
-          <div id="shop-items" class="shop-items"></div>
-          <div id="shop-pay" class="shop-pay" hidden>
-            <p id="shop-pay-title" class="shop-pay-title"></p>
-            <p class="hint" data-i18n="shop.payHint">Pick notes from your wallet that cover the price. You cannot hand over a note you do not need; the mint reissues your change.</p>
-            <div id="shop-notes" class="shop-notes"></div>
-            <p id="shop-pay-status" class="shop-pay-status" aria-live="polite"></p>
-            <div class="shop-pay-actions">
-              <button id="shop-pay-back" type="button" data-i18n="common.back">Back</button>
-              <button id="shop-pay-go" type="button" class="cta" data-i18n="shop.pay">Pay</button>
+          <header class="modal-head">
+            <div class="modal-titles">
+              <p id="shop-eyebrow" class="eyebrow" data-i18n="shop.eyebrow">Shop</p>
+              <h2 id="shop-title"></h2>
+              <p id="shop-sells" class="modal-sub"></p>
+            </div>
+            <button id="shop-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
+          </header>
+          <div id="shop-body" class="shop-body">
+            <div id="shop-items" class="shop-items"></div>
+            <div id="shop-pay" class="shop-pay" hidden>
+              <p id="shop-pay-title" class="shop-pay-title"></p>
+              <p class="hint" data-i18n="shop.payHint">Pick notes from your wallet that cover the price. You cannot hand over a note you do not need; the mint reissues your change.</p>
+              <div id="shop-notes" class="shop-notes"></div>
+              <p id="shop-pay-status" class="shop-pay-status" aria-live="polite"></p>
+              <div class="shop-pay-actions">
+                <button id="shop-pay-back" type="button" data-i18n="common.back">Back</button>
+                <button id="shop-pay-go" type="button" class="cta" data-i18n="shop.pay">Pay</button>
+              </div>
             </div>
           </div>
-          <button id="shop-close" type="button" data-i18n="common.close">Close</button>
         </section>
         <section id="pick" class="panel modal pick" role="dialog" aria-modal="true" aria-labelledby="pick-title" tabindex="-1" hidden>
-          <h2 id="pick-title"></h2>
-          <p id="pick-hint" class="hint"></p>
+          <header class="modal-head">
+            <div class="modal-titles">
+              <p id="pick-eyebrow" class="eyebrow" hidden></p>
+              <h2 id="pick-title"></h2>
+              <p id="pick-hint" class="modal-sub"></p>
+            </div>
+            <button id="pick-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
+          </header>
           <div id="pick-list" class="pick-list"></div>
           <article id="pick-book" class="pick-book" hidden>
-            <p id="pick-by" class="hint"></p>
+            <p id="pick-by" class="modal-sub"></p>
             <p id="pick-page" class="pick-page" aria-live="polite"></p>
             <div id="pick-turn" class="pick-turn">
               <button id="pick-prev" type="button" data-i18n="books.prev">Previous</button>
@@ -420,7 +439,9 @@
           </article>
           <div id="pick-cook" class="pick-cook" hidden>
             <div id="pick-cook-stage" class="pick-cook-stage">
-              <span class="pick-cook-steam" aria-hidden="true">~ ~ ~</span>
+              <svg class="pick-cook-steam" viewBox="0 0 48 20" aria-hidden="true" focusable="false">
+                <path d="M12 18c-3-4 3-7 0-12M24 18c-3-4 3-7 0-12M36 18c-3-4 3-7 0-12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
               <div id="pick-cook-pot" class="pick-cook-pot"></div>
             </div>
             <p id="pick-cook-step" class="pick-cook-step" aria-live="polite"></p>
@@ -430,58 +451,67 @@
           <div id="pick-tv" class="pick-tv" hidden>
             <div id="pick-tv-screen" class="pick-tv-screen"></div>
           </div>
-          <div class="pick-actions">
+          <div id="pick-actions" class="pick-actions" hidden>
             <button id="pick-shelf" type="button" data-i18n="books.all" hidden>All books</button>
-            <button id="pick-close" type="button" data-i18n="common.close">Close</button>
           </div>
         </section>
         <section id="wardrobe" class="panel modal wardrobe" role="dialog" aria-modal="true" aria-labelledby="wardrobe-title" tabindex="-1" hidden>
-          <h2 id="wardrobe-title" data-i18n="tile.wardrobe">Wardrobe</h2>
-          <p class="hint" data-i18n="wardrobe.hint">What you wear shows on your guardian in every match.</p>
+          <header class="modal-head">
+            <div class="modal-titles">
+              <p class="eyebrow" data-i18n="tile.wardrobeCaption">Your look</p>
+              <h2 id="wardrobe-title" data-i18n="tile.wardrobe">Wardrobe</h2>
+              <p class="modal-sub" data-i18n="wardrobe.hint">What you wear shows on your guardian in every match.</p>
+            </div>
+            <button id="wardrobe-close" type="button" class="modal-close cta" data-i18n="common.done">Done</button>
+          </header>
           <div id="wardrobe-body" class="wardrobe-body"></div>
-          <button id="wardrobe-close" type="button" class="cta" data-i18n="common.done">Done</button>
         </section>
         <section id="story" class="panel modal story" role="dialog" aria-modal="true" aria-labelledby="story-title" tabindex="-1" hidden>
+          <header class="modal-head">
+            <div class="modal-titles">
+              <p class="eyebrow" data-i18n="pick.chronicle">Port Concord Chronicle</p>
+              <h2 id="story-title" class="story-title"></h2>
+            </div>
+            <button id="story-close" type="button" class="modal-close" aria-label="Close the book" data-i18n="common.close" data-i18n-aria-label="book.close">Close</button>
+          </header>
           <div id="story-art" class="story-art"></div>
-          <h2 id="story-title" class="story-title"></h2>
           <p id="story-text" class="story-text" aria-live="polite"></p>
           <div class="story-nav">
             <button id="story-back" type="button" data-i18n="common.back">Back</button>
             <span id="story-page" class="story-page"></span>
             <button id="story-next" type="button" class="cta">Next page</button>
           </div>
-          <button id="story-close" type="button" class="story-close" aria-label="Close the book" data-i18n-aria-label="book.close">×</button>
         </section>
         <section id="cases" class="panel modal cases" role="dialog" aria-modal="true" aria-labelledby="cases-title" tabindex="-1" hidden>
-          <header class="progress-head">
-            <div>
+          <header class="modal-head progress-head">
+            <div class="modal-titles">
               <p class="eyebrow" data-i18n="cases.eyebrow">Ripped from the ledger</p>
               <h2 id="cases-title" data-i18n="cases.title">The casebook</h2>
+              <p class="modal-sub cases-intro" data-i18n="cases.intro">One-night stories, each inspired by a real event and retold with invented people. Play them in any order, alone or with a crew of up to four.</p>
             </div>
-            <button id="cases-close" type="button" data-i18n="common.close">Close</button>
+            <button id="cases-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
           </header>
-          <p class="cases-intro" data-i18n="cases.intro">One-night stories, each inspired by a real event and retold with invented people. Play them in any order, alone or with a crew of up to four.</p>
           <ul id="cases-list" class="cases-list"></ul>
         </section>
         <section id="academy" class="panel modal academy" role="dialog" aria-modal="true" aria-labelledby="academy-title" tabindex="-1" hidden>
-          <header class="progress-head">
-            <div>
+          <header class="modal-head progress-head">
+            <div class="modal-titles">
               <p class="eyebrow" data-i18n="tile.academyCaption">Play solo</p>
               <h2 id="academy-title" data-i18n="academy.title">The Academy</h2>
             </div>
-            <button id="academy-close" type="button" data-i18n="common.close">Close</button>
+            <button id="academy-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
           </header>
           <div id="academy-body" class="academy-body"></div>
           <p id="academy-status" class="task-status" aria-live="polite"></p>
         </section>
 
         <section id="progress" class="panel modal progress" role="dialog" aria-modal="true" aria-labelledby="progress-title" tabindex="-1" hidden>
-          <header class="progress-head">
-            <div>
+          <header class="modal-head progress-head">
+            <div class="modal-titles">
               <p class="eyebrow" data-i18n="progress.eyebrow">Your progress</p>
               <h2 id="progress-title"></h2>
             </div>
-            <button id="progress-close" type="button" data-i18n="common.close">Close</button>
+            <button id="progress-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
           </header>
           <div class="progress-tabs" role="tablist" aria-label="Progress" data-i18n-aria-label="progress.tabs">
             <button type="button" role="tab" data-tab="rank" aria-selected="true" data-i18n="progress.tabRank">Rank Road</button>
@@ -575,36 +605,38 @@
         <button id="call-council" type="button" class="cta interact council-call" hidden data-i18n="hud.callCouncil">Call a council</button>
 
         <section id="task" class="panel modal task" role="dialog" aria-modal="true" aria-labelledby="task-title" tabindex="-1" hidden>
-          <header>
-            <p id="task-station" class="eyebrow"></p>
-            <h2 id="task-title"></h2>
-            <p id="task-concept" class="concept"></p>
+          <header class="modal-head">
+            <div class="modal-titles">
+              <p id="task-station" class="eyebrow"></p>
+              <h2 id="task-title"></h2>
+              <p id="task-concept" class="concept modal-sub"></p>
+            </div>
           </header>
           <p id="task-fake" class="fake" hidden data-i18n="task.fake">You’re Byzantine: this task is fake and adds no consensus. Finish it anyway, so you look busy.</p>
           <div id="task-body" class="task-body"></div>
-          <footer>
-            <p id="task-status" class="task-status" aria-live="polite"></p>
-            <button id="task-close" type="button" data-i18n="common.close">Close</button>
-          </footer>
+          <p id="task-status" class="task-status" aria-live="polite"></p>
+          <button id="task-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
         </section>
 
         <section id="role-card" class="panel modal role-card" role="dialog" aria-labelledby="role-title" hidden>
-          <p class="eyebrow" data-i18n="role.eyebrow">Your secret role</p>
-          <h2 id="role-title"></h2>
+          <div class="modal-titles">
+            <p class="eyebrow" data-i18n="role.eyebrow">Your secret role</p>
+            <h2 id="role-title"></h2>
+          </div>
           <p id="role-text"></p>
           <p id="role-team" class="team"></p>
           <button id="role-ok" type="button" class="cta" data-i18n="common.gotIt">Got it</button>
         </section>
 
         <section id="council" class="panel modal council" role="dialog" aria-labelledby="council-title" tabindex="-1" hidden>
-          <header class="council-head">
-            <div>
+          <header class="modal-head council-head">
+            <div class="modal-titles">
               <p id="council-kind" class="eyebrow">Council</p>
               <h2 id="council-title"></h2>
             </div>
             <b id="council-timer" class="council-timer" aria-label="Seconds left" data-i18n-aria-label="council.secondsLeft"></b>
           </header>
-          <p id="council-lead" class="concept"></p>
+          <p id="council-lead" class="concept modal-sub"></p>
           <ul id="council-members" class="council-members"></ul>
           <button id="council-skip" type="button" class="council-skip" data-i18n="council.skip">Skip vote</button>
           <p id="council-outcome" class="council-outcome" role="status" hidden></p>
@@ -615,8 +647,10 @@
         </section>
 
         <section id="result" class="panel modal result" role="dialog" aria-labelledby="result-title" tabindex="-1" hidden>
-          <p class="eyebrow" data-i18n="result.eyebrow">Match over</p>
-          <h2 id="result-title"></h2>
+          <div class="modal-titles">
+            <p class="eyebrow" data-i18n="result.eyebrow">Match over</p>
+            <h2 id="result-title"></h2>
+          </div>
           <p id="result-verdict" class="verdict"></p>
           <p id="result-reason"></p>
           <a id="result-learn" class="result-learn" target="_blank" rel="noopener noreferrer" hidden data-i18n="result.learn">Learn the idea behind this result</a>
@@ -625,18 +659,20 @@
             <h3 id="rewards-title" data-i18n="result.rewards">Your rewards</h3>
             <div id="rewards-body"></div>
           </section>
-          <button id="result-share" type="button" class="share-result" data-i18n="result.share">Share result</button>
-          <button id="result-feedback" type="button" class="feedback-link" data-i18n="feedback.button">How was it?</button>
+          <div class="result-actions">
+            <button id="result-share" type="button" class="share-result cta" data-i18n="result.share">Share result</button>
+            <button id="result-feedback" type="button" class="feedback-link" data-i18n="feedback.button">How was it?</button>
+          </div>
           <p class="hint" data-i18n="result.back">Back to the lobby in a few seconds.</p>
         </section>
 
         <section id="feedback" class="panel modal feedback" role="dialog" aria-modal="true" aria-labelledby="feedback-title" tabindex="-1" hidden>
-          <header class="progress-head">
-            <div>
+          <header class="modal-head progress-head">
+            <div class="modal-titles">
               <p class="eyebrow" data-i18n="feedback.eyebrow">Playtest feedback</p>
               <h2 id="feedback-title" data-i18n="feedback.title">How was that?</h2>
             </div>
-            <button id="feedback-close" type="button" data-i18n="common.close">Close</button>
+            <button id="feedback-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
           </header>
           <p id="feedback-fun-label" class="feedback-label" data-i18n="feedback.funLabel">How fun was it? 1 is not fun, 5 is loved it.</p>
           <div id="feedback-fun" class="feedback-fun" role="group" aria-labelledby="feedback-fun-label"></div>

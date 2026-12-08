@@ -69,7 +69,8 @@ export class Wardrobe {
     const look = this.#pending ?? p.look;
     const preview = h('div', 'wardrobe-preview');
     preview.append(guardianPortrait(this.seat, lookWear(look)));
-    const sections = SLOTS.map(({ slot, label, optional }) => {
+    const slots = h('div', 'wardrobe-slots');
+    for (const { slot, label, optional } of SLOTS) {
       const section = h('section', 'wardrobe-slot');
       section.append(h('h3', '', t(label)));
       const row = h('div', 'wardrobe-items');
@@ -79,9 +80,9 @@ export class Wardrobe {
       for (const id of ids) row.append(this.#chip(id, current === id, slot));
       if (ids.length === 0) row.append(h('span', 'hint', t('wardrobe.none')));
       section.append(row);
-      return section;
-    });
-    this.#body.replaceChildren(preview, ...sections);
+      slots.append(section);
+    }
+    this.#body.replaceChildren(preview, slots);
   }
 
   #chip(id: string | null, worn: boolean, slot: CosmeticSlot): HTMLButtonElement {

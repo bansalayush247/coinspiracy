@@ -31,12 +31,12 @@ export const NOTICES_BY_BOARD: Readonly<Record<NoticeBoard, readonly string[]>> 
 });
 
 const LOADERS: Readonly<Partial<Record<Locale, () => Promise<unknown>>>> = {
-  es: async () => (await import('./notices.es.json', { with: { type: 'json' } })).default,
-  fr: async () => (await import('./notices.fr.json', { with: { type: 'json' } })).default,
-  sw: async () => (await import('./notices.sw.json', { with: { type: 'json' } })).default,
-  ha: async () => (await import('./notices.ha.json', { with: { type: 'json' } })).default,
-  zu: async () => (await import('./notices.zu.json', { with: { type: 'json' } })).default,
-  hi: async () => (await import('./notices.hi.json', { with: { type: 'json' } })).default,
+  es: async () => (await import('./notices.es.json')).default,
+  fr: async () => (await import('./notices.fr.json')).default,
+  sw: async () => (await import('./notices.sw.json')).default,
+  ha: async () => (await import('./notices.ha.json')).default,
+  zu: async () => (await import('./notices.zu.json')).default,
+  hi: async () => (await import('./notices.hi.json')).default,
 };
 
 const loaded = new Map<Locale, Translation>();

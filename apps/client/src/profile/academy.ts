@@ -92,6 +92,10 @@ export class AcademyPanel {
     const ordered = ISLANDS.flatMap((isle) => ACADEMY_LEVELS.filter((l) => l.island === isle.id).map((l) => ({ level: l, isle: isle.name })));
     let list: HTMLElement | null = null;
     let island = '';
+    const nextOpen = ordered.find(({ level }) => {
+      const mine = progress?.find((a) => a.level === level.level);
+      return (mine?.open ?? true) && (mine?.stars ?? 0) === 0;
+    })?.level.level;
     for (const { level, isle } of ordered) {
       if (level.island !== island || list === null) {
         island = level.island;
@@ -101,14 +105,14 @@ export class AcademyPanel {
       const mine = progress?.find((a) => a.level === level.level);
       // Without a profile nothing is saved, so every level is open.
       const open = mine?.open ?? true;
-      const li = h('li', open ? 'level' : 'level locked');
-      // The medallion takes the colour of the level's station; mixed levels are violet.
+      const featured = open && (nextOpen === undefined ? level.level === ordered[0]?.level.level : level.level === nextOpen);
+      const li = h('li', open ? (featured ? 'level featured' : 'level') : 'level locked');
       const kinds = new Set(level.drills);
       const only = level.drills[0];
       li.dataset['kind'] = kinds.size === 1 && only !== undefined && isTaskKind(only) ? only : 'mixed';
       const medal = h('span', 'medal', String(level.level));
       medal.setAttribute('aria-hidden', 'true');
-      const pick = button(t(open ? 'academy.play' : 'progress.locked'), open ? 'cta' : '');
+      const pick = button(t(open ? 'academy.play' : 'progress.locked'), open ? 'level-play cta' : 'level-play');
       pick.disabled = !open;
       pick.setAttribute('aria-label', t(open ? 'academy.playAria' : 'academy.lockedAria', { n: String(level.level), name: level.name }));
       pick.addEventListener('click', () => {

@@ -185,6 +185,7 @@ class Controller {
     this.#lastProfile = p;
     el('open-wardrobe', HTMLButtonElement).hidden = false;
     const v = p.progress;
+    this.#menu.setCompletedActs(v.stories);
     this.#progressChip.hidden = false;
     this.#progressChip.textContent = t('menu.chip', { rank: String(v.rank), sats: p.balance, seals: String(v.seals.filter((s) => s.done).length) });
   }

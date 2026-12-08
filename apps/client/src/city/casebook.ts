@@ -37,12 +37,14 @@ export class Casebook {
   }
 
   #render(): void {
+    const firstUnsolved = SIDE_CASES.find((c) => !this.#solved.has(c.id))?.id;
     this.#list.replaceChildren(
       ...SIDE_CASES.map((c) => {
         const solved = this.#solved.has(c.id);
-        const li = h('li', solved ? 'case solved' : 'case');
+        const featured = !solved && c.id === firstUnsolved;
+        const li = h('li', solved ? 'case solved' : featured ? 'case featured' : 'case');
         const action = t(solved ? 'cases.again' : 'cases.take');
-        const play = h('button', '', action);
+        const play = h('button', solved ? 'case-play' : 'case-play cta', action);
         play.type = 'button';
         play.setAttribute('aria-label', t('cases.playAria', { action, title: storyT(c.title) }));
         play.addEventListener('click', () => {

@@ -156,8 +156,9 @@ export class WorldMap {
       const g = svg('g', { class: `island${open ? ' open' : ''}${island.id === this.#selected ? ' selected' : ''}`, tabindex: 0, role: 'button', 'aria-label': `${island.name}: ${this.#status(island).text}` });
       drawIsland(g, island, open, COLORS[island.id] ?? '#9fbe5c');
       const label = svg('text', { x: island.x, y: island.y + 14.5, 'text-anchor': 'middle' });
-      label.textContent = open ? island.name : `🔒 ${island.name}`;
+      label.textContent = island.name;
       g.append(label);
+      if (!open) g.append(lockGlyph(island.x, island.y - 3));
       if (this.#chapters(island.id).some((c) => this.#story?.isRead(c.id) === false)) g.append(svg('circle', { cx: island.x + 9, cy: island.y - 5, r: 2.2, class: 'new-dot' }));
       const choose = (): void => {
         this.#selected = island.id;
@@ -295,4 +296,13 @@ function drawIsland(g: SVGGElement, island: Island, open: boolean, color: string
       break;
   }
   if (!open) g.append(svg('ellipse', { cx: x, cy: y - 1, rx: 12, ry: 6, fill: '#f4ecf6', opacity: 0.45, filter: 'url(#wm-fog)', class: 'fog' }));
+}
+
+function lockGlyph(x: number, y: number): SVGGElement {
+  const g = svg('g', { class: 'island-lock', transform: `translate(${String(x)} ${String(y)})`, 'aria-hidden': 'true' });
+  g.append(
+    svg('path', { d: 'M-1.5 -0.8v-1.2a1.5 1.5 0 0 1 3 0v1.2', fill: 'none', stroke: '#fff1de', 'stroke-width': 0.7, 'stroke-linecap': 'round' }),
+    svg('rect', { x: -2.2, y: -0.8, width: 4.4, height: 3.3, rx: 0.8, fill: '#2c1f3d', stroke: '#fff1de', 'stroke-width': 0.55 }),
+  );
+  return g;
 }

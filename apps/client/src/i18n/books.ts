@@ -51,12 +51,12 @@ export const BOOK_COLORS: Readonly<Record<BookId, string>> = {
 };
 
 const LOADERS: Readonly<Partial<Record<Locale, () => Promise<unknown>>>> = {
-  es: async () => (await import('./books.es.json', { with: { type: 'json' } })).default,
-  fr: async () => (await import('./books.fr.json', { with: { type: 'json' } })).default,
-  sw: async () => (await import('./books.sw.json', { with: { type: 'json' } })).default,
-  ha: async () => (await import('./books.ha.json', { with: { type: 'json' } })).default,
-  zu: async () => (await import('./books.zu.json', { with: { type: 'json' } })).default,
-  hi: async () => (await import('./books.hi.json', { with: { type: 'json' } })).default,
+  es: async () => (await import('./books.es.json')).default,
+  fr: async () => (await import('./books.fr.json')).default,
+  sw: async () => (await import('./books.sw.json')).default,
+  ha: async () => (await import('./books.ha.json')).default,
+  zu: async () => (await import('./books.zu.json')).default,
+  hi: async () => (await import('./books.hi.json')).default,
 };
 
 const loaded = new Map<Locale, Shelf>();

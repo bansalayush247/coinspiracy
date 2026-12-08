@@ -1,6 +1,23 @@
 import { NicknameSchema, normalizeRoomCode } from '@byzantine-council/shared';
-import { t } from '../i18n/index.js';
-import { el } from './dom.js';
+import { onLocaleChange, t } from '../i18n/index.js';
+import { loadStory, storyT } from '../i18n/story.js';
+import { el, h } from './dom.js';
+import { svg } from './svg.js';
+
+const STORY_ACTS = [
+  ['open-story', 'dump', 'The Dump'],
+  ['open-ransom', 'ransom', 'The Ransom Call'],
+  ['open-insider', 'insider', 'The Insider'],
+  ['open-founder', 'founder', 'The Founder’s Coins'],
+  ['open-overflow', 'overflow', 'The Overflow'],
+  ['open-split', 'split', 'The Split'],
+  ['open-receipt', 'receipt', 'The Old Receipt'],
+  ['open-alert', 'alert', 'The Last Alert'],
+  ['open-dust', 'dust', 'The Dust'],
+  ['open-envelope', 'envelope', 'The Envelope'],
+  ['open-clock', 'clock', 'The Clock'],
+  ['open-book', 'book', 'The Little Book'],
+] as const;
 
 export type MenuAction =
   | { readonly kind: 'quick'; readonly nickname: string }
@@ -32,10 +49,15 @@ export class Menu {
   readonly #code = el('room-code', HTMLInputElement);
   readonly #error = el('menu-error', HTMLParagraphElement);
   readonly #status = el('menu-status', HTMLParagraphElement);
+  #completed = new Set<string>();
   onAction: (action: MenuAction) => void = () => undefined;
 
   constructor() {
     this.#nickname.value = savedNickname();
+    this.#translateActs();
+    onLocaleChange(() => {
+      this.#translateActs();
+    });
     this.#form.addEventListener('submit', (e) => {
       e.preventDefault();
       const submitter = e.submitter instanceof HTMLButtonElement ? e.submitter.dataset['action'] : undefined;
@@ -79,6 +101,41 @@ export class Menu {
   clearMessages(): void {
     this.#error.textContent = '';
     this.#status.textContent = '';
+  }
+
+  /** Marks completed story acts on the menu act cards. */
+  setCompletedActs(acts: readonly string[]): void {
+    this.#completed = new Set(acts);
+    this.#renderActs();
+  }
+
+  #translateActs(): void {
+    void loadStory().then(() => {
+      this.#renderActs();
+    });
+  }
+
+  #renderActs(): void {
+    for (const [id, act, title] of STORY_ACTS) {
+      const button = document.getElementById(id);
+      if (button === null) continue;
+      const heading = button.querySelector('.act-title');
+      if (heading !== null) heading.textContent = storyT(title);
+      const done = this.#completed.has(act);
+      button.classList.toggle('done', done);
+      let badge = button.querySelector('.act-done');
+      if (done) {
+        if (badge === null) {
+          badge = h('span', 'act-done');
+          badge.setAttribute('role', 'img');
+          const icon = svg('svg', { viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+          icon.append(svg('path', { d: 'M5 10.5 8.5 14 15 6.5' }));
+          badge.append(icon);
+          button.append(badge);
+        }
+        badge.setAttribute('aria-label', t('common.done'));
+      } else badge?.remove();
+    }
   }
 
   // The nickname for a visit outside a match; shows the same error as the menu buttons.
