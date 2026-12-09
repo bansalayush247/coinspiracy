@@ -535,11 +535,11 @@ export class CityController {
       case 'reception':
         this.#withPanel(() => {
           pickPanel().openActivity(
-            'Port Concord Hospital',
+            buildingName(this.scene.inside),
             '🩺',
             [
-              { prompt: 'Check pulse and take a breath', action: 'Check pulse', taps: 1 },
-              { prompt: 'Wrap a clean bandage', action: 'Bandage up', taps: 1 },
+              { prompt: t('activity.hospitalPrompt1'), action: t('activity.hospitalAct1'), taps: 1 },
+              { prompt: t('activity.hospitalPrompt2'), action: t('activity.hospitalAct2'), taps: 1 },
             ],
             () => {
               this.#dish = null;
@@ -552,11 +552,11 @@ export class CityController {
       case 'candles':
         this.#withPanel(() => {
           pickPanel().openActivity(
-            'Harbour Chapel',
+            buildingName(this.scene.inside),
             '🕯️',
             [
-              { prompt: 'Strike a match at the stand', action: 'Strike match', taps: 1 },
-              { prompt: 'Light the three altar candles', action: 'Light candle', taps: 3 },
+              { prompt: t('activity.chapelPrompt1'), action: t('activity.chapelAct1'), taps: 1 },
+              { prompt: t('activity.chapelPrompt2'), action: t('activity.chapelAct2'), taps: 3 },
             ],
             () => {
               this.#dish = null;
@@ -572,8 +572,8 @@ export class CityController {
             buildingName(this.scene.inside),
             '🪔',
             [
-              { prompt: 'Pour warm oil and place the wick', action: 'Prepare diya', taps: 1 },
-              { prompt: 'Touch the flame to the brass diya', action: 'Light diya', taps: 1 },
+              { prompt: t('activity.diyaPrompt1'), action: t('activity.diyaAct1'), taps: 1 },
+              { prompt: t('activity.diyaPrompt2'), action: t('activity.diyaAct2'), taps: 1 },
             ],
             () => {
               this.#dish = null;
@@ -586,12 +586,12 @@ export class CityController {
       case 'cushion':
         this.#withPanel(() => {
           pickPanel().openActivity(
-            'Tidewater Temple',
+            buildingName(this.scene.inside),
             '🪷',
             [
-              { prompt: 'Sit quietly and breathe in', action: 'Inhale', taps: 1 },
-              { prompt: 'Hold a calm, steady moment', action: 'Hold', taps: 1 },
-              { prompt: 'Breathe out slowly', action: 'Exhale', taps: 1 },
+              { prompt: t('activity.templePrompt1'), action: t('activity.templeAct1'), taps: 1 },
+              { prompt: t('activity.templePrompt2'), action: t('activity.templeAct2'), taps: 1 },
+              { prompt: t('activity.templePrompt3'), action: t('activity.templeAct3'), taps: 1 },
             ],
             () => {
               this.#dish = null;

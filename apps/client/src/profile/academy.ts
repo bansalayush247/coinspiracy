@@ -191,7 +191,7 @@ export class AcademyPanel {
     };
     const game = h('div', 'task-body academy-game');
     const header = h('div', 'academy-drill');
-    header.append(h('b', '', isTaskKind(kind) ? t(TASK_COPY[kind].title) : ISLAND_DRILL_TITLES[kind]), h('span', 'hint', t('academy.drillOf', { n: String(d.index + 1), total: String(d.total) })));
+    header.append(h('b', '', t(isTaskKind(kind) ? TASK_COPY[kind].title : ISLAND_DRILL_TITLES[kind])), h('span', 'hint', t('academy.drillOf', { n: String(d.index + 1), total: String(d.total) })));
     this.#body.replaceChildren(header, game);
     const c = d.challenge;
     if (c.kind === 'deposit') depositGame(game, c, host);

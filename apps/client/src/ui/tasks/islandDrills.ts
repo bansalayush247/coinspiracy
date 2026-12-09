@@ -2,6 +2,7 @@
 // of guardians and asks one question; the server checks the answer.
 import { COUNCIL_NAMES, type CouncilChallenge, type DrillAnswer, type PartitionChallenge, type QuorumChallenge, type ThresholdChallenge } from '@byzantine-council/shared';
 import { cssColor, seatColors } from '../../game/palette.js';
+import { t, tn, type PlainKey } from '../../i18n/index.js';
 import { h } from '../dom.js';
 import { button, setPressed } from './types.js';
 
@@ -55,12 +56,12 @@ export function thresholdGame(root: HTMLElement, c: ThresholdChallenge, host: Dr
   choose(
     root,
     [
-      h('p', 'prompt', `A federation of ${String(c.guardians)} guardians. How many signatures must a withdrawal collect before it passes?`),
+      h('p', 'prompt', t('drill.thresholdPrompt', { count: c.guardians })),
       federation(c.guardians),
-      h('p', 'hint', 'It must survive the most faulty guardians n ≥ 3f + 1 allows, without letting them pass anything alone.'),
+      h('p', 'hint', t('drill.thresholdHint')),
     ],
     range(1, c.guardians),
-    'Set the threshold',
+    t('drill.thresholdConfirm'),
     (signatures) => {
       host.submit({ kind: 'threshold', signatures });
     },
@@ -72,16 +73,12 @@ export function quorumGame(root: HTMLElement, c: QuorumChallenge, host: DrillHos
   choose(
     root,
     [
-      h(
-        'p',
-        'prompt',
-        `${String(c.guardians)} guardians are active and ${String(c.byzantine)} of them are secretly Byzantine. How many honest guardians can councils rotate out by mistake before the Byzantines are a third and the federation halts?`,
-      ),
+      h('p', 'prompt', t('drill.quorumPrompt', { guardians: c.guardians, byzantine: c.byzantine })),
       federation(c.guardians, (i) => (i >= honest ? 'byz' : '')),
-      h('p', 'hint', 'The Byzantine guardians are marked here; in a match you would not know.'),
+      h('p', 'hint', t('drill.quorumHint')),
     ],
     range(0, Math.min(honest - 1, 12)),
-    'Answer',
+    t('drill.answer'),
     (rotations) => {
       host.submit({ kind: 'quorum', rotations });
     },
@@ -93,23 +90,23 @@ export function councilGame(root: HTMLElement, c: CouncilChallenge, host: DrillH
   const evidence = h('ul', 'drill-evidence');
   names.forEach((name, i) => {
     const facts: string[] = [];
-    if (c.inHall.includes(i)) facts.push('seen in the Signing Hall when it was filed');
-    if (c.signed.includes(i)) facts.push(`signed #${String(c.forgery)}`);
+    if (c.inHall.includes(i)) facts.push(t('drill.councilSeenHall'));
+    if (c.signed.includes(i)) facts.push(t('drill.councilSigned', { forgery: String(c.forgery) }));
     const li = h('li', facts.length === 0 ? 'quiet' : '');
     const dot = h('span', 'g');
     dot.style.background = cssColor(seatColors(i).lit);
-    li.append(dot, h('b', '', name), h('span', '', facts.length === 0 ? 'nothing noted' : facts.join(' · ')));
+    li.append(dot, h('b', '', name), h('span', '', facts.length === 0 ? t('drill.councilNothing') : facts.join(' · ')));
     evidence.append(li);
   });
   choose(
     root,
     [
-      h('p', 'prompt', `Withdrawal #${String(c.forgery)} was a forgery, filed from the Signing Hall. Rotate out the guardian the evidence proves, or skip the vote.`),
+      h('p', 'prompt', t('drill.councilPrompt', { forgery: String(c.forgery) })),
       evidence,
-      h('p', 'hint', 'Standing in the hall is not proof, and neither is signing: honest guardians do both. Only both together point at the forger.'),
+      h('p', 'hint', t('drill.councilHint')),
     ],
-    [...names.map((name, i) => ({ label: `Rotate out ${name}`, value: i })), { label: 'Skip the vote', value: -1 }],
-    'Cast the vote',
+    [...names.map((name, i) => ({ label: t('drill.councilRotate', { name }), value: i })), { label: t('drill.councilSkip'), value: -1 }],
+    t('drill.councilConfirm'),
     (suspect) => {
       host.submit({ kind: 'council', suspect });
     },
@@ -124,8 +121,7 @@ export function partitionGame(root: HTMLElement, c: PartitionChallenge, host: Dr
   c.sides.forEach((size, i) => {
     const box = h('div', 'drill-side');
     const start = seat;
-    box.append(h('b', '', `Side ${letters[i] ?? '?'} · ${String(size)} guardian${size === 1 ? '' : 's'}`), federation(size, () => ''));
-    // Keep the seat colours continuous across sides, so each guardian keeps their colour.
+    box.append(h('b', '', tn('drill.partitionSideCount', size, { letter: letters[i] ?? '?' })), federation(size, () => ''));
     box.querySelectorAll<HTMLElement>('.g').forEach((dot, j) => {
       dot.style.background = cssColor(seatColors((start + j) % 9).lit);
     });
@@ -134,9 +130,9 @@ export function partitionGame(root: HTMLElement, c: PartitionChallenge, host: Dr
   });
   choose(
     root,
-    [h('p', 'prompt', `A partition has split a federation of ${String(c.guardians)} guardians. Which side can still pass a withdrawal on its own?`), sides],
-    [...c.sides.map((_, i) => ({ label: `Side ${letters[i] ?? '?'}`, value: i })), { label: 'No side can', value: -1 }],
-    'Answer',
+    [h('p', 'prompt', t('drill.partitionPrompt', { count: c.guardians })), sides],
+    [...c.sides.map((_, i) => ({ label: t('drill.partitionSide', { letter: letters[i] ?? '?' }), value: i })), { label: t('drill.partitionNone'), value: -1 }],
+    t('drill.answer'),
     (side) => {
       host.submit({ kind: 'partition', side });
     },
@@ -144,10 +140,9 @@ export function partitionGame(root: HTMLElement, c: PartitionChallenge, host: Dr
   );
 }
 
-// Headings for the Academy's drill banner.
-export const ISLAND_DRILL_TITLES = Object.freeze({
-  threshold: 'Set the signing threshold',
-  quorum: 'Count the safe mistakes',
-  council: 'Vote on the evidence',
-  partition: 'Read the split network',
+export const ISLAND_DRILL_TITLES: Readonly<Record<'threshold' | 'quorum' | 'council' | 'partition', PlainKey>> = Object.freeze({
+  threshold: 'drill.titleThreshold',
+  quorum: 'drill.titleQuorum',
+  council: 'drill.titleCouncil',
+  partition: 'drill.titlePartition',
 });

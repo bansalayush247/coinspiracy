@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROUTE_EDGES, toDenominations, type RouteChallenge, type TaskAnswer } from '@byzantine-council/shared';
+import { setLocale } from '../src/i18n/index.js';
 import { HOLD_MS, depositGame } from '../src/ui/tasks/deposit.js';
 import { RELEASE_GUARD_MS } from '../src/ui/tasks/hold.js';
+import { councilGame, partitionGame } from '../src/ui/tasks/islandDrills.js';
+import { ledgerGame } from '../src/ui/tasks/ledger.js';
 import { nodeDescription, routeGame } from '../src/ui/tasks/route.js';
+import { watchtowerGame } from '../src/ui/tasks/watchtower.js';
 import type { MinigameHost } from '../src/ui/tasks/types.js';
 
 function mount(): { root: HTMLDivElement; answers: TaskAnswer[]; host: MinigameHost } {
@@ -33,6 +37,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setLocale('en');
   vi.unstubAllGlobals();
   vi.useRealTimers();
   document.body.replaceChildren();
@@ -169,5 +174,58 @@ describe('routeGame', () => {
     routeGame(root, challenge, host);
     expect(node(root, 1).getAttribute('aria-label')).toBe(nodeDescription(challenge, 1));
     for (const label of root.querySelectorAll('.capacity')) expect(label.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('localized tasks and drills', () => {
+  it('renders deposit, ledger, route and watchtower in non-English locales', () => {
+    setLocale('es');
+    const d = mount();
+    depositGame(d.root, { kind: 'deposit', amount: 16 }, d.host);
+    expect(query(d.root, '.tally').textContent).toBe('Elegiste 0 sats de 16 sats');
+    expect(query(d.root, ':scope > button.cta', HTMLButtonElement).textContent).toBe('Cegar estas notas');
+
+    const l = mount();
+    ledgerGame(
+      l.root,
+      {
+        kind: 'ledger',
+        seal: [0, 1, 2],
+        spent: ['A1B2'],
+        notes: [
+          { serial: 'A1B2', amount: 8, seal: [0, 1, 2] },
+          { serial: 'C3D4', amount: 4, seal: [0, 1, 3] },
+        ],
+      },
+      l.host,
+    );
+    expect(query(l.root, ':scope > button.cta', HTMLButtonElement).textContent).toBe('Rechazar 2 notas');
+    expect(query(l.root, '.note-card b', HTMLElement).dataset['reject']).toBe(' · rechazar');
+
+    const r = mount();
+    const routeChallenge: RouteChallenge = { kind: 'route', amount: 40, capacities: ROUTE_EDGES.map(() => 50) };
+    routeGame(r.root, routeChallenge, r.host);
+    expect(query(r.root, '.tally').textContent).toBe('Ruta: Gateway');
+    expect(query(r.root, ':scope > button.cta', HTMLButtonElement).textContent).toBe('Enviar pago');
+    expect(nodeDescription(routeChallenge, 7)).toBe('Tienda, donde termina el pago');
+
+    const w = mount();
+    watchtowerGame(w.root, { kind: 'watchtower', reports: [840112, 840110, 840112, 840112, 840112, 840112, 840112] }, w.host);
+    expect(query(w.root, ':scope > button.cta', HTMLButtonElement).textContent).toBe('Confirmar altura');
+    expect(query(w.root, '.report .label').textContent).toBe('Guardián 1');
+  });
+
+  it('renders academy drills with singular and plural forms in non-English locales', () => {
+    setLocale('es');
+    const p = mount();
+    partitionGame(p.root, { kind: 'partition', guardians: 4, sides: [1, 3] }, { submit: () => undefined });
+    const headers = Array.from(p.root.querySelectorAll('.drill-side b')).map((el) => el.textContent);
+    expect(headers).toEqual(['Lado A · 1 guardián', 'Lado B · 3 guardianes']);
+
+    const c = mount();
+    councilGame(c.root, { kind: 'council', forgery: 7, guardians: 4, inHall: [0], signed: [0, 1] }, { submit: () => undefined });
+    const confirm = query(c.root, ':scope > button.cta', HTMLButtonElement);
+    expect(confirm.textContent).toBe('Emitir voto');
+    expect(query(c.root, '.drill-evidence li.quiet span:last-child').textContent).toBe('nada anotado');
   });
 });

@@ -982,7 +982,7 @@ button.picked { background: rgba(255, 210, 122, 0.22); border-color: var(--gold)
 .ecash { position: relative; display: grid; gap: 2px; min-width: 92px; padding: 10px 12px; border-radius: var(--r-md); background: linear-gradient(135deg, #fff1de, #ffd9a8); color: var(--cta-ink); transition: background 0.4s, color 0.4s; }
 .ecash .serial { font: 600 12px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.1em; }
 .ecash.blinded { background: linear-gradient(135deg, var(--c-ink-700), var(--c-ink-900)); color: var(--c-gold); }
-.ecash.stamped::after { content: '✓ signed'; position: absolute; right: -6px; top: -8px; padding: 2px 6px; border-radius: 999px; background: var(--honest); color: var(--cta-ink); font-size: 10px; font-weight: 800; }
+.ecash.stamped::after { content: attr(data-stamp); position: absolute; right: -6px; top: -8px; padding: 2px 6px; border-radius: 999px; background: var(--honest); color: var(--cta-ink); font-size: 10px; font-weight: 800; }
 button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var(--honest) calc(var(--p, 0) * 100%), var(--cta) 0); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
 .ledger-ref { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
@@ -995,7 +995,7 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 .note-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
 .note-card { display: grid; justify-items: start; gap: 4px; min-height: var(--hud-btn); border-radius: var(--r-md); padding: var(--sp-3); text-align: left; line-height: 1.25; background: var(--fill-1); border: 1px solid var(--line); }
 .note-card.picked { background: rgba(255, 154, 106, 0.16); border-color: var(--alert); color: var(--text); }
-.note-card.picked b::after { content: ' · reject'; color: var(--alert); font-size: 11px; }
+.note-card.picked b::after { content: attr(data-reject); color: var(--alert); font-size: 11px; }
 
 .route-map { width: 100%; height: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .route-map .channel { stroke: rgba(255, 241, 222, 0.28); stroke-width: 3; stroke-linecap: round; }
@@ -1231,18 +1231,72 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 .pick-actions { display: flex; justify-content: flex-start; gap: var(--sp-2); }
 .pick-actions button { min-height: var(--hud-btn); padding: 0 var(--sp-4); }
 .pick-cook { display: grid; gap: var(--sp-3); }
-.pick-cook-stage { position: relative; display: grid; place-items: center; gap: var(--sp-1); padding: var(--sp-5) var(--sp-3) var(--sp-4); border-radius: var(--r-lg); background: radial-gradient(circle at 50% 72%, rgba(255, 166, 77, 0.18), var(--fill-1) 70%); border: 1px solid var(--line); overflow: hidden; }
-.pick-cook-stage[data-kind='calm'] { background: radial-gradient(circle at 50% 55%, rgba(95, 211, 176, 0.14), var(--fill-1) 70%); }
+.pick-cook-stage { position: relative; display: grid; place-items: center; gap: var(--sp-1); min-height: 158px; padding: var(--sp-4) var(--sp-3); border-radius: var(--r-lg); background: radial-gradient(circle at 50% 68%, rgba(255, 166, 77, 0.2), var(--fill-1) 72%); border: 1px solid var(--line); overflow: hidden; cursor: pointer; user-select: none; -webkit-user-select: none; transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
+.pick-cook-stage:hover { border-color: var(--line-strong); }
+.pick-cook-stage[data-kind='calm'] { background: radial-gradient(circle at 50% 54%, rgba(95, 211, 176, 0.16), var(--fill-1) 72%); }
 .pick-cook-stage[data-kind='calm'] .pick-cook-steam { display: none; }
-.pick-cook-steam { width: 42px; height: 18px; color: rgba(255, 225, 168, 0.45); transform: translateY(3px); transition: transform var(--t-med) var(--ease), color var(--t-med) var(--ease); }
-.pick-cook-stage.is-active .pick-cook-steam { transform: translateY(-4px); color: var(--c-gold); }
-.pick-cook-pot { width: 64px; height: 64px; display: grid; place-items: center; transition: transform var(--t-fast) var(--ease); }
-.pick-cook-svg { width: 64px; height: 64px; display: block; }
-.pick-cook-stage.is-active .pick-cook-pot { transform: scale(1.08) rotate(-4deg); }
+.pick-cook-steam { width: 48px; height: 20px; color: rgba(255, 225, 168, 0.65); animation: pick-steam 1.8s ease-in-out infinite; }
+.pick-cook-pot { width: 104px; height: 90px; display: grid; place-items: center; transition: transform var(--t-fast) var(--ease); }
+.pick-cook-svg { width: 104px; height: 90px; display: block; overflow: visible; }
+.pick-cook-stage.is-tapped .pick-cook-pot { transform: scale(1.06); }
+.pick-cook-cue { font-size: var(--fs-xs); color: var(--c-cream-muted); opacity: 0.72; }
+.pick-cook-stage .art-burner { opacity: 0.35; animation: pick-glow 1.2s ease-in-out infinite alternate; }
+.pick-cook-stage[data-phase='1'] .art-burner { opacity: 0.75; }
+.pick-cook-stage .art-bubble { animation: pick-bubble 1.1s ease-in infinite; }
+.pick-cook-stage .art-bubble.b2 { animation-delay: 0.35s; }
+.pick-cook-stage .art-bubble.b3 { animation-delay: 0.7s; }
+.pick-cook-stage .art-sizzle { opacity: 0.35; animation: pick-bubble 0.9s ease-in-out infinite; }
+.pick-cook-stage .art-sizzle.b2 { animation-delay: 0.45s; }
+.pick-cook-stage .art-kettle { transform-origin: 34px 48px; transition: transform 0.55s var(--ease); }
+.pick-cook-stage[data-activity='tea'][data-phase='1'] .art-kettle { animation: pick-swirl 0.9s ease-in-out infinite; }
+.pick-cook-stage[data-activity='tea'][data-phase='2'] .art-kettle { transform: rotate(-28deg) translate(-6px, -4px); }
+.pick-cook-stage .art-pour, .pick-cook-stage .art-tea-fill, .pick-cook-stage .art-cup { opacity: 0; transition: opacity 0.4s var(--ease); }
+.pick-cook-stage[data-activity='tea'][data-phase='2'] .art-pour,
+.pick-cook-stage[data-activity='tea'][data-phase='2'] .art-tea-fill,
+.pick-cook-stage[data-activity='tea'][data-phase='2'] .art-cup { opacity: 1; }
+.pick-cook-stage .art-crumb { transition: fill 0.6s var(--ease); }
+.pick-cook-stage[data-activity='toast'][data-phase='1'] .art-crumb,
+.pick-cook-stage[data-activity='toast'][data-phase='2'] .art-crumb { fill: #e3a756; }
+.pick-cook-stage .art-jam { opacity: 0; transform-origin: 48px 42px; transform: scale(0.3); transition: opacity 0.45s var(--ease), transform 0.45s var(--ease); }
+.pick-cook-stage[data-activity='toast'][data-phase='2'] .art-jam { opacity: 1; transform: scale(1); }
+.pick-cook-stage .art-ladle { transform-origin: 54px 36px; transition: transform 0.4s var(--ease); }
+.pick-cook-stage[data-activity='soup'][data-phase='1'] .art-ladle { animation: pick-swirl 0.8s ease-in-out infinite; }
+.pick-cook-stage .art-ecg { stroke-dasharray: 80; stroke-dashoffset: 80; animation: pick-ecg 1.5s linear infinite; }
+.pick-cook-stage .art-bandage, .pick-cook-stage .art-cross { transition: opacity 0.4s var(--ease); }
+.pick-cook-stage[data-activity='hospital'][data-phase='0'] .art-bandage { opacity: 0.18; }
+.pick-cook-stage[data-activity='hospital'][data-phase='1'] .art-bandage { opacity: 1; }
+.pick-cook-stage .art-halo, .pick-cook-stage .art-flame { opacity: 0; transform-box: fill-box; transform-origin: 50% 90%; transition: opacity 0.35s var(--ease); }
+.pick-cook-stage.lit-1 .c1,
+.pick-cook-stage.lit-2 .c2,
+.pick-cook-stage.lit-3 .c3,
+.pick-cook-stage[data-activity='diya'][data-phase='1'] .art-flame,
+.pick-cook-stage[data-activity='diya'][data-phase='1'] .art-halo { opacity: 1; }
+.pick-cook-stage .art-flame { animation: pick-flicker 0.9s ease-in-out infinite alternate; }
+.pick-cook-stage .art-match { animation: pick-swirl 1.1s ease-in-out infinite; }
+.pick-cook-stage.lit-3 .art-match, .pick-cook-stage.is-done .art-match { opacity: 0; }
+.pick-cook-stage .art-oil { opacity: 0.25; transition: opacity 0.5s var(--ease); }
+.pick-cook-stage[data-activity='diya'][data-phase='1'] .art-oil { opacity: 1; }
+.pick-cook-stage .art-lotus { transform-origin: 48px 48px; transition: transform 0.8s var(--ease); }
+.pick-cook-stage[data-activity='temple'][data-phase='0'] .art-lotus { transform: scale(1.1); }
+.pick-cook-stage[data-activity='temple'][data-phase='1'] .art-lotus { transform: scale(1.14); }
+.pick-cook-stage[data-activity='temple'][data-phase='2'] .art-lotus { transform: scale(0.95); }
+.pick-cook-stage .art-ring { transform-origin: 48px 59px; animation: pick-breathe 2.8s ease-in-out infinite; }
 .pick-cook-step { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--c-cream); text-align: center; }
 .pick-cook-bar { height: 10px; border-radius: var(--r-pill); background: var(--fill-2); overflow: hidden; }
-.pick-cook-fill { height: 100%; width: 0%; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--c-gold), var(--c-coral)); transition: width var(--t-med) var(--ease); }
-.pick-cook .cta { min-height: var(--hud-btn); justify-self: center; min-width: 180px; padding: 0 var(--sp-5); }
+.pick-cook-fill { height: 100%; width: 0%; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--c-gold), var(--c-coral)); }
+.pick-cook-skip { justify-self: center; min-height: var(--hud-btn); min-width: 148px; padding: 0 var(--sp-5); background: var(--fill-2); color: var(--c-cream); }
+@keyframes pick-steam { 0%, 100% { transform: translateY(2px); opacity: 0.45; } 50% { transform: translateY(-4px); opacity: 0.95; } }
+@keyframes pick-glow { from { opacity: 0.35; } to { opacity: 0.85; } }
+@keyframes pick-bubble { 0% { transform: translateY(3px); opacity: 0.2; } 50% { opacity: 0.95; } 100% { transform: translateY(-6px); opacity: 0; } }
+@keyframes pick-swirl { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+@keyframes pick-ecg { from { stroke-dashoffset: 80; } to { stroke-dashoffset: -80; } }
+@keyframes pick-flicker { from { transform: scaleY(0.94) rotate(-2deg); } to { transform: scaleY(1.06) rotate(2deg); } }
+@keyframes pick-breathe { 0%, 100% { transform: scale(0.94); opacity: 0.55; } 50% { transform: scale(1.08); opacity: 0.95; } }
+@media (prefers-reduced-motion: reduce) {
+  .pick-cook-steam, .pick-cook-stage .art-burner, .pick-cook-stage .art-bubble, .pick-cook-stage .art-sizzle,
+  .pick-cook-stage[data-activity='tea'][data-phase='1'] .art-kettle, .pick-cook-stage[data-activity='soup'][data-phase='1'] .art-ladle,
+  .pick-cook-stage .art-ecg, .pick-cook-stage .art-flame, .pick-cook-stage .art-match, .pick-cook-stage .art-ring { animation: none; }
+}
 .pick-tv { display: grid; gap: var(--sp-3); }
 .pick-tv-screen { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-md); overflow: hidden; background: #0b0d12; border: 1px solid var(--line-strong); box-shadow: var(--shadow-md); }
 .pick-tv-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

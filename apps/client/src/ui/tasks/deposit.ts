@@ -1,5 +1,6 @@
 // Deposit Gate: split the amount into power-of-two notes, blind them, collect signatures, unblind.
 import { NOTE_DENOMINATIONS, type DepositChallenge } from '@byzantine-council/shared';
+import { t } from '../../i18n/index.js';
 import { h } from '../dom.js';
 import { holdToConfirm } from './hold.js';
 import { button, formatSats, setPressed, stepper, type MinigameHost } from './types.js';
@@ -12,13 +13,12 @@ function scrambled(seed: number): string {
 }
 
 export function depositGame(root: HTMLElement, c: DepositChallenge, host: MinigameHost): void {
-  const steps = stepper(['Split', 'Blind', 'Sign', 'Unblind']);
+  const steps = stepper([t('taskDeposit.stepSplit'), t('taskDeposit.stepBlind'), t('taskDeposit.stepSign'), t('taskDeposit.stepUnblind')]);
   const prompt = h('p', 'prompt');
   const stage = h('div', 'stage');
   const action = button('', 'cta');
   root.append(steps.el, prompt, stage, action);
 
-  // One button walks through the steps, so keyboard focus stays put; each step sets what a click does next.
   let next: (() => void) | null = null;
   action.addEventListener('click', () => {
     next?.();
@@ -28,7 +28,6 @@ export function depositGame(root: HTMLElement, c: DepositChallenge, host: Miniga
   const total = (): number => [...chosen].reduce((a, b) => a + b, 0);
   let cards: HTMLElement[] = [];
 
-  // Step 1: pick notes that add up exactly.
   const tally = h('p', 'tally');
   tally.setAttribute('aria-live', 'polite');
   const chips = NOTE_DENOMINATIONS.map((value) => {
@@ -49,18 +48,18 @@ export function depositGame(root: HTMLElement, c: DepositChallenge, host: Miniga
   chipRow.append(...chips);
   const renderTally = (): void => {
     const sum = total();
-    tally.textContent = `Picked ${formatSats(sum)} of ${formatSats(c.amount)}`;
+    tally.textContent = t('taskDeposit.tally', { sum: formatSats(sum), target: formatSats(c.amount) });
     tally.classList.toggle('over', sum > c.amount);
     action.disabled = sum !== c.amount;
   };
 
-  // Step 2: the notes go into envelopes the guardians cannot see through.
   const toBlind = (): void => {
     steps.set(1);
-    prompt.textContent = 'Each note is blinded with a secret only you know. The guardians will sign without seeing what they sign.';
+    prompt.textContent = t('taskDeposit.promptBlind');
     const notes = [...chosen].sort((a, b) => b - a);
     cards = notes.map((value, i) => {
       const card = h('div', 'ecash');
+      card.dataset['stamp'] = t('taskDeposit.stamped');
       card.append(h('b', '', formatSats(value)), h('span', 'serial', scrambled(value + i)));
       return card;
     });
@@ -71,35 +70,33 @@ export function depositGame(root: HTMLElement, c: DepositChallenge, host: Miniga
       for (const card of cards) card.classList.add('blinded');
     }, 60);
     action.disabled = false;
-    action.textContent = 'Send for signing';
+    action.textContent = t('taskDeposit.sendBtn');
     next = toSign;
   };
 
-  // Step 3: hold to collect the guardians' threshold signature.
   const toSign = (): void => {
     steps.set(2);
-    prompt.textContent = 'Press and hold to collect the guardians’ signatures on your blinded notes.';
-    action.textContent = 'Hold to sign';
+    prompt.textContent = t('taskDeposit.promptSign');
+    action.textContent = t('taskDeposit.holdBtn');
     next = null;
     holdToConfirm(action, {
       durationMs: HOLD_MS,
       onShortPress: () => {
-        prompt.textContent = 'Keep holding until the bar fills: the guardians need a moment to sign.';
+        prompt.textContent = t('taskDeposit.promptShort');
       },
       onFilled: () => {
         for (const card of cards) card.classList.add('stamped');
         steps.set(3);
-        prompt.textContent = 'Signed. Unblind the notes: the signatures now work on your real notes, and no guardian can link them to this deposit.';
-        action.textContent = 'Signed';
+        prompt.textContent = t('taskDeposit.promptSigned');
+        action.textContent = t('taskDeposit.signedBtn');
       },
       onDone: () => {
-        action.textContent = 'Unblind';
+        action.textContent = t('taskDeposit.unblindBtn');
         next = unblind;
       },
     });
   };
 
-  // Step 4: unblinding keeps the signatures and drops the link to this deposit.
   const unblind = (): void => {
     next = null;
     action.disabled = true;
@@ -109,9 +106,9 @@ export function depositGame(root: HTMLElement, c: DepositChallenge, host: Miniga
   };
 
   steps.set(0);
-  prompt.textContent = `Deposit ${formatSats(c.amount)}. Pick the notes that add up to it exactly: one of each power of two, the way Fedimint splits amounts.`;
+  prompt.textContent = t('taskDeposit.promptPick', { amount: formatSats(c.amount) });
   stage.append(chipRow, tally);
-  action.textContent = 'Blind these notes';
+  action.textContent = t('taskDeposit.blindBtn');
   renderTally();
   next = toBlind;
 }
