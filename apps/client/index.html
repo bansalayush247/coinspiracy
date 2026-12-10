@@ -419,6 +419,32 @@
             </div>
           </div>
         </section>
+        <section id="trade" class="panel modal trade" role="dialog" aria-modal="true" aria-labelledby="trade-title" tabindex="-1" hidden>
+          <header class="modal-head">
+            <div class="modal-titles">
+              <p class="eyebrow" data-i18n="trade.eyebrow">Harbour Exchange</p>
+              <h2 id="trade-title">BTC / USD</h2>
+              <p id="trade-date" class="modal-sub"></p>
+            </div>
+            <p id="trade-price" class="trade-price" aria-live="polite"></p>
+            <button id="trade-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
+          </header>
+          <canvas id="trade-chart" class="trade-chart" role="img" aria-label="Bitcoin price chart" data-i18n-aria-label="trade.chartLabel"></canvas>
+          <div class="trade-modes" role="group">
+            <button id="trade-paper" type="button" class="trade-mode" aria-pressed="true" data-i18n="trade.paper">Paper</button>
+            <button id="trade-esats" type="button" class="trade-mode" aria-pressed="false" data-i18n="trade.esats">Real eSats</button>
+            <p id="trade-account" class="trade-account"></p>
+          </div>
+          <div id="trade-stakes" class="trade-stakes" role="group"></div>
+          <div class="trade-actions">
+            <button id="trade-long" type="button" class="trade-long" data-i18n="trade.long">Long: price goes up</button>
+            <button id="trade-short" type="button" class="trade-short" data-i18n="trade.short">Short: price goes down</button>
+            <button id="trade-exit" type="button" class="cta" data-i18n="trade.closePosition" hidden>Close position</button>
+            <button id="trade-reset" type="button" data-i18n="trade.reset" hidden>Reset paper balance</button>
+          </div>
+          <p id="trade-position" class="trade-position" aria-live="polite"></p>
+          <p id="trade-note" class="trade-note"></p>
+        </section>
         <section id="pick" class="panel modal pick" role="dialog" aria-modal="true" aria-labelledby="pick-title" tabindex="-1" hidden>
           <header class="modal-head">
             <div class="modal-titles">

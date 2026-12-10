@@ -1,7 +1,7 @@
 // Runs a visit to Port Concord: the city room, the HUD, the minimap and district arrivals.
 import { Callbacks } from '@colyseus/sdk';
 import { renderDriverView } from './driverView.js';
-import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, PunchLineSchema, RestResultSchema, SavingsResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atVault, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
+import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atVault, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
@@ -21,6 +21,7 @@ import type { CityScene } from './CityScene.js';
 import { boardNotices, boardOf, shelfBooks } from './reading.js';
 import { openFriendChat } from './friends.js';
 import { MoneyHud, openKeyDesk, openMintSavings, savingsToast, type Money } from './savingsDesk.js';
+import { tradingPanel } from './tradingPanel.js';
 
 type CityRoom = Awaited<ReturnType<Session['city']>>;
 
@@ -43,6 +44,7 @@ const SPOT_LABELS: Readonly<Record<Exclude<SpotKind, 'counter'>, PlainKey>> = {
   diya: 'city.useDiya',
   friend: 'city.useFriend',
   keys: 'city.useKeys',
+  trade: 'city.useTrade',
 };
 // What the kitchen can make, each with the colour of its card.
 const DISHES: readonly { readonly name: PlainKey; readonly color: string }[] = [
@@ -59,6 +61,7 @@ const TV_CHANNELS: readonly TvChannel[] = [
 const WELCOME: Readonly<Record<Exclude<RoomKind, 'shop' | 'fishMarket' | 'friendHome'>, PlainKey>> = {
   mintHall: 'city.welcomeMint',
   electronics: 'city.welcomeElectronics',
+  exchange: 'city.welcomeExchange',
   hospital: 'city.welcomeHospital',
   flat: 'city.welcomeFlat',
   cityHall: 'city.welcomeCityHall',
@@ -320,6 +323,14 @@ export class CityController {
       const result = DepositResultSchema.safeParse(payload);
       if (result.success) this.#deposited(result.data);
     });
+    room.onMessage(CITY_MESSAGES.MARKET, (payload: unknown) => {
+      const result = MarketMessageSchema.safeParse(payload);
+      if (result.success) tradingPanel().market(result.data);
+    });
+    room.onMessage(CITY_MESSAGES.TRADE, (payload: unknown) => {
+      const result = TradeResultSchema.safeParse(payload);
+      if (result.success) tradingPanel().result(result.data);
+    });
     room.onMessage(CITY_MESSAGES.SAVINGS, (payload: unknown) => {
       const result = SavingsResultSchema.safeParse(payload);
       if (result.success) this.#savingsMoved(result.data);
@@ -551,6 +562,9 @@ export class CityController {
       case 'keys':
         void this.#openSavings('desk');
         return;
+      case 'trade':
+        this.#openExchange();
+        return;
       case 'bed':
         this.#dish = null;
         this.#quiet = null;
@@ -698,6 +712,35 @@ export class CityController {
         });
       }
     }
+  }
+
+  #openExchange(): void {
+    const room = this.#room;
+    if (room === null || tradingPanel().isOpen) return;
+    this.holdStill(true);
+    tradingPanel().open({
+      send: (payload) => {
+        room.send('trade', payload);
+      },
+      onToast: (text) => {
+        this.onToast(text);
+      },
+      onAccount: (r) => {
+        const before = this.#wealth;
+        if (before !== null) {
+          this.#wealth = { ...before, balance: r.balance };
+          this.#money.show(this.#wealth);
+        }
+        if (r.reason === 'closed' || r.reason === 'expired') {
+          void this.profiles.profile().then((p) => {
+            if (p !== null) this.#gotProfile(p);
+          });
+        }
+      },
+      onClose: () => {
+        this.holdStill(false);
+      },
+    });
   }
 
   // Profiles come through here so the HUD's money stays in step with every purchase, deposit and payout.

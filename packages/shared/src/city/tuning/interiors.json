@@ -223,6 +223,27 @@
         "spots": [{ "kind": "counter", "c": 3, "r": 3 }]
       }
     ],
+    "exchange": [
+      {
+        "w": 12, "d": 9, "floor": "marble", "wall": "panel",
+        "furniture": [
+          { "piece": "desk", "c": 1, "r": 1, "w": 2, "d": 1 },
+          { "piece": "desk", "c": 4, "r": 1, "w": 2, "d": 1 },
+          { "piece": "desk", "c": 7, "r": 1, "w": 2, "d": 1 },
+          { "piece": "tv", "c": 10, "r": 1, "w": 1, "d": 2 },
+          { "piece": "desk", "c": 1, "r": 4, "w": 2, "d": 1 },
+          { "piece": "desk", "c": 8, "r": 4, "w": 2, "d": 1 },
+          { "piece": "rug", "c": 4, "r": 3, "w": 4, "d": 3 },
+          { "piece": "plant", "c": 10, "r": 7, "w": 1, "d": 1 },
+          { "piece": "plant", "c": 1, "r": 7, "w": 1, "d": 1 },
+          { "piece": "lamp", "c": 10, "r": 4, "w": 1, "d": 1 }
+        ],
+        "spots": [
+          { "kind": "trade", "c": 2, "r": 2 }, { "kind": "trade", "c": 5, "r": 2 }, { "kind": "trade", "c": 8, "r": 2 },
+          { "kind": "trade", "c": 2, "r": 5 }, { "kind": "trade", "c": 9, "r": 5 }
+        ]
+      }
+    ],
     "friendHome": [
       {
         "w": 9, "d": 7, "floor": "carpet", "wall": "plaster",

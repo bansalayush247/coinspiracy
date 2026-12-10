@@ -2,7 +2,8 @@
 // the firms inside. Names come from each building's seed and the word lists in tuning/names.json, so every client and
 // the server agree, and no two buildings share one.
 import { z } from 'zod';
-import { ELECTRONICS_STORE, INTERIOR_TUNING, shopTradeOf } from './interior.js';
+import { ELECTRONICS_STORE, EXCHANGE, INTERIOR_TUNING, shopTradeOf } from './interior.js';
+import { TRADING_TUNING } from './trading.js';
 import { BUILDING_KINDS, CITY_BUILDINGS, type CityBuilding } from './map.js';
 import raw from './tuning/names.json' with { type: 'json' };
 
@@ -51,7 +52,10 @@ function candidate(b: CityBuilding, rand: () => number): string {
 
 // Each building in map order takes its seed's first name not already taken; a numbered one if every try is.
 const BY_SEED: ReadonlyMap<number, string> = (() => {
-  const named = new Map([[ELECTRONICS_STORE.seed, INTERIOR_TUNING.electronics.name]]);
+  const named = new Map([
+    [ELECTRONICS_STORE.seed, INTERIOR_TUNING.electronics.name],
+    [EXCHANGE.seed, TRADING_TUNING.building.name],
+  ]);
   const taken = new Set<string>(named.values());
   const names = new Map<number, string>(named);
   for (const b of CITY_BUILDINGS) {

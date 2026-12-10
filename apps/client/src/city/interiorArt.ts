@@ -21,7 +21,7 @@ interface Pt {
 const S = ART_SCALE;
 // A friend's home is furnished and painted like the guardian's own.
 const artRoom = (room: RoomKind): RoomKind => (room === 'friendHome' ? 'flat' : room);
-const WALL_H: Readonly<Record<RoomKind, number>> = { friendHome: 112, electronics: 120, shop: 120, mintHall: 136, hospital: 120, flat: 112, cityHall: 140, chapel: 148, arcade: 112, fishMarket: 116, office: 112, temple: 136, mandir: 140 };
+const WALL_H: Readonly<Record<RoomKind, number>> = { friendHome: 112, electronics: 120, exchange: 136, shop: 120, mintHall: 136, hospital: 120, flat: 112, cityHall: 140, chapel: 148, arcade: 112, fishMarket: 116, office: 112, temple: 136, mandir: 140 };
 const WALL_T = 0.2;
 const STUB_H = 18;
 const STUB_T = 0.24;

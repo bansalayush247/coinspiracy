@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { cryptoRandom } from '@byzantine-council/shared';
 import { DEFAULT_LOOK, HARDWARE_WALLET_ID, LookSchema, NO_SAVINGS, OwnedCosmeticsSchema, SavingsSchema, WalletSchema, creditCapped, walletFromAmount, type Look, type Savings } from '@byzantine-council/shared/economy';
 import { ProgressSchema, newProgress, offerDailyQuest, type Progress } from '@byzantine-council/shared/progression';
+import { NEW_TRADING_ACCOUNT, TradingAccountSchema, type TradingAccount } from '@byzantine-council/shared/city';
 
 // Play sats a new guest starts with, enough for a first haircut or hat.
 export const START_BALANCE = 500;
@@ -19,6 +20,8 @@ export const ProfileDataSchema = z.strictObject({
   progress: ProgressSchema,
   // Absent on profiles from before savings existed: nothing on a hardware wallet, nothing held.
   savings: SavingsSchema.optional(),
+  // Absent until the first visit to the Harbour Exchange.
+  trading: TradingAccountSchema.optional(),
 });
 export interface ProfileData {
   readonly wallet: readonly number[];
@@ -26,7 +29,11 @@ export interface ProfileData {
   readonly look: Look;
   readonly progress: Progress;
   readonly savings?: Savings;
+  readonly trading?: TradingAccount;
 }
+
+/** A profile's trading account: its paper balance and open positions. */
+export const tradingOf = (data: ProfileData): TradingAccount => data.trading ?? NEW_TRADING_ACCOUNT;
 
 /** What a profile has saved: on its hardware wallet and held at the Mint. */
 export const savingsOf = (data: ProfileData): Savings => data.savings ?? NO_SAVINGS;

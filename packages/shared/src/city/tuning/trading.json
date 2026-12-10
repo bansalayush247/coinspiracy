@@ -1,0 +1,13 @@
+{
+  "building": { "c0": 66, "r0": 24, "name": "Harbour Exchange" },
+  "candleMs": 3000,
+  "window": 90,
+  "paperStart": 100000,
+  "paperMax": 10000000,
+  "paperChoices": [1000, 10000, 50000],
+  "stakeChoices": [25, 100, 250],
+  "dailyStakeLimit": 500,
+  "maxPayoutMultiple": 2,
+  "maxOpenCandles": 120,
+  "voidAfterMs": 900000
+}

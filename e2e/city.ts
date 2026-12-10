@@ -115,6 +115,7 @@ async function main(): Promise<void> {
         ['shop', 'shop-barber', shops.find((d) => shopTradeOf(d.building.seed) === 'barber')],
         ['electronics', 'electronics', BUILDING_DOORS.find((d) => d.room === 'electronics')],
         ['mintHall', 'mint-hall', BUILDING_DOORS.find((d) => d.room === 'mintHall')],
+        ['exchange', 'exchange', BUILDING_DOORS.find((d) => d.room === 'exchange')],
         ['hospital', 'hospital', BUILDING_DOORS.find((d) => d.room === 'hospital')],
         ['flat', 'flat', flats[0]],
         ['friendHome', 'friend-teo', BUILDING_DOORS.find((d) => friendOf(d.building.seed) === 'teo')],
@@ -318,6 +319,24 @@ async function main(): Promise<void> {
           await rook.keyboard.press('Escape');
           await rook.waitForTimeout(300);
           await seed((d) => ({ ...d, owned: [...d.owned, HARDWARE_WALLET_ID] }));
+        }
+        if (name === 'exchange') {
+          check((await standOn('trade')).startsWith('Trade'), 'the exchange has trading terminals');
+          await rook.keyboard.press('e');
+          check(await rook.waitForSelector('#trade:not([hidden])', { timeout: 5000 }).then(() => true).catch(() => false), 'a terminal opens the exchange window');
+          check(await rook.waitForFunction(() => /\d{4}/.test(document.querySelector('#trade-date')?.textContent ?? ''), undefined, { timeout: 5000 }).then(() => true).catch(() => false), 'the chart shows the real date it is replaying');
+          check(((await rook.textContent('#trade-price')) ?? '').startsWith('$'), 'the exchange shows the price in dollars');
+          check(((await rook.textContent('#trade-account')) ?? '').includes('100,000'), 'a new trader starts with 100,000 paper sats');
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}exchange-chart.png` });
+          await rook.click('#trade-long');
+          check(await toasted('Position opened with paper sats'), 'a paper long opens');
+          await rook.waitForTimeout(3_500);
+          check(/Long .* Now [+-]/.test((await rook.textContent('#trade-position')) ?? ''), 'the open position shows how it is doing as the days go by');
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}exchange-position.png` });
+          await rook.click('#trade-exit');
+          check(await toasted('Position closed'), 'closing the position pays it out');
+          await rook.keyboard.press('Escape');
+          check(await rook.waitForSelector('#trade', { state: 'hidden', timeout: 3000 }).then(() => true).catch(() => false), 'Escape closes the exchange window');
         }
         if (name === 'electronics') {
           check((await standOn('counter')).includes('Keystone Electronics'), 'the electronics store counter is named for the store');

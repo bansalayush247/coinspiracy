@@ -9,6 +9,7 @@ import { BUILDING_KINDS, CITY_BUILDINGS, CITY_MAP, DISTRICT_IDS, type BuildingKi
 import { homeOwnerOf } from './homes.js';
 import type { ShopId } from '../economy/catalog.js';
 import raw from './tuning/interiors.json' with { type: 'json' };
+import { TRADING_TUNING } from './trading.js';
 
 /** The Beach Town shops whose wares a Port Concord shop can sell; each shop is one of them, by its building. */
 export const SHOP_TRADES = ['tailor', 'barber', 'hats', 'surf', 'cafe'] as const satisfies readonly ShopId[];
@@ -21,10 +22,10 @@ export function shopTradeOf(seed: number): ShopTrade {
 }
 
 /** The kinds of room a building can open into. */
-export const ROOM_KINDS = ['shop', 'mintHall', 'hospital', 'flat', 'cityHall', 'chapel', 'arcade', 'fishMarket', 'office', 'temple', 'mandir', 'friendHome', 'electronics'] as const;
+export const ROOM_KINDS = ['shop', 'mintHall', 'hospital', 'flat', 'cityHall', 'chapel', 'arcade', 'fishMarket', 'office', 'temple', 'mandir', 'friendHome', 'electronics', 'exchange'] as const;
 /** A kind of room a building can open into. */
 export type RoomKind = (typeof ROOM_KINDS)[number];
-/** The rooms made up from each building's seed; the rest (the Mint Hall, the hospital, the electronics store) are hand-made. */
+/** The rooms made up from each building's seed; the rest (the Mint Hall, the hospital, the electronics store, the exchange) are hand-made. */
 export const GENERATED_ROOMS = ['shop', 'flat', 'cityHall', 'chapel', 'arcade', 'fishMarket', 'office', 'temple', 'mandir', 'friendHome'] as const satisfies readonly RoomKind[];
 /** A room made up from its building's seed. */
 export type GeneratedRoom = (typeof GENERATED_ROOMS)[number];
@@ -44,8 +45,8 @@ const FLAT_PIECES: ReadonlySet<Piece> = new Set(['rug', 'rangoli']);
 
 const FurnitureSchema = z.strictObject({ piece: z.enum(PIECES), c: z.int().min(1), r: z.int().min(1), w: z.int().min(1), d: z.int().min(1) });
 /** Every kind of spot in a room where something can be done. */
-export const SPOT_KINDS = ['counter', 'reception', 'bed', 'board', 'wardrobe', 'tv', 'books', 'kitchen', 'arcade', 'candles', 'bell', 'cushion', 'diya', 'friend', 'keys'] as const;
-/** A kind of spot: a counter, the hospital desk, a bed, a notice board, a wardrobe, a TV, a bookcase, a kitchen, an arcade cabinet, candles, a friend to talk to, the desk where the hardware wallet lives. */
+export const SPOT_KINDS = ['counter', 'reception', 'bed', 'board', 'wardrobe', 'tv', 'books', 'kitchen', 'arcade', 'candles', 'bell', 'cushion', 'diya', 'friend', 'keys', 'trade'] as const;
+/** A kind of spot: a counter, the hospital desk, a bed, a notice board, a wardrobe, a TV, a bookcase, a kitchen, an arcade cabinet, candles, a friend to talk to, the desk where the hardware wallet lives, a trading terminal. */
 export type SpotKind = (typeof SPOT_KINDS)[number];
 
 const SpotSchema = z.strictObject({ kind: z.enum(SPOT_KINDS), c: z.int().min(1), r: z.int().min(1) });
@@ -206,9 +207,18 @@ export const ELECTRONICS_STORE: CityBuilding = (() => {
   return store;
 })();
 
+/** The office that houses the Harbour Exchange, picked by its back corner tile in the trading tuning. */
+export const EXCHANGE: CityBuilding = (() => {
+  const { c0, r0 } = TRADING_TUNING.building;
+  const office = CITY_BUILDINGS.find((b) => b.kind === 'office' && b.box.c0 === c0 && b.box.r0 === r0);
+  if (office === undefined) throw new Error(`no office at ${String(c0)},${String(r0)} for the exchange`);
+  return office;
+})();
+
 /** The room this building opens into: a home opens only if it is the guardian's or a friend's; null if it stays shut. */
 export function roomOf(b: CityBuilding): RoomKind | null {
   if (b.seed === ELECTRONICS_STORE.seed) return 'electronics';
+  if (b.seed === EXCHANGE.seed) return 'exchange';
   const room = roomKindOf(b.kind);
   if (room !== 'flat') return room;
   const owner = homeOwnerOf(b.seed);

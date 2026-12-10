@@ -85,7 +85,11 @@ import {
   type Fighter,
   type PunchLine,
   DOOR_TUNING,
+  EXCHANGE,
   MY_HOME,
+  TRADING_TUNING,
+  TradePayloadSchema,
+  type TradePayload,
   SavingsPayloadSchema,
   type SavingsPayload,
   type SavingsReason,
@@ -116,6 +120,7 @@ import { log } from '../logger.js';
 import { roomPolicy } from '../policy.js';
 import { profileIdFromCookieHeader } from '../profile/session.js';
 import { loadProfile, ownsHardware, payCapped, savingsOf } from '../profile/store.js';
+import { Exchange, type Trader } from './market/exchange.js';
 import { balanceOf, collectHeld, saveToHardware, spendFromHardware, withdrawHeld } from '@byzantine-council/shared/economy';
 import { holdSeat } from '../scaling/index.js';
 
@@ -235,6 +240,11 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
   #tick = 0;
   // Swapped in tests for a fixed sequence.
   random: RandomSource = cryptoRandom;
+  readonly #exchange = new Exchange(
+    { int: (n) => this.random.int(n) },
+    () => roomPolicy().profiles?.store ?? null,
+    (id) => this.#trader(id),
+  );
 
   override messages = {
     move: validate(MovePayloadSchema, (client: CityClient, input: MoveInput) => {
@@ -295,6 +305,11 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     rest: validate(NoPayloadSchema, (client: CityClient) => {
       this.#rest(client.sessionId, Date.now());
     }),
+    trade: validate(TradePayloadSchema, (client: CityClient, payload: TradePayload) => {
+      const sim = this.#sims.get(client.sessionId);
+      if (sim !== undefined) sim.lastActiveMs = Date.now();
+      void this.#exchange.request(client.sessionId, payload);
+    }),
     savings: validate(SavingsPayloadSchema, (client: CityClient, payload: SavingsPayload) => {
       void this.#moveSavings(client.sessionId, payload);
     }),
@@ -334,6 +349,9 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     });
     let n = 0;
     for (const district of ROUGH_DISTRICTS) for (let i = 0; i < TOUGHS_PER_DISTRICT; i++) this.#spawnTough(district, n++);
+    this.clock.setInterval(() => {
+      this.#exchange.tick();
+    }, TRADING_TUNING.candleMs);
     this.clock.setInterval(() => {
       const cutoff = Date.now() - IDLE_MS;
       for (const sim of this.#sims.values()) if (sim.lastActiveMs < cutoff) sim.client.leave(CLOSE_CODES.IDLE, 'Removed for being idle too long.');
@@ -401,6 +419,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
   }
 
   override onLeave(client: CityClient): void {
+    void this.#exchange.leave(client.sessionId);
     const player = this.state.players.get(client.sessionId);
     const leaving = this.#sims.get(client.sessionId);
     const car = this.#carOf(client.sessionId);
@@ -609,6 +628,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       answer(false, 'notAtDoor');
       return;
     }
+    if (me.inside === EXCHANGE.seed) void this.#exchange.leave(sessionId);
     const door = doorBySeed(me.inside);
     const out = door?.at ?? sim.home;
     sim.inputs.flush();
@@ -1022,6 +1042,27 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     } finally {
       sim.depositing = false;
     }
+  }
+
+  // How the exchange sees a guardian: their profile, whether they are inside it or at a terminal, and how to reach them.
+  #trader(sessionId: string): Trader | undefined {
+    const sim = this.#sims.get(sessionId);
+    const me = this.state.players.get(sessionId);
+    if (sim === undefined || me === undefined) return undefined;
+    const inside = me.inside === EXCHANGE.seed && sim.room !== null;
+    return {
+      profileId: sim.profileId,
+      inside,
+      atTerminal: inside && sim.room !== null && !me.down && spotAt(me, sim.room.layout)?.kind === 'trade',
+      send: (type, message) => {
+        sim.client.send(type, message);
+      },
+    };
+  }
+
+  /** The room's exchange; for tests. */
+  get exchange(): Exchange {
+    return this.#exchange;
   }
 
   #atTeller(sim: Sim, me: CityPlayer): boolean {

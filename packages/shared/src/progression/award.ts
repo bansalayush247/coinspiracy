@@ -109,6 +109,8 @@ export interface DayState {
   readonly courier?: number;
   // Play sats carried into the Mint vault today in Port Concord.
   readonly vault?: number;
+  // eSats staked on trades today at the Harbour Exchange.
+  readonly staked?: number;
 }
 
 export type Ineligible = 'left' | 'afk' | 'idle';

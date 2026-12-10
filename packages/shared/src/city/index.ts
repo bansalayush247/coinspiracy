@@ -9,6 +9,7 @@ export * from './state.js';
 export * from './combat.js';
 export * from './vault.js';
 export * from './homes.js';
+export * from './trading.js';
 export * from './interior.js';
 export * from './roomGen.js';
 export * from './names.js';

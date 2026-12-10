@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { NicknameSchema } from '../lobby.js';
 import { FerryArriveSchema } from './ferry.js';
+import { CandleSchema, PositionSchema, TRADE_DIRS, TRADE_MODES } from './trading.js';
 
 export const CITY_ROOM = 'city';
 // One region server's capacity; more regions come with handoff at their edges.
@@ -18,6 +19,8 @@ export const CITY_MESSAGES = Object.freeze({
   DOOR: 'door',
   REST: 'rest',
   SAVINGS: 'savings',
+  MARKET: 'market',
+  TRADE: 'trade',
 } as const);
 
 export const DOOR_REASONS = ['in', 'out', 'notAtDoor', 'full', 'tooSoon', 'inCar', 'down', 'fighting', 'locked'] as const;
@@ -69,6 +72,44 @@ export const SavingsResultSchema = z.strictObject({
   held: z.int().min(0).max(10_000_000),
 });
 export type SavingsResult = z.infer<typeof SavingsResultSchema>;
+
+/**
+ * A trading request: watch or stop watching the market, open a position (paper or eSats, long or short, with a
+ * stake), close one, or put the paper balance back to its start when it has run low.
+ */
+export const TradePayloadSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('watch') }),
+  z.strictObject({ op: z.literal('unwatch') }),
+  z.strictObject({ op: z.literal('open'), mode: z.enum(TRADE_MODES), dir: z.enum(TRADE_DIRS), stake: z.int().min(1).max(10_000_000) }),
+  z.strictObject({ op: z.literal('close'), mode: z.enum(TRADE_MODES) }),
+  z.strictObject({ op: z.literal('reset') }),
+]);
+export type TradePayload = z.infer<typeof TradePayloadSchema>;
+
+/** The market as sent to a guardian watching it: the recent days on joining, then each new day as it comes. */
+export const MarketMessageSchema = z.strictObject({
+  /** The day of history the last candle belongs to, counted from 1 January 2013. */
+  day: z.int().min(0).max(100_000),
+  candles: z.array(CandleSchema).min(1).max(400),
+});
+export type MarketMessage = z.infer<typeof MarketMessageSchema>;
+
+export const TRADE_REASONS = ['ok', 'opened', 'closed', 'expired', 'reset', 'notHere', 'alreadyOpen', 'noPosition', 'insufficientFunds', 'dailyLimit', 'badStake', 'notLow', 'noProfile', 'busy', 'error'] as const;
+/** What happened to a trading request. */
+export type TradeReason = (typeof TRADE_REASONS)[number];
+
+/** A guardian's trading account after a request: open positions, paper balance, eSats, today's stakes, and any payout. */
+export const TradeResultSchema = z.strictObject({
+  op: z.enum(['watch', 'unwatch', 'open', 'close', 'reset', 'auto']),
+  mode: z.enum(TRADE_MODES).nullable(),
+  reason: z.enum(TRADE_REASONS),
+  payout: z.int().min(0).max(100_000_000),
+  paper: z.int().min(0).max(10_000_000),
+  balance: z.int().min(0).max(10_000_000),
+  staked: z.int().min(0).max(1_000_000),
+  open: z.strictObject({ paper: PositionSchema.nullable(), esats: PositionSchema.nullable() }),
+});
+export type TradeResult = z.infer<typeof TradeResultSchema>;
 
 export const REST_REASONS = ['healed', 'full', 'notHere', 'down'] as const;
 /** Why resting in a bed or at the hospital desk did or did not heal. */

@@ -892,6 +892,18 @@ input:focus { border-color: rgba(255, 210, 122, 0.55); background: rgba(14, 8, 2
 
 /* Council meetings */
 .modal.council { width: min(620px, calc(100% - var(--inset-l) - var(--inset-r))); }
+.modal.trade { width: min(760px, calc(100% - var(--inset-l) - var(--inset-r))); gap: var(--sp-2); }
+.trade-price { margin: 0 0 0 auto; font: 700 var(--fs-2xl)/1.1 var(--font-display); color: var(--c-gold); font-variant-numeric: tabular-nums; }
+.trade-price[data-up='true'] { color: var(--c-teal); }
+.trade-price[data-up='false'] { color: #ff8a7a; }
+.trade-chart { width: 100%; height: clamp(160px, 34vh, 300px); border-radius: 10px; background: #1c1226; display: block; }
+.trade-modes, .trade-stakes, .trade-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.trade-mode[aria-pressed='true'], .trade-stake[aria-pressed='true'] { outline: 2px solid var(--c-gold); background: rgba(232, 184, 74, 0.18); }
+.trade-account { margin: 0 0 0 auto; font-size: var(--fs-body); color: var(--c-cream-muted); font-variant-numeric: tabular-nums; }
+.trade-long { background: #2f7f6a; color: #fff; }
+.trade-short { background: #a8463f; color: #fff; }
+.trade-position { margin: 0; min-height: 1.4em; color: var(--c-cream); font-variant-numeric: tabular-nums; }
+.trade-note { margin: 0; font-size: 12px; color: var(--c-cream-muted); }
 .council-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
 .council-timer { flex: none; font: 700 var(--fs-xl)/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--c-gold); }
 .council .concept { margin: 0; }
