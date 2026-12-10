@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { PLAYER_RADIUS, TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-council/shared';
 import { canStand } from '@byzantine-council/shared/pathfinding';
-import { BUILDING_DOORS, INTERIOR_ORIGIN, doorBySeed, layoutFor, roomMap, type RoomSpot } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, INTERIOR_ORIGIN, LOCKED_DOORS, doorBySeed, frontDoorBySeed, layoutFor, roomMap, type RoomSpot } from '@byzantine-council/shared/city';
 import { carBlockedByMap, carsBlockCar, pushClear, touchesCar, type CarBody, type CarPose, type CrowdBody } from '@byzantine-council/shared/city';
 import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, MAX_HEALTH, VAULT_DOOR, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
 import type { Emote } from '@byzantine-council/shared/hub';
@@ -781,7 +781,7 @@ export class CityScene extends Phaser.Scene {
     this.#signsAt = time + SIGN_EVERY_MS;
     const near = new Set<number>();
     if (eye !== null && this.#inside === 0 && this.#mission === null) {
-      for (const d of BUILDING_DOORS) if (Math.hypot(d.at.x - eye.x, d.at.y - eye.y) <= SIGN_RANGE) near.add(d.building.seed);
+      for (const d of [...BUILDING_DOORS, ...LOCKED_DOORS]) if (Math.hypot(d.at.x - eye.x, d.at.y - eye.y) <= SIGN_RANGE) near.add(d.building.seed);
     }
     for (const [seed, sign] of this.#signs) {
       if (near.has(seed)) continue;
@@ -789,7 +789,7 @@ export class CityScene extends Phaser.Scene {
       this.#signs.delete(seed);
     }
     for (const seed of near) {
-      const door = doorBySeed(seed);
+      const door = frontDoorBySeed(seed);
       if (door === null || this.#signs.has(seed)) continue;
       const sign = makeSign(this, door);
       this.#entities.add(sign);

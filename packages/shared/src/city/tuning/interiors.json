@@ -23,6 +23,7 @@
     "temple": "temple",
     "mandir": "mandir"
   },
+  "electronics": { "c0": 59, "r0": 65, "name": "Keystone Electronics" },
   "shrines": {
     "signet": { "main": "ram", "sides": ["vishnu", "krishna"] },
     "shallows": { "main": "shivling", "sides": [] }
@@ -104,9 +105,10 @@
           { "piece": "table", "c": 4, "r": 3, "w": 1, "d": 1 },
           { "piece": "chair", "c": 5, "r": 3, "w": 1, "d": 1 },
           { "piece": "plant", "c": 6, "r": 5, "w": 1, "d": 1 },
-          { "piece": "lamp", "c": 1, "r": 5, "w": 1, "d": 1 }
+          { "piece": "lamp", "c": 1, "r": 5, "w": 1, "d": 1 },
+          { "piece": "keyDesk", "c": 6, "r": 2, "w": 1, "d": 1 }
         ],
-        "spots": [{ "kind": "bed", "c": 2, "r": 3 }]
+        "spots": [{ "kind": "bed", "c": 2, "r": 3 }, { "kind": "keys", "c": 5, "r": 2 }]
       },
       {
         "w": 9, "d": 7, "floor": "carpet", "wall": "plaster",
@@ -118,9 +120,10 @@
           { "piece": "bookcase", "c": 4, "r": 1, "w": 1, "d": 1 },
           { "piece": "plant", "c": 7, "r": 5, "w": 1, "d": 1 },
           { "piece": "lamp", "c": 1, "r": 5, "w": 1, "d": 1 },
-          { "piece": "chair", "c": 3, "r": 3, "w": 1, "d": 1 }
+          { "piece": "chair", "c": 3, "r": 3, "w": 1, "d": 1 },
+          { "piece": "keyDesk", "c": 1, "r": 3, "w": 1, "d": 1 }
         ],
-        "spots": [{ "kind": "bed", "c": 7, "r": 3 }]
+        "spots": [{ "kind": "bed", "c": 7, "r": 3 }, { "kind": "keys", "c": 2, "r": 3 }]
       }
     ],
     "cityHall": [
@@ -204,6 +207,38 @@
         "spots": [{ "kind": "bell", "c": 2, "r": 2 }, { "kind": "cushion", "c": 5, "r": 2 }, { "kind": "cushion", "c": 7, "r": 2 }]
       }
     ],
+    "electronics": [
+      {
+        "w": 9, "d": 7, "floor": "tile", "wall": "plaster",
+        "furniture": [
+          { "piece": "displayCase", "c": 1, "r": 1, "w": 2, "d": 1 },
+          { "piece": "tv", "c": 7, "r": 1, "w": 1, "d": 2 },
+          { "piece": "counter", "c": 3, "r": 2, "w": 2, "d": 1 },
+          { "piece": "rug", "c": 3, "r": 3, "w": 2, "d": 1 },
+          { "piece": "displayCase", "c": 1, "r": 4, "w": 2, "d": 1 },
+          { "piece": "displayCase", "c": 6, "r": 4, "w": 2, "d": 1 },
+          { "piece": "plant", "c": 7, "r": 5, "w": 1, "d": 1 },
+          { "piece": "lamp", "c": 1, "r": 5, "w": 1, "d": 1 }
+        ],
+        "spots": [{ "kind": "counter", "c": 3, "r": 3 }]
+      }
+    ],
+    "friendHome": [
+      {
+        "w": 9, "d": 7, "floor": "carpet", "wall": "plaster",
+        "furniture": [
+          { "piece": "bed", "c": 1, "r": 1, "w": 2, "d": 2 },
+          { "piece": "bookcase", "c": 4, "r": 1, "w": 1, "d": 1 },
+          { "piece": "tv", "c": 1, "r": 4, "w": 1, "d": 2 },
+          { "piece": "host", "c": 6, "r": 2, "w": 1, "d": 1 },
+          { "piece": "sofa", "c": 7, "r": 1, "w": 1, "d": 2 },
+          { "piece": "rug", "c": 5, "r": 3, "w": 3, "d": 2 },
+          { "piece": "plant", "c": 7, "r": 5, "w": 1, "d": 1 },
+          { "piece": "lamp", "c": 3, "r": 5, "w": 1, "d": 1 }
+        ],
+        "spots": [{ "kind": "friend", "c": 6, "r": 3 }, { "kind": "books", "c": 4, "r": 2 }]
+      }
+    ],
     "mandir": [
       {
         "w": 9, "d": 9, "floor": "marble", "wall": "stone",
@@ -267,7 +302,7 @@
       "pieces": [
         { "piece": "bed", "min": 1, "max": 1 }, { "piece": "wardrobe", "min": 1, "max": 1 }, { "piece": "kitchen", "min": 1, "max": 1 },
         { "piece": "tv", "min": 1, "max": 1 }, { "piece": "table", "min": 1, "max": 1 }, { "piece": "bookcase", "min": 1, "max": 2 },
-        { "piece": "plant", "min": 1, "max": 2 }, { "piece": "lamp", "min": 1, "max": 1 }
+        { "piece": "plant", "min": 1, "max": 2 }, { "piece": "lamp", "min": 1, "max": 1 }, { "piece": "keyDesk", "min": 1, "max": 1 }
       ]
     },
     "cityHall": {
@@ -315,6 +350,14 @@
       "pieces": [
         { "piece": "bell", "min": 1, "max": 1 }, { "piece": "cushion", "min": 2, "max": 3 }, { "piece": "pool", "min": 0, "max": 1 },
         { "piece": "column", "min": 2, "max": 4 }, { "piece": "plant", "min": 1, "max": 2 }, { "piece": "lamp", "min": 1, "max": 2 }
+      ]
+    },
+    "friendHome": {
+      "w": [8, 11], "d": [7, 9],
+      "floors": ["planks", "carpet", "tile"], "walls": ["panel", "plaster", "brick"],
+      "pieces": [
+        { "piece": "bed", "min": 1, "max": 1 }, { "piece": "tv", "min": 1, "max": 1 }, { "piece": "table", "min": 1, "max": 1 },
+        { "piece": "bookcase", "min": 1, "max": 2 }, { "piece": "plant", "min": 1, "max": 2 }, { "piece": "lamp", "min": 1, "max": 1 }
       ]
     },
     "mandir": {

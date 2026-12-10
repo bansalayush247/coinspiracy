@@ -24,7 +24,7 @@ function summary(): ProfileSummary {
   const progress = applyMatch(newProgress(T0), MATCH, PLAYER).progress;
   const wallet = walletFromAmount(812);
   if (!wallet.ok) throw new Error('wallet');
-  return { balance: balanceOf(wallet.value), notes: [...wallet.value], look: DEFAULT_LOOK, owned: ['outfit:genesis'], progress: toProgressView(progress, T0) };
+  return { balance: balanceOf(wallet.value), notes: [...wallet.value], look: DEFAULT_LOOK, owned: ['outfit:genesis'], progress: toProgressView(progress, T0), savings: { cold: 0, held: 0, cap: 5_000, hardware: false } };
 }
 
 beforeEach(() => {

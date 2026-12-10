@@ -1492,6 +1492,8 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 .city-pocket { margin: 0; display: grid; gap: 2px; }
 .city-pocket b { font-variant-numeric: tabular-nums; color: var(--c-gold); }
 .city-pocket-row { display: inline-flex; align-items: center; gap: 6px; }
+.city-money b { color: var(--c-teal); }
+.city-saved { font-size: 11px; opacity: 0.85; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .coin-mark { width: 18px; height: 18px; flex: none; }
 .city-punch { position: absolute; right: var(--inset-r); bottom: calc(var(--inset-b) + var(--hud-btn) + var(--hud-gap)); width: var(--hud-action); height: var(--hud-action); border-radius: 50%; display: grid; place-content: center; gap: 2px; font-weight: 800; font-size: 15px; background: var(--c-ember); color: var(--c-outline); border: 3px solid var(--c-outline); box-shadow: var(--press); touch-action: manipulation; }
 .city-punch:hover:not(:disabled):not(.off) { background: #ff8062; }

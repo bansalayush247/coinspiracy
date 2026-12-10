@@ -2,7 +2,7 @@
 // idempotency key so a retried award or purchase can never apply twice.
 import { z } from 'zod';
 import { cryptoRandom } from '@byzantine-council/shared';
-import { DEFAULT_LOOK, LookSchema, OwnedCosmeticsSchema, WalletSchema, walletFromAmount, type Look } from '@byzantine-council/shared/economy';
+import { DEFAULT_LOOK, HARDWARE_WALLET_ID, LookSchema, NO_SAVINGS, OwnedCosmeticsSchema, SavingsSchema, WalletSchema, creditCapped, walletFromAmount, type Look, type Savings } from '@byzantine-council/shared/economy';
 import { ProgressSchema, newProgress, offerDailyQuest, type Progress } from '@byzantine-council/shared/progression';
 
 // Play sats a new guest starts with, enough for a first haircut or hat.
@@ -17,12 +17,28 @@ export const ProfileDataSchema = z.strictObject({
   owned: OwnedCosmeticsSchema,
   look: LookSchema,
   progress: ProgressSchema,
+  // Absent on profiles from before savings existed: nothing on a hardware wallet, nothing held.
+  savings: SavingsSchema.optional(),
 });
 export interface ProfileData {
   readonly wallet: readonly number[];
   readonly owned: readonly string[];
   readonly look: Look;
   readonly progress: Progress;
+  readonly savings?: Savings;
+}
+
+/** What a profile has saved: on its hardware wallet and held at the Mint. */
+export const savingsOf = (data: ProfileData): Savings => data.savings ?? NO_SAVINGS;
+
+/** Whether a profile has bought a hardware wallet. */
+export const ownsHardware = (data: ProfileData): boolean => data.owned.includes(HARDWARE_WALLET_ID);
+
+/** Pays sats into eSats up to the spending cap, the rest held at the Mint; null if the amount or wallet is bad. */
+export function payCapped(data: ProfileData, amount: number): { readonly data: ProfileData; readonly paid: number; readonly held: number } | null {
+  const out = creditCapped(data.wallet, savingsOf(data), amount);
+  if (!out.ok) return null;
+  return { data: { ...data, wallet: out.value.wallet, savings: out.value.savings }, paid: out.value.paid, held: out.value.held };
 }
 
 export function newProfileData(nowMs: number): ProfileData {

@@ -1,0 +1,6 @@
+{
+  "spendingCap": 5000,
+  "maxHeld": 10000000,
+  "maxCold": 10000000,
+  "moveChoices": [500, 1000, 2000]
+}

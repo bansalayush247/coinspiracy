@@ -150,6 +150,8 @@ function place(plan: Plan, piece: Piece): boolean {
       return plan.alongWall(piece, Math.min(between(rand, 3, 4), plan.w - 3), 'kitchen');
     case 'bookcase':
       return plan.alongWall(piece, 1, 'books');
+    case 'keyDesk':
+      return plan.alongWall(piece, 1, 'keys');
     case 'mirror':
       return plan.alongWall(piece, 1);
     case 'displayCase':
@@ -202,6 +204,19 @@ function place(plan: Plan, piece: Piece): boolean {
   }
 }
 
+// The friend's place, out on the floor away from the walls, with a clear tile in front of them for talking.
+function host(plan: Plan): boolean {
+  const tiles: [number, number][] = [];
+  for (let r = 1; r + 1 <= plan.d - 3; r++) for (let c = 2; c + 1 <= plan.w - 2; c++) tiles.push([c, r]);
+  return shuffled(plan.rand, tiles).some(([c, r]) => {
+    if (!plan.fits(c, r, 1, 1) || !plan.fits(c, r + 1, 1, 1)) return false;
+    plan.put('host', c, r, 1, 1);
+    plan.keepClear(c, r + 1);
+    plan.spots.push({ kind: 'friend', c, r: r + 1 });
+    return true;
+  });
+}
+
 // A serving counter across the room with a clear place in front of it to be served, and a mat there.
 function counter(plan: Plan): boolean {
   const { rand, w, d } = plan;
@@ -232,14 +247,15 @@ function attempt(room: GeneratedRoom, seed: number, rand: Rand): RoomLayout | nu
   const d = between(rand, recipe.d[0], recipe.d[1]);
   const plan = new Plan(w, d, rand, seed);
   if (recipe.counter === true && !counter(plan)) return null;
+  if (room === 'friendHome' && !host(plan)) return null;
   if (!furnish(plan, recipe.pieces)) return null;
   const table = plan.furniture.find((f) => f.piece === 'table');
-  if (room === 'flat' && table !== undefined) plan.rug(table.c - 1, table.r - 1, 3, 3);
+  if ((room === 'flat' || room === 'friendHome') && table !== undefined) plan.rug(table.c - 1, table.r - 1, 3, 3);
   return { w, d, floor: choose(rand, recipe.floors), wall: choose(rand, recipe.walls), furniture: plan.furniture, spots: plan.spots };
 }
 
 const ATTEMPTS = 80;
-const SALT: Readonly<Record<GeneratedRoom, number>> = { shop: 0x5eed5, flat: 0xf1a7, cityHall: 0xc17a1, chapel: 0xc4a9e, arcade: 0xa4cade, fishMarket: 0xf15b, office: 0x0ff1ce, temple: 0x7e3b1e, mandir: 0x3a4d1 };
+const SALT: Readonly<Record<GeneratedRoom, number>> = { shop: 0x5eed5, flat: 0xf1a7, cityHall: 0xc17a1, chapel: 0xc4a9e, arcade: 0xa4cade, fishMarket: 0xf15b, office: 0x0ff1ce, temple: 0x7e3b1e, mandir: 0x3a4d1, friendHome: 0xf41e4d };
 
 /** A room furnished from its building's seed by its recipe, the same every time; a hand-made layout if none comes out right. */
 export function generateLayout(room: GeneratedRoom, seed: number): RoomLayout {

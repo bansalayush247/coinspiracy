@@ -1,7 +1,7 @@
 // Port Concord art: the ground painted one chunk at a time, buildings by kind and district, and street props.
 // Everything is drawn from the shared map, so the city looks the same on every screen.
 import Phaser from 'phaser';
-import { CHUNK, CITY_BUILDINGS, CITY_MAP, ROAD_COLS, ROAD_ROWS, districtAt, doorBySeed, shopTradeOf, type CityBuilding, type DistrictId, type ShopTrade } from '@byzantine-council/shared/city';
+import { CHUNK, CITY_BUILDINGS, CITY_MAP, ROAD_COLS, ROAD_ROWS, districtAt, doorBySeed, frontDoorBySeed, shopTradeOf, type CityBuilding, type DistrictId, type ShopTrade } from '@byzantine-council/shared/city';
 import { tileAt, type Box, type Vec2 } from '@byzantine-council/shared';
 import { P, drawBeachRock, drawPalm, drawPalmShadow, drawUmbrella, fan, prism } from '../beach/beachArt.js';
 import { bridgeKindAt, paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
@@ -1047,7 +1047,7 @@ const facesSouth = (door: Entrance): boolean => door.at.y > door.building.box.r1
 
 // The wall and pavement marker use the entrance the room accepts, regardless of door style.
 function drawFacadeDoor(g: G, b: CityBuilding): void {
-  const door = doorBySeed(b.seed);
+  const door = frontDoorBySeed(b.seed);
   const style = b.kind === 'shop' ? SHOP_DOORS[shopTradeOf(b.seed)] : BUILDING_DOOR_STYLES[b.kind];
   if (door === null || style === undefined) return;
   const { half, height, bottom = 0, inset = 0.035, frame, crown } = style;

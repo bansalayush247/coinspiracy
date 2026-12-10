@@ -1,7 +1,7 @@
 // Runs a visit to Port Concord: the city room, the HUD, the minimap and district arrivals.
 import { Callbacks } from '@colyseus/sdk';
 import { renderDriverView } from './driverView.js';
-import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, PunchLineSchema, RestResultSchema, VAULT_DOOR, atExit, atVault, buildingName, districtAt, doorAt, doorBySeed, isRough, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
+import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, PunchLineSchema, RestResultSchema, SavingsResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atVault, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
@@ -19,6 +19,8 @@ import type { FerryLook } from '../ferry/FerryScene.js';
 import { formatNumber, t, type PlainKey } from '../i18n/index.js';
 import type { CityScene } from './CityScene.js';
 import { boardNotices, boardOf, shelfBooks } from './reading.js';
+import { openFriendChat } from './friends.js';
+import { MoneyHud, openKeyDesk, openMintSavings, savingsToast, type Money } from './savingsDesk.js';
 
 type CityRoom = Awaited<ReturnType<Session['city']>>;
 
@@ -39,6 +41,8 @@ const SPOT_LABELS: Readonly<Record<Exclude<SpotKind, 'counter'>, PlainKey>> = {
   bell: 'city.useBell',
   cushion: 'city.useCushion',
   diya: 'city.useDiya',
+  friend: 'city.useFriend',
+  keys: 'city.useKeys',
 };
 // What the kitchen can make, each with the colour of its card.
 const DISHES: readonly { readonly name: PlainKey; readonly color: string }[] = [
@@ -52,8 +56,9 @@ const TV_CHANNELS: readonly TvChannel[] = [
   { title: 'How Bitcoin Works Under the Hood', channel: 'CuriousInventor · YouTube', videoId: 'Lx9zgZCMqXE', color: '#d97a41' },
   { title: 'Lofi Hip Hop Radio — Beats to Relax/Study', channel: 'Lofi Girl · YouTube', videoId: 'jfKfPfyJRdk', color: '#5fa876' },
 ];
-const WELCOME: Readonly<Record<Exclude<RoomKind, 'shop' | 'fishMarket'>, PlainKey>> = {
+const WELCOME: Readonly<Record<Exclude<RoomKind, 'shop' | 'fishMarket' | 'friendHome'>, PlainKey>> = {
   mintHall: 'city.welcomeMint',
+  electronics: 'city.welcomeElectronics',
   hospital: 'city.welcomeHospital',
   flat: 'city.welcomeFlat',
   cityHall: 'city.welcomeCityHall',
@@ -111,6 +116,9 @@ export class CityController {
   readonly #door = el('city-door', HTMLButtonElement);
   // The button for whatever the spot this guardian stands at offers: a shop's counter, a bed, the hospital desk and so on.
   readonly #use = el('city-shop', HTMLButtonElement);
+  readonly #money = new MoneyHud();
+  #wealth: Money | null = null;
+  #savingsOpen: 'desk' | 'mint' | null = null;
   readonly #ferry = new FerryButton(el('city-ferry', HTMLButtonElement), 'city', () => {
     this.onFerry();
   });
@@ -312,6 +320,14 @@ export class CityController {
       const result = DepositResultSchema.safeParse(payload);
       if (result.success) this.#deposited(result.data);
     });
+    room.onMessage(CITY_MESSAGES.SAVINGS, (payload: unknown) => {
+      const result = SavingsResultSchema.safeParse(payload);
+      if (result.success) this.#savingsMoved(result.data);
+    });
+    void this.profiles.profile().then((p) => {
+      if (p !== null) this.#gotProfile(p);
+      else this.#money.show(null);
+    });
     room.onMessage(CITY_MESSAGES.REST, (payload: unknown) => {
       const result = RestResultSchema.safeParse(payload);
       if (result.success) this.#rested(result.data);
@@ -487,7 +503,10 @@ export class CityController {
       if (door !== null && atExit(pos, layoutFor(door.room, inside))) label = t('city.leaveBuilding');
     } else if (!this.scene.meDown && !this.#inCar) {
       const door = doorAt(pos);
-      if (door !== null) label = t(door.room === 'flat' ? 'city.enterHome' : 'city.enterNamed', { name: buildingName(door.building.seed) });
+      const friend = door === null ? null : friendOf(door.building.seed);
+      if (friend !== null) label = t('city.visitFriend', { name: HOMES_TUNING.friends[friend].name });
+      else if (door !== null) label = t(door.room === 'flat' ? 'city.enterHome' : 'city.enterNamed', { name: buildingName(door.building.seed) });
+      else if (lockedDoorAt(pos) !== null) label = t('city.privateHome');
     }
     this.#door.hidden = label === null;
     if (label !== null) this.#door.firstChild?.replaceWith(document.createTextNode(label));
@@ -506,9 +525,10 @@ export class CityController {
     return spotAt(pos, layoutFor(door.room, inside));
   }
 
-  // The use button's label at this spot; null where the spot has its own button (the Mint Hall counter's deposit).
+  // The use button's label at this spot: the Mint counter keeps savings, a shop counter sells its wares.
   #spotLabel(spot: RoomSpot): string | null {
     if (spot.kind !== 'counter') return t(SPOT_LABELS[spot.kind]);
+    if (doorBySeed(this.scene.inside)?.room === 'mintHall') return t('city.useMintSavings');
     return this.#shopHere() === null ? null : t('city.browseShop', { name: buildingName(this.scene.inside) });
   }
 
@@ -516,7 +536,7 @@ export class CityController {
   #shopHere(): ShopId | null {
     const inside = this.scene.inside;
     const room = doorBySeed(inside)?.room;
-    return room === 'shop' ? shopTradeOf(inside) : room === 'fishMarket' ? 'fish-market' : null;
+    return room === 'shop' ? shopTradeOf(inside) : room === 'fishMarket' ? 'fish-market' : room === 'electronics' ? 'electronics' : null;
   }
 
   #useSpot(): void {
@@ -525,7 +545,11 @@ export class CityController {
     if (spot === null || this.#use.hidden || this.#held || shopPanel().isOpen) return;
     switch (spot.kind) {
       case 'counter':
-        void this.#openShop();
+        if (doorBySeed(this.scene.inside)?.room === 'mintHall') void this.#openSavings('mint');
+        else void this.#openShop();
+        return;
+      case 'keys':
+        void this.#openSavings('desk');
         return;
       case 'bed':
         this.#dish = null;
@@ -604,6 +628,13 @@ export class CityController {
       case 'bell':
         this.#ringBell();
         return;
+      case 'friend': {
+        const friend = friendOf(this.scene.inside);
+        if (friend !== null) this.#withPanel(() => {
+          openFriendChat(friend);
+        });
+        return;
+      }
       case 'arcade':
         this.holdStill(true);
         this.onArcade();
@@ -666,6 +697,58 @@ export class CityController {
           });
         });
       }
+    }
+  }
+
+  // Profiles come through here so the HUD's money stays in step with every purchase, deposit and payout.
+  #gotProfile(p: ProfileSummary): void {
+    this.#wealth = { balance: p.balance, savings: p.savings };
+    this.#money.show(this.#wealth);
+    this.onProfile(p);
+  }
+
+  #sendMove = (op: SavingsOp, amount?: number): void => {
+    this.#room?.send('savings', amount === undefined ? { op } : { op, amount });
+  };
+
+  #showSavings(which: 'desk' | 'mint', money: Money): void {
+    if (which === 'desk') openKeyDesk(money, this.#sendMove);
+    else openMintSavings(money, this.#sendMove);
+  }
+
+  // Fetches the profile first, so a payout or purchase made elsewhere since joining shows in the window.
+  async #openSavings(which: 'desk' | 'mint'): Promise<void> {
+    const fresh = await this.profiles.profile();
+    if (fresh !== null) this.#gotProfile(fresh);
+    const money = this.#wealth;
+    if (money === null) {
+      this.onToast(t('city.vaultNoProfile'));
+      return;
+    }
+    if (pickPanel().isOpen || shopPanel().isOpen) return;
+    this.#withPanel(() => {
+      this.#savingsOpen = which;
+      this.#showSavings(which, money);
+    });
+    pickPanel().onClosed = () => {
+      this.#savingsOpen = null;
+      this.holdStill(false);
+    };
+  }
+
+  #savingsMoved(r: SavingsResult): void {
+    const before = this.#wealth;
+    if (before !== null) {
+      this.#wealth = { balance: r.balance, savings: { ...before.savings, cold: r.cold, held: r.held } };
+      this.#money.show(this.#wealth);
+    }
+    if (r.reason === 'done') audio.play('coin');
+    this.onToast(savingsToast(r, before?.savings.cap ?? 0));
+    if (this.#savingsOpen !== null && pickPanel().isOpen && this.#wealth !== null) this.#showSavings(this.#savingsOpen, this.#wealth);
+    if (r.reason === 'done') {
+      void this.profiles.profile().then((p) => {
+        if (p !== null) this.#gotProfile(p);
+      });
     }
   }
 
@@ -733,7 +816,7 @@ export class CityController {
       profiles: this.profiles,
       title: buildingName(inside),
       onProfile: (p) => {
-        this.onProfile(p);
+        this.#gotProfile(p);
       },
       onToast: (text) => {
         this.onToast(text);
@@ -765,11 +848,13 @@ export class CityController {
     if (r.ok) {
       audio.play('click');
       const door = r.inside === 0 ? null : doorBySeed(r.inside);
+      const friend = friendOf(r.inside);
       if (door?.room === 'shop' || door?.room === 'fishMarket') this.onToast(t('city.welcomeShop', { name: buildingName(r.inside) }));
-      else if (door !== null) this.onToast(t(WELCOME[door.room]));
+      else if (friend !== null) this.onToast(t('city.welcomeFriend', { name: HOMES_TUNING.friends[friend].name }));
+      else if (door !== null && door.room !== 'friendHome') this.onToast(t(WELCOME[door.room]));
       return;
     }
-    const why: Record<Exclude<DoorResult['reason'], 'in' | 'out'>, PlainKey> = {
+    const why: Record<Exclude<DoorResult['reason'], 'in' | 'out' | 'locked'>, PlainKey> = {
       notAtDoor: 'city.doorNotHere',
       full: 'city.doorFull',
       tooSoon: 'city.doorTooSoon',
@@ -777,7 +862,8 @@ export class CityController {
       down: 'city.doorDown',
       fighting: 'city.doorFighting',
     };
-    if (r.reason !== 'in' && r.reason !== 'out') this.onToast(t(why[r.reason]));
+    if (r.reason === 'locked') this.onToast(t('city.doorLocked', { home: buildingName(MY_HOME.seed) }));
+    else if (r.reason !== 'in' && r.reason !== 'out') this.onToast(t(why[r.reason]));
   }
 
   // Pocket, knockout and driving state for this client's own guardian.
@@ -862,9 +948,10 @@ export class CityController {
     if (r.reason === 'paid') {
       audio.play('coin');
       this.scene.celebrate(VAULT_DOOR);
-      this.onToast(r.kept > 0 ? t('city.vaultedLimit', { paid: String(r.paid), kept: String(r.kept) }) : t('city.vaulted', { paid: String(r.paid), left }));
+      if (r.held > 0) this.onToast(t('city.vaultedHeld', { paid: String(r.paid), held: String(r.held) }));
+      else this.onToast(r.kept > 0 ? t('city.vaultedLimit', { paid: String(r.paid), kept: String(r.kept) }) : t('city.vaulted', { paid: String(r.paid), left }));
       void this.profiles.profile().then((p) => {
-        if (p !== null) this.onProfile(p);
+        if (p !== null) this.#gotProfile(p);
       });
       return;
     }

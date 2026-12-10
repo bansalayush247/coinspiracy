@@ -1,9 +1,9 @@
 // Pays out a finished match or Academy level: XP, sats and items in one transaction per profile,
 // keyed so a retry or a second tab on the same profile can never pay twice.
-import { credit, rewardItem, type Wallet } from '@byzantine-council/shared/economy';
+import { rewardItem } from '@byzantine-council/shared/economy';
 import { applyAcademyResult, applyMatch, type Applied, type Award, type MatchFacts, type PlayerFacts } from '@byzantine-council/shared/progression';
 import { log } from '../logger.js';
-import { utcDayOf, type ProfileData, type ProfileStore } from './store.js';
+import { payCapped, utcDayOf, type ProfileData, type ProfileStore } from './store.js';
 
 export interface Payee {
   readonly sessionId: string;
@@ -11,16 +11,12 @@ export interface Payee {
   readonly facts: PlayerFacts;
 }
 
-// Sats that do not fit the wallet are skipped, never clamped; items join the owned list once.
+// Sats go into eSats up to the spending cap and the rest wait at the Mint; items join the owned list once.
 export function pay(data: ProfileData, applied: Applied): ProfileData {
-  let wallet: Wallet = data.wallet;
-  if (applied.award.sats > 0) {
-    const paid = credit(wallet, applied.award.sats);
-    if (paid.ok) wallet = paid.value.wallet;
-  }
-  const owned = new Set(data.owned);
+  const paid = applied.award.sats > 0 ? (payCapped(data, applied.award.sats)?.data ?? data) : data;
+  const owned = new Set(paid.owned);
   for (const reward of applied.award.items) owned.add(rewardItem(reward));
-  return { ...data, wallet, owned: [...owned], progress: applied.progress };
+  return { ...paid, owned: [...owned], progress: applied.progress };
 }
 
 // The story's signing ceremony: whether the honest side held, and which side this player sat on, for act four.

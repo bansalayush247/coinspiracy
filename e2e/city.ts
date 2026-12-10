@@ -8,9 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { type Browser, type Page } from 'playwright-core';
 import { createGameServer } from '../apps/server/src/app.js';
 import type { CityRoom } from '../apps/server/src/city/CityRoom.js';
-import { BUILDING_DOORS, CITY_MAP, DOOR_TUNING, buildingName, PUNCH_COOLDOWN_MS, ROUGH_STREETS, VAULT_DOOR, districtAt, layoutFor, shopTradeOf, toWorld } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, CITY_MAP, DOOR_TUNING, HOMES_TUNING, LOCKED_DOORS, buildingName, friendOf, PUNCH_COOLDOWN_MS, ROUGH_STREETS, VAULT_DOOR, districtAt, layoutFor, shopTradeOf, toWorld } from '@byzantine-council/shared/city';
 import { canStand } from '@byzantine-council/shared/pathfinding';
-import { MemoryProfileStore } from '../apps/server/src/profile/store.js';
+import { MemoryProfileStore, type ProfileData } from '../apps/server/src/profile/store.js';
+import { profileIdFromCookieHeader } from '../apps/server/src/profile/session.js';
+import { HARDWARE_WALLET_ID, walletFromAmount } from '@byzantine-council/shared/economy';
 import { matchMaker } from '@colyseus/core';
 import { SHOTS, check, checkNoErrors, collectErrors, finish, openRig, type Rig } from './harness.js';
 
@@ -40,7 +42,9 @@ async function enter(browser: Browser, name: string, viewport: { width: number; 
 }
 
 async function main(): Promise<void> {
-  const game = createGameServer({ allowedOrigins: new Set([WEB]), ipPolicy: { trustedProxies: new Set() }, maxSeatsPerIp: 16, gracefullyShutdown: false, profiles: { store: new MemoryProfileStore(), keys: { current: randomBytes(32), previous: null, secure: false } } });
+  const store = new MemoryProfileStore();
+  const keys = { current: randomBytes(32), previous: null, secure: false };
+  const game = createGameServer({ allowedOrigins: new Set([WEB]), ipPolicy: { trustedProxies: new Set() }, maxSeatsPerIp: 16, gracefullyShutdown: false, profiles: { store, keys } });
   let rig: Rig | undefined;
   try {
     await game.listen(GAME_PORT, '127.0.0.1');
@@ -109,10 +113,12 @@ async function main(): Promise<void> {
         ['shop', 'shop', shops[0]],
         ['shop', 'shop-cafe', shops.find((d) => shopTradeOf(d.building.seed) === 'cafe')],
         ['shop', 'shop-barber', shops.find((d) => shopTradeOf(d.building.seed) === 'barber')],
+        ['electronics', 'electronics', BUILDING_DOORS.find((d) => d.room === 'electronics')],
         ['mintHall', 'mint-hall', BUILDING_DOORS.find((d) => d.room === 'mintHall')],
         ['hospital', 'hospital', BUILDING_DOORS.find((d) => d.room === 'hospital')],
         ['flat', 'flat', flats[0]],
-        ['flat', 'flat-2', flats[5]],
+        ['friendHome', 'friend-teo', BUILDING_DOORS.find((d) => friendOf(d.building.seed) === 'teo')],
+        ['friendHome', 'friend-ivy', BUILDING_DOORS.find((d) => friendOf(d.building.seed) === 'ivy')],
         ['cityHall', 'city-hall', BUILDING_DOORS.find((d) => d.room === 'cityHall')],
         ['chapel', 'chapel', BUILDING_DOORS.find((d) => d.room === 'chapel')],
         ['arcade', 'arcade', BUILDING_DOORS.find((d) => d.room === 'arcade')],
@@ -122,6 +128,17 @@ async function main(): Promise<void> {
         ['mandir', 'mandir', BUILDING_DOORS.find((d) => d.room === 'mandir' && d.building.district === 'signet')],
         ['mandir', 'mandir-shore', BUILDING_DOORS.find((d) => d.room === 'mandir' && d.building.district === 'shallows')],
       ] as const;
+      const rookCookie = (await rook.context().cookies()).find((c) => c.name === 'bc_guest');
+      const rookId = rookCookie === undefined ? null : profileIdFromCookieHeader(keys, `bc_guest=${rookCookie.value}`, Date.now());
+      const seed = async (fn: (d: ProfileData) => ProfileData): Promise<void> => {
+        if (rookId !== null) await store.change(rookId, null, Date.now(), (d) => ({ data: fn(d), result: null }));
+      };
+      const notes = (amount: number): number[] => {
+        const w = walletFromAmount(amount);
+        return w.ok ? [...w.value] : [];
+      };
+      check(rookId !== null, 'Rook has a guest profile to keep savings on');
+      await seed((d) => ({ ...d, wallet: notes(4_900), savings: { cold: 0, held: 300 } }));
       for (const [kind, name, door] of visits) {
         if (door === undefined) continue;
         walker.x = door.at.x;
@@ -129,10 +146,12 @@ async function main(): Promise<void> {
         await rook.waitForTimeout(900);
         const offered = await rook.isVisible('#city-door');
         const doorLabel = (await rook.textContent('#city-door')) ?? '';
-        if (name === 'shop' || name === 'fish-hall') await rook.screenshot({ path: `${INTERIOR_SHOTS}${name === 'shop' ? 'door-sign' : 'fish-hall-door'}.png` });
+        if (name === 'shop' || name === 'fish-hall' || name === 'electronics') await rook.screenshot({ path: `${INTERIOR_SHOTS}${name === 'shop' ? 'door-sign' : `${name}-door`}.png` });
         await rook.keyboard.press('e');
         check(offered && (await indoors(rook, true)), `the ${kind} door offers a way in and takes Rook inside`);
-        check(doorLabel.includes(buildingName(door.building.seed)), `the ${kind} door names the building (${doorLabel})`);
+        const friend = friendOf(door.building.seed);
+        if (friend === null) check(doorLabel.includes(buildingName(door.building.seed)), `the ${kind} door names the building (${doorLabel})`);
+        else check(doorLabel.includes(HOMES_TUNING.friends[friend].name), `the ${friend} home door names the friend (${doorLabel})`);
         await rook.waitForTimeout(400);
         check(((await rook.textContent('#city-district')) ?? '') === buildingName(door.building.seed), `inside, the HUD names ${buildingName(door.building.seed)}`);
         if (name === 'shop') {
@@ -209,7 +228,30 @@ async function main(): Promise<void> {
           check(await rook.waitForSelector('#progress', { state: 'hidden', timeout: 3000 }).then(() => true).catch(() => false), `Escape closes the quests from ${label}`);
           await rook.waitForTimeout(300);
         };
+        if (friend !== null) {
+          check((await standOn('friend')).startsWith('Chat'), `${HOMES_TUNING.friends[friend].name} is home and offers a chat`);
+          await rook.keyboard.press('e');
+          const said = await rook.waitForSelector('#pick:not([hidden])', { timeout: 5000 }).then(() => rook.textContent('#pick')).catch(() => '');
+          check((said ?? '').includes(HOMES_TUNING.friends[friend].name) && (said ?? '').length > 30, `${HOMES_TUNING.friends[friend].name} says something`);
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}${name}-chat.png` });
+          await rook.click('#pick .pick-option');
+          await rook.waitForTimeout(300);
+          check(((await rook.textContent('#pick')) ?? '') !== said, 'keep chatting brings a new line');
+          await rook.keyboard.press('Escape');
+          await rook.waitForTimeout(300);
+        }
         if (name === 'flat') {
+          check((await standOn('keys')).startsWith('Hardware wallet'), 'home has a desk for the hardware wallet');
+          await rook.keyboard.press('e');
+          const desk = await rook.waitForSelector('#pick:not([hidden])', { timeout: 5000 }).then(() => rook.textContent('#pick')).catch(() => '');
+          check((desk ?? '').includes('Save 500'), `the desk offers to save eSats onto the hardware wallet (${(desk ?? '').slice(0, 80)})`);
+          await rook.click('#pick .pick-option');
+          check(await toasted('500 sats are on your hardware wallet'), 'saving moves sats onto the hardware wallet');
+          await rook.waitForTimeout(300);
+          check(((await rook.textContent('#city-saved')) ?? '').includes('Hardware wallet 500'), 'the HUD shows the sats on the hardware wallet');
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}home-key-desk.png` });
+          await rook.keyboard.press('Escape');
+          await rook.waitForTimeout(300);
           check((await standOn('bed')).startsWith('Rest'), 'the bed offers a rest');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-bed.png` });
           await rook.keyboard.press('e');
@@ -263,6 +305,29 @@ async function main(): Promise<void> {
           check(await rook.isVisible('#city-deposit'), 'the Mint Hall counter takes deposits');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}mint-counter.png` });
           walker.pocket = 0;
+          await rook.waitForTimeout(500);
+          check((await rook.textContent('#city-shop'))?.startsWith('Savings at the Mint') === true, 'the Mint counter offers savings once the pocket is empty');
+          await rook.keyboard.press('e');
+          const held = await rook.waitForSelector('#pick:not([hidden])', { timeout: 5000 }).then(() => rook.textContent('#pick')).catch(() => '');
+          check((held ?? '').includes('holding 300'), `the Mint says what it is holding (${(held ?? '').slice(0, 80)})`);
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}mint-savings.png` });
+          await rook.click('#pick .pick-option');
+          check(await toasted('The Mint paid 100 sats'), 'collecting takes only what fits under the eSats cap');
+          check(((await rook.textContent('#city-esats')) ?? '').startsWith('5,000'), 'the HUD shows eSats at its cap');
+          check(((await rook.textContent('#city-saved')) ?? '').includes('200'), 'the HUD shows what the Mint still holds');
+          await rook.keyboard.press('Escape');
+          await rook.waitForTimeout(300);
+          await seed((d) => ({ ...d, owned: [...d.owned, HARDWARE_WALLET_ID] }));
+        }
+        if (name === 'electronics') {
+          check((await standOn('counter')).includes('Keystone Electronics'), 'the electronics store counter is named for the store');
+          await rook.keyboard.press('e');
+          const open = await rook.waitForSelector('#shop:not([hidden])', { timeout: 5000 }).then(() => true).catch(() => false);
+          check(open && ((await rook.textContent('#shop-items')) ?? '').includes('Hardware wallet'), 'Keystone Electronics sells a hardware wallet');
+          check(((await rook.textContent('#shop-items')) ?? '').includes('1,000') || ((await rook.textContent('#shop-items')) ?? '').includes('1000'), 'the hardware wallet costs 1,000 sats');
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}electronics-counter.png` });
+          await rook.keyboard.press('Escape');
+          await rook.waitForSelector('#shop', { state: 'hidden', timeout: 3000 }).catch(() => undefined);
         }
         const doActivity = async (): Promise<void> => {
           await rook.waitForSelector('#pick-cook:not([hidden])', { timeout: 3000 }).catch(() => undefined);
@@ -340,6 +405,17 @@ async function main(): Promise<void> {
           daniBody.y = out.y;
           check(await indoors(dani, false), 'Dani walks out through the doorway');
         }
+      }
+      const locked = LOCKED_DOORS[0];
+      if (locked !== undefined) {
+        walker.x = locked.at.x;
+        walker.y = locked.at.y;
+        await rook.waitForTimeout(900);
+        check(((await rook.textContent('#city-door')) ?? '').includes('Private home'), 'any other house shows a private, locked door');
+        await rook.keyboard.press('e');
+        check(await rook.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some((n) => n.textContent.includes('locked')), undefined, { timeout: 4000 }).then(() => true).catch(() => false), 'trying a locked house says it is somebody else’s home');
+        check(!(await indoors(rook, true)), 'a locked house never lets Rook in');
+        await rook.screenshot({ path: `${INTERIOR_SHOTS}locked-home.png` });
       }
       walker.x = 61.5;
       walker.y = 96.5;

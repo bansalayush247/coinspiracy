@@ -19,7 +19,9 @@ interface Pt {
 }
 
 const S = ART_SCALE;
-const WALL_H: Readonly<Record<RoomKind, number>> = { shop: 120, mintHall: 136, hospital: 120, flat: 112, cityHall: 140, chapel: 148, arcade: 112, fishMarket: 116, office: 112, temple: 136, mandir: 140 };
+// A friend's home is furnished and painted like the guardian's own.
+const artRoom = (room: RoomKind): RoomKind => (room === 'friendHome' ? 'flat' : room);
+const WALL_H: Readonly<Record<RoomKind, number>> = { friendHome: 112, electronics: 120, shop: 120, mintHall: 136, hospital: 120, flat: 112, cityHall: 140, chapel: 148, arcade: 112, fishMarket: 116, office: 112, temple: 136, mandir: 140 };
 const WALL_T = 0.2;
 const STUB_H = 18;
 const STUB_T = 0.24;
@@ -1685,7 +1687,8 @@ function drawDecor(g: G, d: Decor, room: RoomKind, h: number, look: WallLook, ra
  * coordinates (tile (0,0) at the Graphics' origin). The back walls rise out of sight and the building's own front runs
  * on past the room's sides and below its floor, all fading into `roomBackdrop`, so no empty space shows round the room.
  */
-export function drawRoomShell(floor: G, backWalls: G, frontStub: G, layout: RoomLayout, room: RoomKind, seed: number): void {
+export function drawRoomShell(floor: G, backWalls: G, frontStub: G, layout: RoomLayout, kind: RoomKind, seed: number): void {
+  const room = artRoom(kind);
   const rand = rng((seed * 48271 + 11) >>> 0);
   const h = WALL_H[room];
   const x1 = layout.w - 1;
@@ -1831,7 +1834,8 @@ function exteriorOf(layout: RoomLayout, room: RoomKind): number {
 }
 
 /** The deep tone round a room while you are inside it, from its own walls and floor; the camera's background is set to it so the edges of the view read as more of the building. */
-export function roomBackdrop(layout: RoomLayout, room: RoomKind): number {
+export function roomBackdrop(layout: RoomLayout, kind: RoomKind): number {
+  const room = artRoom(kind);
   const special = roomWallLook(layout, room);
   const plain = layout.wall === 'brick' ? 0xb0603f : layout.wall === 'panel' ? 0x8a5a3a : layout.wall === 'stone' ? 0xb4a68e : room === 'hospital' ? 0x8fc7bd : room === 'flat' ? 0xa89488 : 0xc77f5a;
   const wall = special === null ? plain : room === 'fishMarket' ? special.upper : special.lower;
@@ -5484,7 +5488,8 @@ function deepastambha(g: G, f: Furniture, layout: RoomLayout): void {
 }
 
 /** One piece of furniture, drawn in room-local tile coordinates like the shell; `layout` is the room it stands in, so it can face its wall and keep its light on the floor. */
-export function drawPiece(g: G, f: Furniture, layout: RoomLayout, room: RoomKind, seed: number): void {
+export function drawPiece(g: G, f: Furniture, layout: RoomLayout, kind: RoomKind, seed: number): void {
+  const room = artRoom(kind);
   const rand = pieceRand(f, seed);
   const trade: Trade = room === 'shop' ? shopTradeOf(seed) : null;
   switch (f.piece) {
@@ -5531,6 +5536,7 @@ export function drawPiece(g: G, f: Furniture, layout: RoomLayout, room: RoomKind
       bench(g, f, layout, room);
       return;
     case 'desk':
+    case 'keyDesk':
       desk(g, f, layout, room, rand);
       return;
     case 'hospitalBed':
@@ -5587,6 +5593,8 @@ export function drawPiece(g: G, f: Furniture, layout: RoomLayout, room: RoomKind
       return;
     case 'rangoli':
       rangoli(g, f, rand);
+      return;
+    case 'host':
       return;
   }
 }

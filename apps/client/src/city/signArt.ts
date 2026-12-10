@@ -170,7 +170,10 @@ function planFor(door: Door): Plan {
       return { faces: [south(mid - 1.3, y1 + 0.02, 86, 2.6, 30, 0.05, S.fish.edge, true, fishBoard(name))] };
     case 'office':
       return { faces: [south(mid - 1.45, y1, 69, 2.9, 20, 0.03, S.brass.edge, true, brassPlate(name, 16))] };
+    case 'electronics':
+      return { faces: [south(mid - 1.7, y1 + 0.02, 72, 3.4, 20, 0.04, S.neon.edge, true, neonBoard(name))] };
     case 'flat':
+    case 'friendHome':
       return homePlan(name, b.kind === 'mansion', mid, x1, y1);
   }
 }

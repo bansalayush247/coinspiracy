@@ -6,7 +6,6 @@ import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
 import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, PLAYER_RADIUS, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, isBlocked, stepMovement, uniqueNickname, type CitadelMap, type RandomSource } from '@byzantine-council/shared';
 import { findPath } from '@byzantine-council/shared/pathfinding';
-import { credit } from '@byzantine-council/shared/economy';
 import { LOOK_GAP_MS, dress } from '../hub/look.js';
 import { dayFor } from '@byzantine-council/shared/progression';
 import {
@@ -86,9 +85,15 @@ import {
   type Fighter,
   type PunchLine,
   DOOR_TUNING,
+  MY_HOME,
+  SavingsPayloadSchema,
+  type SavingsPayload,
+  type SavingsReason,
+  type SavingsResult,
   atExit,
   doorAt,
   doorBySeed,
+  lockedDoorAt,
   layoutFor,
   roomMap,
   roomSpawn,
@@ -110,7 +115,8 @@ import { InputQueue, type MoveInput } from '../inputQueue.js';
 import { log } from '../logger.js';
 import { roomPolicy } from '../policy.js';
 import { profileIdFromCookieHeader } from '../profile/session.js';
-import { loadProfile } from '../profile/store.js';
+import { loadProfile, ownsHardware, payCapped, savingsOf } from '../profile/store.js';
+import { balanceOf, collectHeld, saveToHardware, spendFromHardware, withdrawHeld } from '@byzantine-council/shared/economy';
 import { holdSeat } from '../scaling/index.js';
 
 interface Auth {
@@ -288,6 +294,9 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     }),
     rest: validate(NoPayloadSchema, (client: CityClient) => {
       this.#rest(client.sessionId, Date.now());
+    }),
+    savings: validate(SavingsPayloadSchema, (client: CityClient, payload: SavingsPayload) => {
+      void this.#moveSavings(client.sessionId, payload);
     }),
     refreshLook: validate(NoPayloadSchema, (client: CityClient) => {
       const sim = this.#sims.get(client.sessionId);
@@ -526,7 +535,8 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
   }
 
   // In through the door the guardian stands at: not while down, driving, busy at the vault, just through a door, or
-  // just hit (a door is no escape from a fight), and not into a full room. A house is the guardian's own flat.
+  // just hit (a door is no escape from a fight), and not into a full room. A home (the guardian's own or a friend's) is
+  // a private copy for each guardian; every other house is locked.
   #enter(sessionId: string, now: number): void {
     const sim = this.#sims.get(sessionId);
     const me = this.state.players.get(sessionId);
@@ -541,8 +551,8 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       return;
     }
     const door = doorAt(me);
-    const flat = door?.room === 'flat';
-    const place = door === null ? '' : flat ? `flat:${sessionId}:${String(door.building.seed)}` : `b:${String(door.building.seed)}`;
+    const flat = door?.room === 'flat' || door?.room === 'friendHome';
+    const place = door === null ? '' : flat ? `home:${sessionId}:${String(door.building.seed)}` : `b:${String(door.building.seed)}`;
     const crowd = [...this.#sims.values()].filter((s) => s.place === place).length;
     const refused: DoorReason | null = me.down || sim.knockedOutUntil > now
       ? 'down'
@@ -553,7 +563,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
           : now - sim.lastHitMs < DOOR_TUNING.hitLockMs
             ? 'fighting'
             : door === null
-              ? 'notAtDoor'
+              ? lockedDoorAt(me) === null ? 'notAtDoor' : 'locked'
               : !flat && crowd >= DOOR_TUNING.maxOccupants
                 ? 'full'
                 : null;
@@ -949,6 +959,71 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
   }
 
   // Inside the Mint Hall at its counter, where a deposit is taken just as at the hall's walls.
+  // Moves sats between eSats, the hardware wallet and the Mint's hold. The desk at home moves to and from the device;
+  // the Mint counter (or the vault door) pays out what the Mint holds. One move at a time per guardian, through the
+  // profile store, so a double tap can never move the same sats twice.
+  async #moveSavings(sessionId: string, payload: SavingsPayload): Promise<void> {
+    const sim = this.#sims.get(sessionId);
+    const me = this.state.players.get(sessionId);
+    if (sim === undefined || me === undefined) return;
+    sim.lastActiveMs = Date.now();
+    const answer = (reason: SavingsReason, moved = 0, view = { balance: 0, cold: 0, held: 0 }): void => {
+      const result: SavingsResult = { op: payload.op, reason, moved, ...view };
+      sim.client.send(CITY_MESSAGES.SAVINGS, result);
+    };
+    const atDesk = me.inside === MY_HOME.seed && sim.room !== null && spotAt(me, sim.room.layout)?.kind === 'keys';
+    const atMint = atVault(me) || this.#atTeller(sim, me);
+    const here = payload.op === 'save' || payload.op === 'spend' ? atDesk : atMint;
+    const profiles = roomPolicy().profiles;
+    const refused: SavingsReason | null = sim.depositing
+      ? 'busy'
+      : me.down || me.car !== '' || !here
+        ? 'notHere'
+        : (payload.op === 'save' || payload.op === 'spend') && payload.amount === undefined
+          ? 'invalidAmount'
+          : profiles === null || sim.profileId === null
+            ? 'noProfile'
+            : null;
+    if (refused !== null || profiles === null || sim.profileId === null) {
+      answer(refused ?? 'noProfile');
+      return;
+    }
+    sim.depositing = true;
+    try {
+      const amount = payload.amount ?? 0;
+      const out = await profiles.store.change<{ reason: SavingsReason; moved: number; view: { balance: number; cold: number; held: number } }>(
+        sim.profileId,
+        `savings:${randomBytes(12).toString('base64url')}`,
+        Date.now(),
+        (data) => {
+          const savings = savingsOf(data);
+          const hw = ownsHardware(data);
+          const moved =
+            payload.op === 'save'
+              ? saveToHardware(data.wallet, savings, amount, hw)
+              : payload.op === 'spend'
+                ? spendFromHardware(data.wallet, savings, amount, hw)
+                : payload.op === 'collect'
+                  ? collectHeld(data.wallet, savings)
+                  : withdrawHeld(data.wallet, savings, hw);
+          if (!moved.ok) {
+            const reason: SavingsReason = moved.error === 'invalidWallet' ? 'error' : moved.error;
+            return { data, result: { reason, moved: 0, view: { balance: balanceOf(data.wallet), ...savings } } };
+          }
+          const next = { ...data, wallet: moved.value.wallet, savings: moved.value.savings };
+          return { data: next, result: { reason: 'done', moved: moved.value.moved, view: { balance: balanceOf(next.wallet), ...moved.value.savings } } };
+        },
+      );
+      if (out.ok) answer(out.result.reason, out.result.moved, out.result.view);
+      else answer('error');
+    } catch (error) {
+      log.error('savings move failed', error, { roomId: this.roomId });
+      answer('error');
+    } finally {
+      sim.depositing = false;
+    }
+  }
+
   #atTeller(sim: Sim, me: CityPlayer): boolean {
     return sim.room !== null && doorBySeed(me.inside)?.room === 'mintHall' && spotAt(me, sim.room.layout)?.kind === 'counter';
   }
@@ -977,8 +1052,8 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     const player = this.state.players.get(sessionId);
     if (sim === undefined || player === undefined) return;
     sim.lastActiveMs = Date.now();
-    const answer = (reason: DepositReason, paid: number, kept: number, today: number): void => {
-      const result: DepositResult = { paid, kept, reason, today, limit: VAULT_DAILY_LIMIT };
+    const answer = (reason: DepositReason, paid: number, kept: number, today: number, held = 0): void => {
+      const result: DepositResult = { paid, kept, reason, today, limit: VAULT_DAILY_LIMIT, held };
       sim.client.send(CITY_MESSAGES.VAULT, result);
     };
     const pocket = player.pocket ?? 0;
@@ -999,21 +1074,22 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     sim.depositing = true;
     player.pocket = 0;
     let paid = 0;
+    let held = 0;
     let today = 0;
     let reason: DepositReason = 'error';
     try {
       const now = Date.now();
-      const out = await profiles.store.change<{ paid: number; today: number; reason: DepositReason }>(sim.profileId, `vault:${randomBytes(12).toString('base64url')}`, now, (data) => {
+      const out = await profiles.store.change<{ paid: number; held: number; today: number; reason: DepositReason }>(sim.profileId, `vault:${randomBytes(12).toString('base64url')}`, now, (data) => {
         const day = dayFor(data.progress.day, now);
         const before = day.vault ?? 0;
         const amount = depositable(pocket, before);
-        if (amount === 0) return { data, result: { paid: 0, today: before, reason: 'dailyLimit' } };
-        const fee = credit(data.wallet, amount);
-        if (!fee.ok) return { data, result: { paid: 0, today: before, reason: 'walletFull' } };
+        if (amount === 0) return { data, result: { paid: 0, held: 0, today: before, reason: 'dailyLimit' } };
+        const fee = payCapped(data, amount);
+        if (fee === null || fee.paid + fee.held < amount) return { data, result: { paid: 0, held: 0, today: before, reason: 'walletFull' } };
         const progress = { ...data.progress, day: { ...day, vault: before + amount } };
-        return { data: { ...data, wallet: fee.value.wallet, progress }, result: { paid: amount, today: before + amount, reason: 'paid' } };
+        return { data: { ...fee.data, progress }, result: { paid: amount, held: fee.held, today: before + amount, reason: 'paid' } };
       });
-      if (out.ok) ({ paid, today, reason } = out.result);
+      if (out.ok) ({ paid, held, today, reason } = out.result);
     } catch (error) {
       log.error('vault deposit failed', error, { roomId: this.roomId });
     } finally {
@@ -1025,7 +1101,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     const fits = Math.min(back, MAX_POCKET - (still.pocket ?? 0));
     still.pocket = (still.pocket ?? 0) + fits;
     if (back > fits) this.#addDrop(still.x, still.y, back - fits, Date.now(), false);
-    answer(reason, paid, back, today);
+    answer(reason, paid, back, today, held);
   }
 
   // For tests: clear the street toughs away and keep them away.

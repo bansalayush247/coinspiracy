@@ -11,7 +11,8 @@ export const OPTIONAL_SLOTS = Object.freeze(['beard', 'hat', 'shades', 'board'] 
 export type OptionalSlot = (typeof OPTIONAL_SLOTS)[number];
 
 // Food is a consumable category, never a slot.
-export const ITEM_CATEGORIES = Object.freeze([...COSMETIC_SLOTS, 'food'] as const);
+// Gear is owned once and kept, but never worn: the hardware wallet.
+export const ITEM_CATEGORIES = Object.freeze([...COSMETIC_SLOTS, 'food', 'gear'] as const);
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 
 /** The stalls along Beach Town's boardwalk, each with its booth and courier runs. */
@@ -19,7 +20,7 @@ export const BEACH_SHOP_IDS = Object.freeze(['tailor', 'barber', 'hats', 'surf',
 /** A Beach Town stall. */
 export type BeachShopId = (typeof BEACH_SHOP_IDS)[number];
 /** Every shop that sells: Beach Town's stalls and the Port Concord shops with wares of their own. */
-export const SHOP_IDS = Object.freeze([...BEACH_SHOP_IDS, 'fish-market'] as const);
+export const SHOP_IDS = Object.freeze([...BEACH_SHOP_IDS, 'fish-market', 'electronics'] as const);
 export type ShopId = (typeof SHOP_IDS)[number];
 
 export interface ShopInfo {
@@ -124,6 +125,7 @@ const ITEM_SPECS = [
   { id: 'food:fishcake', name: 'Fishcakes', shop: 'fish-market', price: 45, swatch: '#E8B87A' },
   { id: 'food:grilled-fish', name: 'Grilled fish', shop: 'fish-market', price: 70, swatch: '#C98A4E' },
   { id: 'food:chowder', name: 'Harbour chowder', shop: 'fish-market', price: 55, swatch: '#F2E2C0' },
+  { id: 'gear:hardware-wallet', name: 'Hardware wallet', shop: 'electronics', price: 1000, swatch: '#3F4E63' },
   // Match rewards, never sold.
   { id: 'outfit:genesis', name: 'Genesis Robe', reward: 'firstMatch', colors: ['#3A3348', '#221D2C', '#FFD27A'] },
   { id: 'hat:threshold', name: 'Threshold Crown', reward: 'honestWin', colors: ['#FFD27A', '#B8903A'] },
@@ -153,7 +155,9 @@ const ITEM_SPECS = [
 
 export type ItemId = (typeof ITEM_SPECS)[number]['id'];
 export type FoodId = Extract<ItemId, `food:${string}`>;
-export type CosmeticId = Exclude<ItemId, FoodId>;
+/** Gear: owned once and kept, never worn. */
+export type GearId = Extract<ItemId, `gear:${string}`>;
+export type CosmeticId = Exclude<ItemId, FoodId | GearId>;
 export type CosmeticIdIn<S extends CosmeticSlot> = Extract<CosmeticId, `${S}:${string}`>;
 
 export interface CatalogItem {
@@ -195,14 +199,17 @@ export const SHOPS: readonly ShopInfo[] = deepFreeze([
   { id: 'pupusa-stand', name: 'Pupusa Stand', sells: 'Pupusas fresh off the griddle', color: '#FF9A6A' },
   { id: 'coconut-stand', name: 'Coconut Stand', sells: 'Ice-cold coconuts', color: '#A8DDA0' },
   { id: 'fish-market', name: 'Fish Hall', sells: 'Fishcakes, grilled fish and harbour chowder', color: '#5FA8C8' },
+  { id: 'electronics', name: 'Keystone Electronics', sells: 'Hardware wallets for keeping savings off the Mint', color: '#4F7FA8' },
 ]);
 
 export const CATALOG: readonly CatalogItem[] = Object.freeze(ITEM_SPECS.map((spec) => buildItem(spec)));
 
 export const ITEM_IDS: readonly ItemId[] = Object.freeze(ITEM_SPECS.map((spec) => spec.id));
 export const COSMETIC_IDS: readonly CosmeticId[] = Object.freeze(
-  ITEM_IDS.filter((id): id is CosmeticId => !id.startsWith('food:')),
+  ITEM_IDS.filter((id): id is CosmeticId => !id.startsWith('food:') && !id.startsWith('gear:')),
 );
+/** Every piece of gear sold. */
+export const GEAR_IDS: readonly GearId[] = Object.freeze(ITEM_IDS.filter((id): id is GearId => id.startsWith('gear:')));
 export const FOOD_IDS: readonly FoodId[] = Object.freeze(ITEM_IDS.filter((id): id is FoodId => id.startsWith('food:')));
 
 // Maps, not plain objects, so hostile keys such as '__proto__' find nothing.
@@ -249,8 +256,8 @@ export type Look = Readonly<z.infer<typeof LookSchema>>;
 
 // Stored list of cosmetics a profile owns beyond the defaults.
 export const OwnedCosmeticsSchema = z
-  .array(CosmeticIdSchema)
-  .max(COSMETIC_IDS.length)
+  .array(z.enum([...COSMETIC_IDS, ...GEAR_IDS]))
+  .max(COSMETIC_IDS.length + GEAR_IDS.length)
   .refine((ids) => new Set(ids).size === ids.length, 'duplicate cosmetic');
 
 export const DEFAULT_LOOK: Look = Object.freeze({
@@ -285,12 +292,17 @@ export function isFoodId(id: unknown): id is FoodId {
 
 export function isCosmeticId(id: unknown): id is CosmeticId {
   const category = getItem(id)?.category;
-  return category !== undefined && category !== 'food';
+  return category !== undefined && category !== 'food' && category !== 'gear';
 }
 
-// Cosmetics go into a wardrobe; food is eaten and never owned.
-export function isOwnable(id: unknown): id is CosmeticId {
-  return isCosmeticId(id);
+/** Whether an id is a piece of gear: owned once, never worn. */
+export function isGearId(id: unknown): id is GearId {
+  return getItem(id)?.category === 'gear';
+}
+
+// Cosmetics go into a wardrobe and gear is kept; food is eaten and never owned.
+export function isOwnable(id: unknown): id is CosmeticId | GearId {
+  return isCosmeticId(id) || isGearId(id);
 }
 
 export function isConsumable(id: unknown): id is FoodId {
@@ -305,7 +317,7 @@ export function slotOf(id: CosmeticId): CosmeticSlot;
 export function slotOf(id: unknown): CosmeticSlot | null;
 export function slotOf(id: unknown): CosmeticSlot | null {
   const category = categoryOf(id);
-  return category === null || category === 'food' ? null : category;
+  return category === null || category === 'food' || category === 'gear' ? null : category;
 }
 
 // Shop price in sats, or null for reward items and unknown ids.

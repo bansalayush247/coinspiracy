@@ -1,6 +1,6 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_DOORS, CITY_MESSAGES, CITY_ROOM, CityState, DOOR_TUNING, DepositResultSchema, DoorResultSchema, MAX_HEALTH, ROUGH_STREETS, RestResultSchema, isIndoors, layoutFor, toWorld, type DepositResult, type DoorResult, type RestResult, type RoomSpot } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, CITY_MESSAGES, LOCKED_DOORS, CITY_ROOM, CityState, DOOR_TUNING, DepositResultSchema, DoorResultSchema, MAX_HEALTH, ROUGH_STREETS, RestResultSchema, isIndoors, layoutFor, toWorld, type DepositResult, type DoorResult, type RestResult, type RoomSpot } from '@byzantine-council/shared/city';
 import type { CityRoom } from '../src/city/CityRoom.js';
 import { sdk, startServer, waitFor } from './helpers.js';
 
@@ -20,6 +20,7 @@ afterAll(async () => {
 const doorsOf = (room: string): (typeof BUILDING_DOORS)[number][] => BUILDING_DOORS.filter((d) => d.room === room);
 const [shopA, shopB] = doorsOf('shop');
 const [house] = doorsOf('flat');
+const [friendHouse] = doorsOf('friendHome');
 const [hospital] = doorsOf('hospital');
 const [mintHall] = doorsOf('mintHall');
 const [chapel] = doorsOf('chapel');
@@ -111,6 +112,32 @@ describe('walk-in buildings', () => {
     await sleep(300);
     expect(a.client.state.players.has(b.client.sessionId)).toBe(false);
     expect(b.client.state.players.has(a.client.sessionId)).toBe(false);
+  });
+
+  it('gives every guardian their own copy of a friend\'s home too', async () => {
+    const a = await walkIn('Ana');
+    const b = await walkIn('Bo');
+    a.standAt(friendHouse);
+    b.standAt(friendHouse);
+    a.client.send('enter');
+    b.client.send('enter');
+    await waitFor(() => a.doors.length === 1 && b.doors.length === 1, 'both inside');
+    expect(a.doors[0]?.ok && b.doors[0]?.ok).toBe(true);
+    expect(a.me.inside).toBe(friendHouse?.building.seed);
+    await sleep(300);
+    expect(a.client.state.players.has(b.client.sessionId)).toBe(false);
+  });
+
+  it('keeps every other house locked: somebody else\'s private home', async () => {
+    const a = await walkIn('Ana');
+    const locked = LOCKED_DOORS[0];
+    if (locked === undefined) throw new Error('no locked door');
+    a.me.x = locked.at.x;
+    a.me.y = locked.at.y;
+    a.client.send('enter');
+    await waitFor(() => a.doors.length === 1, 'answered');
+    expect(a.doors[0]).toMatchObject({ ok: false, reason: 'locked' });
+    expect(a.me.inside).toBe(0);
   });
 
   it('refuses away from a door, too soon after the last trip, and just after being hit', async () => {

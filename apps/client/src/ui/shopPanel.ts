@@ -24,7 +24,7 @@ export interface ShopHost {
   readonly onWorn?: () => void;
 }
 
-const slotOf = (item: CatalogItem): CosmeticSlot | null => (item.category === 'food' ? null : item.category);
+const slotOf = (item: CatalogItem): CosmeticSlot | null => (item.category === 'food' || item.category === 'gear' ? null : item.category);
 const withItem = (look: Look, item: CatalogItem): Look => {
   const slot = slotOf(item);
   return slot === null ? look : { ...look, [slot]: item.id };
@@ -106,7 +106,7 @@ export class ShopPanel {
       const price = item.source.price;
       const trying = this.#trying?.id === item.id;
       const wearable = slotOf(item) !== null;
-      const have = wearable && ownsItem(owned, item.id);
+      const have = (wearable || item.category === 'gear') && ownsItem(owned, item.id);
       const row = h('div', `shop-item${trying ? ' trying' : ''}${have ? ' owned' : ''}`);
       const info = h('div', 'shop-item-info');
       const swatch = h('span', 'swatch');
@@ -231,6 +231,11 @@ export class ShopPanel {
     }
     audio.play('coin');
     host.onProfile(next);
+    if (b.item.category === 'gear') {
+      host.onToast(t('shop.hardwareBought'));
+      if (this.#host === host) this.open(shop, next, host);
+      return;
+    }
     if (slotOf(b.item) === null) {
       host.onToast(t('beach.enjoy', { name: b.item.name.toLowerCase() }));
       if (this.#host === host) this.open(shop, next, host);

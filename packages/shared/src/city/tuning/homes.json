@@ -1,0 +1,11 @@
+{
+  "homes": [
+    { "c0": 16, "r0": 92, "owner": "you" },
+    { "c0": 33, "r0": 99, "owner": "teo" },
+    { "c0": 14, "r0": 109, "owner": "ivy" }
+  ],
+  "friends": {
+    "teo": { "name": "Teo", "seat": 4, "hat": "hat:cap", "shades": "", "chats": 6 },
+    "ivy": { "name": "Ivy", "seat": 7, "hat": "hat:straw", "shades": "shades:classic", "chats": 6 }
+  }
+}

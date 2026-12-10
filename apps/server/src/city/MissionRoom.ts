@@ -5,7 +5,6 @@
 import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
 import { CLOSE_CODES, MovePayloadSchema, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, stepMovement, uniqueNickname, type RandomSource, type Vec2 } from '@byzantine-council/shared';
-import { credit } from '@byzantine-council/shared/economy';
 import {
   AdvancePayloadSchema,
   CAUGHT_MS,
@@ -42,7 +41,7 @@ import { InputQueue, type MoveInput } from '../inputQueue.js';
 import { log } from '../logger.js';
 import { roomPolicy } from '../policy.js';
 import { profileIdFromCookieHeader } from '../profile/session.js';
-import type { ProfileData, ProfileStore } from '../profile/store.js';
+import { payCapped, type ProfileData, type ProfileStore } from '../profile/store.js';
 import { claimRoomCode, releaseRoomCode } from '../roomCodes.js';
 import { holdSeat } from '../scaling/index.js';
 import { CoinsRules } from './acts/coinsRules.js';
@@ -591,18 +590,11 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
       const out = await store.change<{ paid: number; first: boolean }>(profileId, `story:${act.id}:${this.roomId}:${profileId}`, Date.now(), (data) => {
         const before = data.progress.story?.[act.id];
         const first = before?.done !== true;
-        let wallet = data.wallet;
-        let paid = 0;
-        if (first) {
-          const fee = credit(wallet, act.rewardSats);
-          if (fee.ok) {
-            wallet = fee.value.wallet;
-            paid = act.rewardSats;
-          }
-        }
+        const fee = first ? payCapped(data, act.rewardSats) : null;
+        const paid = fee === null ? 0 : fee.paid + fee.held;
         const record = { done: true, honest: honest || before?.honest === true, marks };
         const progress = { ...data.progress, story: { ...data.progress.story, [act.id]: record } };
-        return { data: { ...data, wallet, progress }, result: { paid, first } };
+        return { data: { ...(fee?.data ?? data), progress }, result: { paid, first } };
       });
       return out.ok ? { reason: out.result.first ? 'paid' : 'replay', paid: out.result.paid, honest } : { reason: 'error', paid: 0, honest };
     } catch (error) {

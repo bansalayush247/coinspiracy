@@ -2,14 +2,14 @@
 // Responses never include the profile id, which lives only in the HTTP-only cookie.
 import { Router, json, type NextFunction, type Request, type Response } from 'express';
 import { cryptoRandom } from '@byzantine-council/shared';
-import { ItemIdSchema, LookSchema, NoteSelectionSchema, ShopIdSchema, balanceOf, checkLook, checkPurchase, payWithNotes, type Look } from '@byzantine-council/shared/economy';
+import { ItemIdSchema, LookSchema, NoteSelectionSchema, SPENDING_CAP, ShopIdSchema, balanceOf, checkLook, checkPurchase, payWithNotes, type Look, type SavingsView } from '@byzantine-council/shared/economy';
 import { z } from 'zod';
 import { RerollPayloadSchema, SelectFramePayloadSchema, SelectTitlePayloadSchema, rerollQuest, selectFrame, selectTitle, toProgressView, type TitleId } from '@byzantine-council/shared/progression';
 import { ipKey, requestIp } from '../clientIp.js';
 import { log } from '../logger.js';
 import { FixedWindowLimiter } from '../rateLimit.js';
 import { newProfileId, readCookie, setCookieHeader, signCookie, verifyCookie, type SessionKeys } from './session.js';
-import { loadProfile, type ProfileData, type ProfileStore } from './store.js';
+import { loadProfile, ownsHardware, savingsOf, type ProfileData, type ProfileStore } from './store.js';
 
 export interface ProfileRouterOptions {
   readonly store: ProfileStore;
@@ -34,6 +34,7 @@ export function profileSummary(data: ProfileData, nowMs: number) {
     look: data.look,
     owned: [...data.owned],
     progress: toProgressView(data.progress, nowMs),
+    savings: { ...savingsOf(data), cap: SPENDING_CAP, hardware: ownsHardware(data) } satisfies SavingsView,
   };
 }
 

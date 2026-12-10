@@ -54,7 +54,7 @@ describe('the Mint vault', () => {
     me.pocket = 120;
     client.send('deposit');
     await waitFor(() => results.length === 1, 'deposit answered');
-    expect(results[0]).toEqual({ paid: 120, kept: 0, reason: 'paid', today: 120, limit: VAULT_DAILY_LIMIT });
+    expect(results[0]).toEqual({ paid: 120, kept: 0, reason: 'paid', today: 120, limit: VAULT_DAILY_LIMIT, held: 0 });
     expect(me.pocket).toBe(0);
     expect(await balance(cookie)).toBe(500 + 120);
   });

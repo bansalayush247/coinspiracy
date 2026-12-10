@@ -7,7 +7,7 @@ const IDS = new Set(['id', 'go', 'then', 'if', 'unless', 'mark', 'who', 'face', 
 // Records whose values are all read by players, whatever their keys.
 const READ_RECORDS = new Set(['objectives', 'catchers', 'marks']);
 // Exports that are not story: the open city's names, room names and the join schema.
-const NOT_STORY = new Set(['CITY_DISTRICTS', 'TOUGH_NAMES', 'MissionJoinSchema', 'CITY_ROOM', 'MISSION_ROOM', 'SPEAKERS', 'ACT_IDS', 'CATCHER_IDS', 'FACES', 'STORY_PACING']);
+const NOT_STORY = new Set(['CITY_DISTRICTS', 'TOUGH_NAMES', 'MissionJoinSchema', 'CITY_ROOM', 'MISSION_ROOM', 'SPEAKERS', 'ACT_IDS', 'CATCHER_IDS', 'FACES', 'STORY_PACING', 'INTERIOR_TUNING', 'HOMES_TUNING', 'HOMES']);
 
 /** Every line the story can show a player, by the export it comes from, each listed once. */
 export function storyStrings(): Map<string, string[]> {

@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
 import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, stepMovement, uniqueNickname } from '@byzantine-council/shared';
-import { credit, type BeachShopId } from '@byzantine-council/shared/economy';
+import type { BeachShopId } from '@byzantine-council/shared/economy';
 import { LOOK_GAP_MS, dress } from './look.js';
 import {
   BEACH_MAP,
@@ -36,7 +36,7 @@ import { InputQueue, type MoveInput } from '../inputQueue.js';
 import { log } from '../logger.js';
 import { roomPolicy } from '../policy.js';
 import { profileIdFromCookieHeader } from '../profile/session.js';
-import { loadProfile } from '../profile/store.js';
+import { loadProfile, payCapped } from '../profile/store.js';
 import { pay } from '../profile/rewards.js';
 import { holdSeat } from '../scaling/index.js';
 
@@ -290,10 +290,10 @@ export class BeachRoom extends Room<{ state: HubState; client: BeachClient }> {
         const day = dayFor(data.progress.day, now);
         const today = day.courier ?? 0;
         if (today >= COURIER_DAILY_LIMIT) return { data, result: unpaid('dailyLimit', today) };
-        const fee = credit(data.wallet, job.reward);
-        if (!fee.ok) return { data, result: unpaid('walletFull', today) };
+        const fee = payCapped(data, job.reward);
+        if (fee === null || fee.paid + fee.held < job.reward) return { data, result: unpaid('walletFull', today) };
         const applied = applyCourierDelivery({ ...data.progress, day: { ...day, courier: today + 1 } }, now, height);
-        return { data: pay({ ...data, wallet: fee.value.wallet }, applied), result: { id: job.id, paid: job.reward, reason: 'paid', deliveredToday: today + 1, seals: [...applied.award.seals] } };
+        return { data: pay(fee.data, applied), result: { id: job.id, paid: job.reward, reason: 'paid', deliveredToday: today + 1, seals: [...applied.award.seals] } };
       });
       if (out.ok) return out.result;
       // This job's key is already spent: an earlier attempt paid it, so report it as paid, never retry.

@@ -1,7 +1,7 @@
 // The guest profile API. On the web the session lives in an HTTP-only cookie the page never sees (on Discord, a bearer
 // token from the host's sign-in); every response is validated before it reaches the UI.
 import { z } from 'zod';
-import { LookSchema } from '@byzantine-council/shared/economy';
+import { LookSchema, SavingsViewSchema } from '@byzantine-council/shared/economy';
 import { ProgressViewSchema } from '@byzantine-council/shared/progression';
 import { SEASON_PATH, SeasonReplySchema, type SeasonReply } from '@byzantine-council/shared/seasons';
 import type { PlatformNetwork } from '../platform/types.js';
@@ -14,6 +14,7 @@ export const ProfileSummarySchema = z.strictObject({
   look: LookSchema,
   owned: z.array(z.string().max(40)).max(200),
   progress: ProgressViewSchema,
+  savings: SavingsViewSchema,
 });
 export type ProfileSummary = z.infer<typeof ProfileSummarySchema>;
 

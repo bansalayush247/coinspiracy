@@ -1,10 +1,12 @@
 // Walk-in buildings: which ones open, where their doors are, and the rooms inside. A room sits far off the city map,
 // so nothing on the street (fights, coin piles, cars, toughs) can reach anyone inside, and the server sends a guardian
-// inside only to the others in the same place. Houses are each guardian's own private flat.
+// inside only to the others in the same place. Only three houses open: the guardian's own home and two friends'
+// homes (see homes.ts); every other house is somebody's private home and stays locked.
 import { z } from 'zod';
 import { isBlocked, tileAt, type CitadelMap, type Vec2 } from '../map.js';
 import { PLAYER_RADIUS, stepMovement } from '../movement.js';
 import { BUILDING_KINDS, CITY_BUILDINGS, CITY_MAP, DISTRICT_IDS, type BuildingKind, type CityBuilding } from './map.js';
+import { homeOwnerOf } from './homes.js';
 import type { ShopId } from '../economy/catalog.js';
 import raw from './tuning/interiors.json' with { type: 'json' };
 
@@ -19,11 +21,11 @@ export function shopTradeOf(seed: number): ShopTrade {
 }
 
 /** The kinds of room a building can open into. */
-export const ROOM_KINDS = ['shop', 'mintHall', 'hospital', 'flat', 'cityHall', 'chapel', 'arcade', 'fishMarket', 'office', 'temple', 'mandir'] as const;
+export const ROOM_KINDS = ['shop', 'mintHall', 'hospital', 'flat', 'cityHall', 'chapel', 'arcade', 'fishMarket', 'office', 'temple', 'mandir', 'friendHome', 'electronics'] as const;
 /** A kind of room a building can open into. */
 export type RoomKind = (typeof ROOM_KINDS)[number];
-/** The rooms made up from each building's seed; the rest (the Mint Hall and the hospital) are hand-made. */
-export const GENERATED_ROOMS = ['shop', 'flat', 'cityHall', 'chapel', 'arcade', 'fishMarket', 'office', 'temple', 'mandir'] as const satisfies readonly RoomKind[];
+/** The rooms made up from each building's seed; the rest (the Mint Hall, the hospital, the electronics store) are hand-made. */
+export const GENERATED_ROOMS = ['shop', 'flat', 'cityHall', 'chapel', 'arcade', 'fishMarket', 'office', 'temple', 'mandir', 'friendHome'] as const satisfies readonly RoomKind[];
 /** A room made up from its building's seed. */
 export type GeneratedRoom = (typeof GENERATED_ROOMS)[number];
 /** Whether a room is made up from its building's seed. */
@@ -32,7 +34,7 @@ export const isGenerated = (room: RoomKind): room is GeneratedRoom => (GENERATED
 /** Every piece of furniture a room can hold. */
 export const PIECES = [
   'counter', 'shelf', 'rug', 'plant', 'lamp', 'table', 'chair', 'bed', 'sofa', 'bookcase', 'column', 'vaultDoor', 'noticeBoard', 'bench', 'desk', 'hospitalBed',
-  'rack', 'mirror', 'displayCase', 'barberChair', 'hatStand', 'boardRack', 'kitchen', 'wardrobe', 'tv', 'cabinet', 'candles', 'bell', 'cushion', 'pool', 'sanctum', 'rangoli', 'sideShrine',
+  'rack', 'mirror', 'displayCase', 'barberChair', 'hatStand', 'boardRack', 'kitchen', 'wardrobe', 'tv', 'cabinet', 'candles', 'bell', 'cushion', 'pool', 'sanctum', 'rangoli', 'sideShrine', 'host', 'keyDesk',
 ] as const;
 /** A piece of furniture. */
 export type Piece = (typeof PIECES)[number];
@@ -42,8 +44,8 @@ const FLAT_PIECES: ReadonlySet<Piece> = new Set(['rug', 'rangoli']);
 
 const FurnitureSchema = z.strictObject({ piece: z.enum(PIECES), c: z.int().min(1), r: z.int().min(1), w: z.int().min(1), d: z.int().min(1) });
 /** Every kind of spot in a room where something can be done. */
-export const SPOT_KINDS = ['counter', 'reception', 'bed', 'board', 'wardrobe', 'tv', 'books', 'kitchen', 'arcade', 'candles', 'bell', 'cushion', 'diya'] as const;
-/** A kind of spot: a counter, the hospital desk, a bed, a notice board, a wardrobe, a TV, a bookcase, a kitchen, an arcade cabinet, candles. */
+export const SPOT_KINDS = ['counter', 'reception', 'bed', 'board', 'wardrobe', 'tv', 'books', 'kitchen', 'arcade', 'candles', 'bell', 'cushion', 'diya', 'friend', 'keys'] as const;
+/** A kind of spot: a counter, the hospital desk, a bed, a notice board, a wardrobe, a TV, a bookcase, a kitchen, an arcade cabinet, candles, a friend to talk to, the desk where the hardware wallet lives. */
 export type SpotKind = (typeof SPOT_KINDS)[number];
 
 const SpotSchema = z.strictObject({ kind: z.enum(SPOT_KINDS), c: z.int().min(1), r: z.int().min(1) });
@@ -88,6 +90,7 @@ export const InteriorTuningSchema = z.strictObject({
     restGapMs: z.int().min(0).max(60_000),
   }),
   enterable: z.partialRecord(z.enum(BUILDING_KINDS), z.enum(ROOM_KINDS)),
+  electronics: z.strictObject({ c0: z.int().min(0), r0: z.int().min(0), name: z.string().min(1).max(40) }),
   shrines: z.partialRecord(z.enum(DISTRICT_IDS), ShrineSchema),
   layouts: z.record(z.enum(ROOM_KINDS), z.array(LayoutSchema).min(1)),
   recipes: z.strictObject({
@@ -100,6 +103,7 @@ export const InteriorTuningSchema = z.strictObject({
     office: RoomRecipeSchema,
     temple: RoomRecipeSchema,
     mandir: RoomRecipeSchema,
+    friendHome: RoomRecipeSchema,
   }),
 });
 /** The interiors' tuning, as checked by `InteriorTuningSchema`. */
@@ -189,9 +193,26 @@ export const DOOR_TUNING = INTERIOR_TUNING.door;
 /** Rooms sit here, far beyond the city's edge, so no street rule can ever reach anyone inside. */
 export const INTERIOR_ORIGIN: Vec2 = Object.freeze({ x: 4096, y: 4096 });
 
-/** The kind of room a building opens into, or null if it stays shut. */
+/** The kind of room a kind of building opens into, or null if it stays shut. */
 export function roomKindOf(kind: BuildingKind): RoomKind | null {
   return INTERIOR_TUNING.enterable[kind] ?? null;
+}
+
+/** The one shop that sells hardware wallets, picked by its back corner tile in the interiors' tuning. */
+export const ELECTRONICS_STORE: CityBuilding = (() => {
+  const { c0, r0 } = INTERIOR_TUNING.electronics;
+  const store = CITY_BUILDINGS.find((b) => b.kind === 'shop' && b.box.c0 === c0 && b.box.r0 === r0);
+  if (store === undefined) throw new Error(`no shop at ${String(c0)},${String(r0)} for the electronics store`);
+  return store;
+})();
+
+/** The room this building opens into: a home opens only if it is the guardian's or a friend's; null if it stays shut. */
+export function roomOf(b: CityBuilding): RoomKind | null {
+  if (b.seed === ELECTRONICS_STORE.seed) return 'electronics';
+  const room = roomKindOf(b.kind);
+  if (room !== 'flat') return room;
+  const owner = homeOwnerOf(b.seed);
+  return owner === null ? null : owner === 'you' ? 'flat' : 'friendHome';
 }
 
 const walkable = (p: Vec2): boolean => !isBlocked(CITY_MAP, p, PLAYER_RADIUS);
@@ -207,11 +228,35 @@ export function doorOf(b: CityBuilding): Vec2 | null {
 /** Every building that opens, with its door and its room kind; worked out once. */
 export const BUILDING_DOORS: readonly { readonly building: CityBuilding; readonly at: Vec2; readonly room: RoomKind }[] = Object.freeze(
   CITY_BUILDINGS.flatMap((building) => {
-    const room = roomKindOf(building.kind);
+    const room = roomOf(building);
     const at = room === null ? null : doorOf(building);
     return room === null || at === null ? [] : [Object.freeze({ building, at: Object.freeze(at), room })];
   }),
 );
+
+/** The front doors of the private homes that stay locked: every house and mansion that is not one of the open homes. */
+export const LOCKED_DOORS: readonly { readonly building: CityBuilding; readonly at: Vec2 }[] = Object.freeze(
+  CITY_BUILDINGS.flatMap((building) => {
+    if (roomKindOf(building.kind) !== 'flat' || roomOf(building) !== null) return [];
+    const at = doorOf(building);
+    return at === null ? [] : [Object.freeze({ building, at: Object.freeze(at) })];
+  }),
+);
+
+/** The locked home door a guardian at `pos` stands at, when no open door is nearer; null if none. */
+export function lockedDoorAt(pos: Vec2): (typeof LOCKED_DOORS)[number] | null {
+  if (doorAt(pos) !== null) return null;
+  let best: (typeof LOCKED_DOORS)[number] | null = null;
+  let bestDist: number = DOOR_TUNING.reach;
+  for (const d of LOCKED_DOORS) {
+    const dist = Math.hypot(pos.x - d.at.x, pos.y - d.at.y);
+    if (dist <= bestDist) {
+      best = d;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
 
 const BY_SEED = new Map(BUILDING_DOORS.map((d) => [d.building.seed, d]));
 
@@ -231,6 +276,11 @@ export function doorAt(pos: Vec2): (typeof BUILDING_DOORS)[number] | null {
 
 /** The door of the building with this seed, if it opens. */
 export const doorBySeed = (seed: number): (typeof BUILDING_DOORS)[number] | null => BY_SEED.get(seed) ?? null;
+
+const LOCKED_BY_SEED = new Map<number, (typeof BUILDING_DOORS)[number]>(LOCKED_DOORS.map((d) => [d.building.seed, Object.freeze({ ...d, room: 'flat' })]));
+
+/** The front door the street shows on the building with this seed: an open door, or a locked home's (as a flat); null if none. */
+export const frontDoorBySeed = (seed: number): (typeof BUILDING_DOORS)[number] | null => BY_SEED.get(seed) ?? LOCKED_BY_SEED.get(seed) ?? null;
 
 /** A room-local point as a world point inside the rooms area, and back. */
 export const toWorld = (local: Vec2): Vec2 => ({ x: local.x + INTERIOR_ORIGIN.x, y: local.y + INTERIOR_ORIGIN.y });

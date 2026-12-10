@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CATALOG,
   COSMETIC_IDS,
+  GEAR_IDS,
   COSMETIC_SLOTS,
   CosmeticIdSchema,
   CosmeticSlotSchema,
@@ -89,6 +90,7 @@ const GOLDEN_IDS = [
   'food:fishcake',
   'food:grilled-fish',
   'food:chowder',
+  'gear:hardware-wallet',
   'outfit:genesis',
   'hat:threshold',
   'shades:partition',
@@ -151,6 +153,7 @@ const CONCEPT_PRICES: readonly (readonly [string, number])[] = [
   ['food:fishcake', 45],
   ['food:grilled-fish', 70],
   ['food:chowder', 55],
+  ['gear:hardware-wallet', 1000],
 ];
 
 const FOOD_SHOPS = ['cafe', 'pupusa-stand', 'coconut-stand', 'fish-market'];
@@ -234,8 +237,10 @@ describe('catalogue ids', () => {
     }
   });
 
-  it('splits ids into cosmetics and food with nothing left over', () => {
-    expect(sorted([...COSMETIC_IDS, ...FOOD_IDS])).toStrictEqual(sorted(ITEM_IDS));
+  it('splits ids into cosmetics, food and gear with nothing left over', () => {
+    expect(sorted([...COSMETIC_IDS, ...FOOD_IDS, ...GEAR_IDS])).toStrictEqual(sorted(ITEM_IDS));
+    expect([...GEAR_IDS]).toStrictEqual(['gear:hardware-wallet']);
+    expect(COSMETIC_IDS.some((id) => id.startsWith('gear:'))).toBe(false);
     expect(FOOD_IDS.every((id) => id.startsWith('food:'))).toBe(true);
     expect(COSMETIC_IDS.some((id) => id.startsWith('food:'))).toBe(false);
     expect([...FOOD_IDS]).toStrictEqual(['food:coffee', 'food:pupusa', 'food:coconut', 'food:fishcake', 'food:grilled-fish', 'food:chowder']);
@@ -243,9 +248,9 @@ describe('catalogue ids', () => {
 });
 
 describe('slots and categories', () => {
-  it('lists the seven cosmetic slots and food', () => {
+  it('lists the seven cosmetic slots, food and gear', () => {
     expect([...COSMETIC_SLOTS]).toStrictEqual(['outfit', 'hair', 'dye', 'beard', 'hat', 'shades', 'board']);
-    expect([...ITEM_CATEGORIES]).toStrictEqual([...COSMETIC_SLOTS, 'food']);
+    expect([...ITEM_CATEGORIES]).toStrictEqual([...COSMETIC_SLOTS, 'food', 'gear']);
   });
 
   it('splits slots into required and optional', () => {
@@ -344,10 +349,10 @@ describe('prices and sources', () => {
 });
 
 describe('shops', () => {
-  it('lists the seven Beach Town stalls, then the Port Concord fish hall, in order with names and sign colours', () => {
+  it('lists the seven Beach Town stalls, then the Port Concord fish hall and electronics store, in order with names and sign colours', () => {
     expect(SHOPS.map((s) => s.id)).toStrictEqual([...SHOP_IDS]);
     expect([...BEACH_SHOP_IDS]).toStrictEqual(['tailor', 'barber', 'hats', 'surf', 'cafe', 'pupusa-stand', 'coconut-stand']);
-    expect([...SHOP_IDS]).toStrictEqual([...BEACH_SHOP_IDS, 'fish-market']);
+    expect([...SHOP_IDS]).toStrictEqual([...BEACH_SHOP_IDS, 'fish-market', 'electronics']);
     expect(new Set(SHOPS.map((s) => s.name)).size).toBe(SHOPS.length);
     for (const shop of SHOPS) {
       expect(shop.name.length).toBeGreaterThan(0);
@@ -401,6 +406,7 @@ describe('names and render hints', () => {
       hair: (n) => n === 0,
       beard: (n) => n === 0,
       food: (n) => n === 0,
+      gear: (n) => n === 0,
     };
     for (const entry of CATALOG) {
       const check = expected[entry.category];

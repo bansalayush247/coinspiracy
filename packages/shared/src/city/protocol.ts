@@ -17,9 +17,10 @@ export const CITY_MESSAGES = Object.freeze({
   VAULT: 'vault',
   DOOR: 'door',
   REST: 'rest',
+  SAVINGS: 'savings',
 } as const);
 
-export const DOOR_REASONS = ['in', 'out', 'notAtDoor', 'full', 'tooSoon', 'inCar', 'down', 'fighting'] as const;
+export const DOOR_REASONS = ['in', 'out', 'notAtDoor', 'full', 'tooSoon', 'inCar', 'down', 'fighting', 'locked'] as const;
 /** Why a door did or did not open. */
 export type DoorReason = (typeof DOOR_REASONS)[number];
 
@@ -41,8 +42,33 @@ export const DepositResultSchema = z.strictObject({
   reason: z.enum(DEPOSIT_REASONS),
   today: z.number().int().min(0).max(1_000_000),
   limit: z.number().int().min(0).max(1_000_000),
+  /** How much of what was paid the Mint is holding, because eSats was at its cap. */
+  held: z.number().int().min(0).max(1_000_000),
 });
 export type DepositResult = z.infer<typeof DepositResultSchema>;
+
+/** Ways to move sats: eSats onto the hardware wallet and back (at the desk at home), and the Mint's hold into eSats or straight onto the hardware wallet (at the Mint counter). */
+export const SAVINGS_OPS = ['save', 'spend', 'collect', 'withdraw'] as const;
+/** A way to move sats between eSats, the hardware wallet and the Mint's hold. */
+export type SavingsOp = (typeof SAVINGS_OPS)[number];
+/** A request to move sats; `amount` is needed to save or spend, and ignored by collect and withdraw, which move all they can. */
+export const SavingsPayloadSchema = z.strictObject({ op: z.enum(SAVINGS_OPS), amount: z.int().min(1).max(10_000_000).optional() });
+export type SavingsPayload = z.infer<typeof SavingsPayloadSchema>;
+
+export const SAVINGS_REASONS = ['done', 'notHere', 'noHardwareWallet', 'insufficientFunds', 'overCap', 'nothingHeld', 'hardwareFull', 'invalidAmount', 'noProfile', 'busy', 'error'] as const;
+/** Why a move went through or not. */
+export type SavingsReason = (typeof SAVINGS_REASONS)[number];
+
+/** The outcome of a move, with the guardian's eSats balance and savings after it. */
+export const SavingsResultSchema = z.strictObject({
+  op: z.enum(SAVINGS_OPS),
+  reason: z.enum(SAVINGS_REASONS),
+  moved: z.int().min(0).max(10_000_000),
+  balance: z.int().min(0).max(10_000_000),
+  cold: z.int().min(0).max(10_000_000),
+  held: z.int().min(0).max(10_000_000),
+});
+export type SavingsResult = z.infer<typeof SavingsResultSchema>;
 
 export const REST_REASONS = ['healed', 'full', 'notHere', 'down'] as const;
 /** Why resting in a bed or at the hospital desk did or did not heal. */
