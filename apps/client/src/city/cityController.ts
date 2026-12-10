@@ -461,7 +461,7 @@ export class CityController {
     }
     this.#deposit.hidden = !vaultHere || this.#coins === 0;
     this.#ferry.update(pos, this.scene.inside === 0 && !this.scene.meDown && !this.#inCar, this.ferryOpen());
-    drawDots(this.#dots, pos, this.scene.others());
+    drawDots(this.#dots, pos, this.scene.others(), carInfo?.heading ?? null);
   }
 
   // Inside, the HUD names the building and its district; back out, it goes back to naming the district on the street.
@@ -946,7 +946,7 @@ export function drawMapDot(ctx: CanvasRenderingContext2D, p: { x: number; y: num
   ctx.fill();
 }
 
-function drawDots(canvas: HTMLCanvasElement, me: { x: number; y: number }, others: readonly { x: number; y: number; npc?: boolean }[]): void {
+function drawDots(canvas: HTMLCanvasElement, me: { x: number; y: number }, others: readonly { x: number; y: number; npc?: boolean }[], heading: number | null = null): void {
   canvas.width = CITY_WIDTH + CITY_HEIGHT;
   canvas.height = (CITY_WIDTH + CITY_HEIGHT) / 2;
   const ctx = canvas.getContext('2d');
@@ -955,12 +955,33 @@ function drawDots(canvas: HTMLCanvasElement, me: { x: number; y: number }, other
     ctx.fillStyle = o.npc === true ? '#ff6b4a' : '#fff1de';
     ctx.fillRect(mapX(o.x, o.y) - 1.5, mapY(o.x, o.y) - 1.5, 3, 3);
   }
+  const mx = mapX(me.x, me.y);
+  const my = mapY(me.x, me.y);
+  if (heading !== null) {
+    // Project world heading into the 2:1 isometric minimap plane.
+    const dx = Math.cos(heading) - Math.sin(heading);
+    const dy = (Math.cos(heading) + Math.sin(heading)) * 0.5;
+    const mapAngle = Math.atan2(dy, dx);
+    ctx.fillStyle = 'rgba(255, 210, 122, 0.32)';
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.arc(mx, my, 16, mapAngle - 0.45, mapAngle + 0.45);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffd27a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx + Math.cos(mapAngle) * 10, my + Math.sin(mapAngle) * 10);
+    ctx.stroke();
+  }
   ctx.fillStyle = '#2a1a33';
   ctx.beginPath();
-  ctx.arc(mapX(me.x, me.y), mapY(me.x, me.y), 4.5, 0, Math.PI * 2);
+  ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#ffd27a';
   ctx.beginPath();
-  ctx.arc(mapX(me.x, me.y), mapY(me.x, me.y), 3, 0, Math.PI * 2);
+  ctx.arc(mx, my, 3, 0, Math.PI * 2);
   ctx.fill();
 }
