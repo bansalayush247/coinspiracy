@@ -8,8 +8,9 @@ coverage/
 .DS_Store
 .scratch/
 
-# Smoke-test client build
+# Smoke-test and playtest client builds
 dist-e2e/
+dist-playtest/
 
 # Claude Code Game Studios: local and per-session files
 .claude/settings.local.json

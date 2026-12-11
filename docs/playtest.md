@@ -6,9 +6,29 @@ session with 5 to 10 friends, watch quietly, and let the in-game feedback do the
 
 ## Before the session
 
-1. **Host it where friends can reach it.** Either the production server (see `docs/deploy.md`), or a laptop on the same
-   Wi-Fi: `npm run build`, then start the server and serve `apps/client/dist`, with `ALLOWED_ORIGINS` set to the
-   address friends will open.
+### Friends on the same Wi-Fi (one command)
+
+Run `npm run playtest -- --build pt1` on a laptop and share the address it prints (for example
+`http://192.168.1.6:5190`). The command does all of the following:
+
+- Builds the client tagged `pt1`.
+- Runs the game server with feedback on, so notes land in `.scratch/playtest/feedback/`. Set `FEEDBACK_DIR` to use
+  another folder.
+- Serves the game and the server from that one address.
+
+It gives each player their own address on the server, so the per-network limits, such as 6 feedback notes per
+10 minutes, apply to each person, not to the whole room.
+
+- Progress is kept in memory, so keep the laptop awake and don't stop the command until the session ends.
+- If friends can't load the page, allow incoming connections for `node` in macOS System Settings → Network → Firewall.
+- `PLAYTEST_HOST`, `PLAYTEST_PORT` and `PLAYTEST_GAME_PORT` override the detected address and the ports
+  (5190 and 2570).
+- Before the session, open the game once, press Feedback, send a test note, check that it appears in the file, and
+  then delete the test note.
+
+### Friends anywhere (the production server)
+
+1. **Host it** as `docs/deploy.md` describes.
 2. **Turn feedback on.** Set `FEEDBACK_DIR` to an absolute folder the server can write, for example
    `/var/lib/byzantine-council/feedback` under systemd (the only writable folder there). Without it the Feedback button
    still shows, but sending fails politely.
@@ -46,7 +66,8 @@ cat /var/lib/byzantine-council/feedback/feedback-*.jsonl | jq -s 'group_by(.wher
 cat /var/lib/byzantine-council/feedback/feedback-*.jsonl | jq -r 'select(.build == "pt1") | "\(.fun)  \(.where)  \(.text)"'
 ```
 
-The first line gives the average fun per place; the second lists every note from build `pt1`. Players may still type
+The first line gives the average fun per place; the second lists every note from build `pt1`. After a Wi-Fi playtest,
+read `.scratch/playtest/feedback/feedback-*.jsonl` instead. Players may still type
 something personal into a note despite the reminder, so treat the files as private and delete them when the playtest
 is done.
 

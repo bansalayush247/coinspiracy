@@ -27,6 +27,7 @@
     "languages": "tsx --conditions=source e2e/languages.ts",
     "loadtest": "tsx --conditions=source scripts/loadtest/run.ts",
     "dev:islands": "tsx --conditions=source scripts/dev/all-islands.ts",
+    "playtest": "tsx --conditions=source scripts/playtest/host.ts",
     "beach:phone": "BEACH_VIEWPORT=phone tsx --conditions=source e2e/beach.ts"
   },
   "devDependencies": {
