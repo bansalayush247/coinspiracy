@@ -18,7 +18,7 @@ import {
   paintCoastalWaterTile,
   seabedRipple,
 } from '../game/shorePaint.js';
-import { drawHospital, drawOffice, drawResidence, drawStorefront } from './streetArchitecture.js';
+import { drawHospital, drawOffice, drawResidence, drawShopAwning, drawStorefront } from './streetArchitecture.js';
 import { CITY_SAND, CITY_WET_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach, shallowsShoreDistance } from './cityBeach.js';
 import { coastEdge, coastTileCorners, coastTileOutline, coastWater as isWater, type CoastCorner } from './cityCoast.js';
 import {
@@ -32,6 +32,8 @@ import {
   seafrontBetween,
   seafrontColumn,
   seafrontRoadCurbRow,
+  seafrontShorePoints,
+  seafrontSurfSkip,
   wetSandAt,
 } from './citySeafront.js';
 
@@ -439,24 +441,7 @@ function paintWaterfrontSand(ctx: Ctx, c0: number, r0: number, size: number, det
   }
 
   if (detail) {
-    const allCols = seafrontBetween(0, CITY_MAP.width);
-    const shorePts: Vec2[] = [...WEST_HEADLAND_EDGE.slice(0, -1)];
-    for (const { edge } of allCols) {
-      for (const p of edge) {
-        const tail = shorePts.at(-1);
-        if (tail === undefined || Math.hypot(p.x - tail.x, p.y - tail.y) > 0.05) {
-          shorePts.push(p);
-        }
-      }
-    }
-    const skipCoast = (x: number, y: number): boolean => {
-      const col = seafrontColumn(Math.floor(x));
-      if (col?.bridge === true) return true;
-      if (x >= FERRY_LANDING.left - 0.25 && x <= FERRY_LANDING.left + FERRY_LANDING.width + 0.25 && y >= FERRY_LANDING.top - 0.25) return true;
-      if (x < 40.05 && y < 89.8) return true;
-      return false;
-    };
-    paintCoastalSwash(ctx, shorePts, { closed: false, outwardSign: -1, skipAt: skipCoast });
+    paintCoastalSwash(ctx, seafrontShorePoints(), { closed: false, outwardSign: -1, skipAt: seafrontSurfSkip, staticFoam: false });
   }
   ctx.restore();
 }
@@ -510,7 +495,7 @@ function paintShallowsShore(ctx: Ctx, c0: number, r0: number): void {
       }
     }
     ctx.restore();
-    paintCoastalSwash(ctx, beach.shore, { closed: true, skipAt: nearBridge });
+    paintCoastalSwash(ctx, beach.shore, { closed: true, skipAt: nearBridge, staticFoam: false });
   }
 }
 
@@ -643,25 +628,15 @@ function paintPavement(ctx: Ctx, c: number, r: number, rand: () => number, base:
     ctx.ellipse(c + 0.3 + rand() * 0.4, r + 0.3 + rand() * 0.4, 0.14, 0.09, rand() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
-  const road = (dc: number, dr: number): boolean => at(c + dc, r + dr) === ':';
-  const kerb = (x: number, y: number, w: number, h: number, lip: [number, number, number, number]): void => {
-    ctx.fillStyle = hex(0xcfc8bc);
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = hex(0x6c6470);
-    ctx.fillRect(...lip);
-  };
-  if (road(1, 0)) kerb(c + 0.88, r, 0.12, 1, [c + 0.97, r, 0.03, 1]);
-  if (road(-1, 0)) kerb(c, r, 0.12, 1, [c, r, 0.03, 1]);
-  if (road(0, 1)) kerb(c, r + 0.88, 1, 0.12, [c, r + 0.97, 1, 0.03]);
-  if (road(0, -1)) kerb(c, r, 1, 0.12, [c, r, 1, 0.03]);
-  // The water's edge: a stone quay with a dark lip.
-  const water = (dc: number, dr: number): boolean => at(c + dc, r + dr) === '~';
-  ctx.fillStyle = hex(0x7a7080);
-  if (water(1, 0)) ctx.fillRect(c + 0.88, r, 0.12, 1);
-  if (water(0, 1)) ctx.fillRect(c, r + 0.88, 1, 0.12);
-  if (water(-1, 0)) ctx.fillRect(c, r, 0.12, 1);
-  if (water(0, -1)) ctx.fillRect(c, r, 1, 0.12);
 }
+
+// True where paintSurface lays paving, the only ground that gets a kerb or a quay edge.
+function isPavement(c: number, r: number): boolean {
+  if (seafrontColumn(c)?.deck === r || (isShallowsBeach(c, r) && at(c, r) !== '=')) return false;
+  const t = surfaceAt(c, r);
+  return !isWater(t) && !citySandAt(c, r, t) && t !== '=' && t !== ':' && t !== 'd' && t !== 'M' && !parkGround(t, c, r);
+}
+
 
 // Continuous natural coastal meadow turf with organic tone variation, blades and occasional wildflowers.
 function paintGrass(ctx: Ctx, c: number, r: number, rand: () => number): void {
@@ -821,7 +796,9 @@ function paintCoastCorner(ctx: Ctx, sea: HTMLCanvasElement, corner: CoastCorner)
 
 // Asphalt with grain, darker tyre lanes, white edge lines, the odd crack, drain and manhole, and zebra crossings.
 function paintRoad(ctx: Ctx, c: number, r: number, rand: () => number): void {
-  ctx.fillStyle = hex(jitter(ASPHALT, rand, 0.025));
+  // Broad, slow tone changes read as real asphalt: patched, sun-bleached and worn unevenly.
+  const wave = 0.5 + 0.3 * Math.sin(c * 0.23 + r * 0.31) + 0.2 * Math.cos(c * 0.41 - r * 0.17);
+  ctx.fillStyle = hex(jitter(mix(0x47464d, 0x57555c, wave), rand, 0.02));
   ctx.fillRect(c - 0.01, r - 0.01, 1.02, 1.02);
   for (let i = 0; i < 40; i++) {
     ctx.fillStyle = rand() > 0.5 ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.07)';
@@ -872,29 +849,92 @@ function paintRoad(ctx: Ctx, c: number, r: number, rand: () => number): void {
   }
   const nearJunctionCol = ROAD_COLS.some((c0) => c === c0 - 1 || c === c0 + 2);
   const nearJunctionRow = ROAD_ROWS.some((r0) => r === r0 - 1 || r === r0 + 2);
-  ctx.fillStyle = 'rgba(255,248,230,0.88)';
-  if (rowRoad && nearJunctionCol) {
-    for (let i = 0; i < 4; i++) ctx.fillRect(c + 0.1, r + 0.08 + i * 0.25, 0.8, 0.12);
-    return;
-  }
-  if (colRoad && nearJunctionRow) {
-    for (let i = 0; i < 4; i++) ctx.fillRect(c + 0.08 + i * 0.25, r + 0.1, 0.12, 0.8);
-    return;
-  }
-  // A solid white line along each kerb, with a drain grate now and then.
-  ctx.fillStyle = 'rgba(245,240,230,0.55)';
-  const outer = rowRoad ? (ROAD_ROWS.includes(r) ? r + 0.08 : r + 0.9) : ROAD_COLS.includes(c) ? c + 0.08 : c + 0.9;
-  if (rowRoad) ctx.fillRect(c, outer, 1, 0.025);
-  else ctx.fillRect(outer, r, 0.025, 1);
+  // Road paint is drawn as vectors (drawStreetMarkings); only a drain grate now and then belongs to the asphalt.
+  if ((rowRoad && nearJunctionCol) || (colRoad && nearJunctionRow)) return;
   if (rand() < 0.06) {
     ctx.fillStyle = hex(0x2e2a33);
     const g0 = rowRoad ? [c + 0.35, ROAD_ROWS.includes(r) ? r + 0.01 : r + 0.93, 0.3, 0.06] : [ROAD_COLS.includes(c) ? c + 0.01 : c + 0.93, r + 0.35, 0.06, 0.3];
     ctx.fillRect(g0[0] ?? c, g0[1] ?? r, g0[2] ?? 0, g0[3] ?? 0);
   }
-  // Dashed centre lines between the two lanes.
-  ctx.fillStyle = 'rgba(255,214,120,0.85)';
-  if (rowRoad && ROAD_ROWS.includes(r) && c % 2 === 0) ctx.fillRect(c + 0.1, r + 0.95, 0.6, 0.1);
-  if (colRoad && ROAD_COLS.includes(c) && r % 2 === 0) ctx.fillRect(c + 0.95, r + 0.1, 0.1, 0.6);
+}
+
+const KERB = { width: 0.13, drop: 3, top: 0xd6cfc2, east: 0x9d9488, south: 0xb3aa9d, joint: 0xa89f92, quay: 0x8a8090 } as const;
+
+// One raised kerb stone along the edge from a pavement tile to the road; the drop shows where the road faces the viewer.
+function drawKerb(g: G, c: number, r: number, dc: number, dr: number, top: number): void {
+  const w = KERB.width;
+  const [x0, x1] = dc === 1 ? [c + 1 - w, c + 1] : dc === -1 ? [c, c + w] : [c, c + 1];
+  const [y0, y1] = dr === 1 ? [r + 1 - w, r + 1] : dr === -1 ? [r, r + w] : [r, r + 1];
+  fan(g, top, [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)]);
+  g.lineStyle(1 * ART_SCALE, KERB.joint, 0.7);
+  for (const k of [0.5, 1]) {
+    const a = dc !== 0 ? P(x0, r + k) : P(c + k, y0);
+    const b = dc !== 0 ? P(x1, r + k) : P(c + k, y1);
+    g.lineBetween(a.x, a.y, b.x, b.y);
+  }
+  if (dc === 1) fan(g, KERB.east, [P(c + 1, r, 0), P(c + 1, r + 1, 0), P(c + 1, r + 1, -KERB.drop), P(c + 1, r, -KERB.drop)]);
+  else if (dr === 1) fan(g, KERB.south, [P(c, r + 1, 0), P(c + 1, r + 1, 0), P(c + 1, r + 1, -KERB.drop), P(c, r + 1, -KERB.drop)]);
+  else {
+    // The far side's drop is hidden, so a darker gutter along the road marks the step and covers the ground seam.
+    const g0 = 0.07;
+    if (dc === -1) fan(g, 0x3b3a41, [P(c - g0, r), P(c, r), P(c, r + 1), P(c - g0, r + 1)], 0.92);
+    else fan(g, 0x3b3a41, [P(c, r - g0), P(c + 1, r - g0), P(c + 1, r), P(c, r)], 0.92);
+    const a = P(c, r);
+    const b = dc === -1 ? P(c, r + 1) : P(c + 1, r);
+    g.lineStyle(1.4 * ART_SCALE, 0x2e2a33, 0.8);
+    g.lineBetween(a.x, a.y, b.x, b.y);
+  }
+}
+
+// Lane lines, kerb lines and zebra crossings on one road tile.
+function drawRoadPaint(g: G, c: number, r: number): void {
+  const rowRoad = isRoadRow(r);
+  const colRoad = isRoadCol(c);
+  if (rowRoad && colRoad) return;
+  const quad = (x0: number, y0: number, x1: number, y1: number, color: number, alpha: number): void => {
+    fan(g, color, [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], alpha);
+  };
+  const zebra = 0xf3efe6;
+  if (rowRoad && ROAD_COLS.some((c0) => c === c0 - 1 || c === c0 + 2)) {
+    for (let i = 0; i < 4; i++) quad(c + 0.1, r + 0.08 + i * 0.25, c + 0.9, r + 0.2 + i * 0.25, zebra, 0.92);
+    return;
+  }
+  if (colRoad && ROAD_ROWS.some((r0) => r === r0 - 1 || r === r0 + 2)) {
+    for (let i = 0; i < 4; i++) quad(c + 0.08 + i * 0.25, r + 0.1, c + 0.2 + i * 0.25, r + 0.9, zebra, 0.92);
+    return;
+  }
+  const edge = 0xf2eee4;
+  if (rowRoad) {
+    const y = ROAD_ROWS.includes(r) ? r + 0.1 : r + 0.855;
+    quad(c, y, c + 1, y + 0.045, edge, 0.8);
+    if (ROAD_ROWS.includes(r) && c % 2 === 0) quad(c + 0.1, r + 0.95, c + 0.7, r + 1.05, 0xffcf6a, 0.92);
+  } else {
+    const x = ROAD_COLS.includes(c) ? c + 0.1 : c + 0.855;
+    quad(x, r, x + 0.045, r + 1, edge, 0.8);
+    if (ROAD_COLS.includes(c) && r % 2 === 0) quad(c + 0.95, r + 0.1, c + 1.05, r + 0.7, 0xffcf6a, 0.92);
+  }
+}
+
+/** Kerbs, quay edges and road paint for one chunk, as vectors so they stay sharp at every zoom (the ground is half-resolution). */
+export function drawStreetMarkings(g: G, cx: number, cy: number): void {
+  const c0 = cx * CHUNK;
+  const r0 = cy * CHUNK;
+  for (let r = r0; r < r0 + CHUNK; r++) {
+    for (let c = c0; c < c0 + CHUNK; c++) {
+      // Where beach sand drifts over the end of a road, the paint is buried with it.
+      if (seafrontColumn(c) !== undefined && inlandSandOpacity(c + 0.5, r + 0.5) > 0.2) continue;
+      if (surfaceAt(c, r) === ':' && seafrontColumn(c)?.deck !== r) {
+        drawRoadPaint(g, c, r);
+        continue;
+      }
+      if (!isPavement(c, r)) continue;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const next = at(c + dc, r + dr);
+        if (next === ':') drawKerb(g, c, r, dc, dr, KERB.top);
+        else if (next === '~') drawKerb(g, c, r, dc, dr, KERB.quay);
+      }
+    }
+  }
 }
 
 // Sun from the west, as on the citadel, so buildings throw their shadows east across the ground.
@@ -1251,6 +1291,23 @@ export function drawBuilding(g: G, b: CityBuilding): void {
         const z = P(x, y1, b.height);
         g.lineBetween(a.x, a.y, z.x, z.y);
       }
+      // The siding wraps round the long side, with a row of high windows lighting the hall floor.
+      g.lineStyle(1 * ART_SCALE, shade(wall, 0.4), 0.5);
+      for (let y = y0 + 0.2; y < y1; y += 0.25) {
+        const a = P(x1, y, 8);
+        const z = P(x1, y, b.height);
+        g.lineBetween(a.x, a.y, z.x, z.y);
+      }
+      if (b.height >= 60) {
+        const sill = b.height - 30;
+        const head = b.height - 12;
+        for (let y = y0 + 0.45; y + 0.55 < y1 - 0.3; y += 0.95) {
+          fan(g, lit(wall, 0.18), [P(x1 + 0.01, y - 0.05, sill - 3), P(x1 + 0.01, y + 0.6, sill - 3), P(x1 + 0.01, y + 0.6, head + 3), P(x1 + 0.01, y - 0.05, head + 3)]);
+          fan(g, 0x557a8e, [P(x1 + 0.015, y, sill), P(x1 + 0.015, y + 0.55, sill), P(x1 + 0.015, y + 0.55, head), P(x1 + 0.015, y, head)]);
+          fan(g, 0xdff1f0, [P(x1 + 0.02, y + 0.05, head - 6), P(x1 + 0.02, y + 0.5, head - 2), P(x1 + 0.02, y + 0.5, head - 1), P(x1 + 0.02, y + 0.05, head - 5)], 0.35);
+          fan(g, lit(wall, 0.18), [P(x1 + 0.02, y + 0.26, sill), P(x1 + 0.02, y + 0.29, sill), P(x1 + 0.02, y + 0.29, head), P(x1 + 0.02, y + 0.26, head)]);
+        }
+      }
       const mid = (x0 + x1) / 2;
       if (b.kind === 'fishMarket') drawFacadeDoor(g, b);
       else {
@@ -1347,6 +1404,7 @@ export function drawBuilding(g: G, b: CityBuilding): void {
     case 'shop':
       drawStorefront(g, b, { x0, y0, x1, y1 }, wall, roof);
       drawFacadeDoor(g, b);
+      drawShopAwning(g, b, { x0, y0, x1, y1 });
       return;
     case 'office':
     case 'tower':
@@ -2017,11 +2075,70 @@ const LEAVES = [
   { dark: 0x2a5e48, mid: 0x3f8060, light: 0x6aaa7a, glint: 0xa8d4a0 },
 ] as const;
 
+const BLOOMS = [
+  [0xf2708a, 0xffd0dc],
+  [0xffd36e, 0xfff3c4],
+  [0xf6f0e4, 0xffffff],
+  [0xb58ae0, 0xe4d2ff],
+  [0xff8a4c, 0xffd2a8],
+  [0xe0525a, 0xffb0b4],
+] as const;
+
+/** True for the grass tiles that carry a flower bed: about one park tile in six, never next to a tree or the road. */
+export function hasFlowerBed(c: number, r: number): boolean {
+  if (at(c, r) !== ',') return false;
+  const near = [at(c - 1, r), at(c + 1, r), at(c, r - 1), at(c, r + 1)];
+  if (near.includes(':') || near.includes('T')) return false;
+  return (c * 73 + r * 151) % 6 === 0;
+}
+
+/** A low bed of three to five flowering clumps on one grass tile, in world coordinates. */
+export function drawFlowerBed(g: G, c: number, r: number): void {
+  const rand = rng(c * 977 + r * 331);
+  const s = ART_SCALE;
+  const clumps = 3 + Math.floor(rand() * 3);
+  const palette = BLOOMS[Math.floor(rand() * BLOOMS.length)] ?? BLOOMS[0];
+  const second = BLOOMS[Math.floor(rand() * BLOOMS.length)] ?? BLOOMS[1];
+  const spots = Array.from({ length: clumps }, () => ({ x: c + 0.2 + rand() * 0.6, y: r + 0.2 + rand() * 0.6, k: 0.8 + rand() * 0.5 }));
+  spots.sort((a, b) => a.x + a.y - (b.x + b.y));
+  for (const { x, y, k } of spots) {
+    const base = P(x, y, 0);
+    g.fillStyle(0x24183c, 0.16);
+    g.fillEllipse(base.x + 3 * s, base.y + 1 * s, 26 * k * s, 9 * k * s);
+    g.fillStyle(0x3f7a3a, 1);
+    g.fillEllipse(base.x, base.y - 3 * k * s, 22 * k * s, 10 * k * s);
+    g.fillStyle(0x5e9a48, 1);
+    g.fillEllipse(base.x - 2 * s, base.y - 5 * k * s, 16 * k * s, 7 * k * s);
+    const blooms = 5 + Math.floor(rand() * 4);
+    const [petal, heart] = rand() < 0.7 ? palette : second;
+    for (let i = 0; i < blooms; i++) {
+      const a = rand() * Math.PI * 2;
+      const d = rand() * 8 * k;
+      const fx = base.x + Math.cos(a) * d * s;
+      const fy = base.y - (5 + rand() * 4) * k * s + Math.sin(a) * d * 0.45 * s;
+      g.fillStyle(petal, 1);
+      g.fillCircle(fx, fy, 2.6 * s);
+      g.fillStyle(heart, 1);
+      g.fillCircle(fx - 0.5 * s, fy - 0.6 * s, 1.1 * s);
+    }
+  }
+}
+
+// A square of soil in a stone kerb under a street tree that stands in the paving.
+function drawTreePit(g: G): void {
+  const corner = (dx: number, dy: number): { x: number; y: number } => ({ x: (dx - dy) * (TILE_W / 2), y: (dx + dy) * (TILE_H / 2) });
+  const ring = (k: number): { x: number; y: number }[] => [corner(-k, -k), corner(k, -k), corner(k, k), corner(-k, k)];
+  fan(g, 0xb9b0a3, ring(0.3));
+  fan(g, 0x5a4030, ring(0.24));
+  fan(g, 0x6e5038, ring(0.16));
+}
+
 /** The waterfront uses Beach Town props on the city's existing scenery tiles. */
 export function drawCityTree(g: G, c: number, r: number): void {
   const front = seafrontColumn(c);
   const onBeach = isShallowsBeach(c, r) || (front !== undefined && r >= front.deck - 7 && r <= front.deck);
   if (!onBeach) {
+    if (!parkGround('T', c, r)) drawTreePit(g);
     drawStreetTree(g, c * 31 + r * 17);
     return;
   }
@@ -2041,14 +2158,17 @@ function drawStreetTree(g: G, seed: number): void {
   const rand = rng(seed);
   const leaf = LEAVES[seed % LEAVES.length] ?? LEAVES[0];
   const kind = seed % 7 === 0 ? 'pine' : seed % 5 === 0 ? 'poplar' : 'broad';
+  // Some broadleaf trees are in bloom: pink or white blossom, or a citrus tree in fruit.
+  const bloom = kind === 'broad' ? (seed % 9 === 2 ? 0xf7a8c0 : seed % 9 === 5 ? 0xfff2f4 : seed % 11 === 3 ? 0xffa53c : null) : null;
   g.fillStyle(0x24183c, 0.22);
   g.fillEllipse(14 * s, 2 * s, (kind === 'poplar' ? 30 : 46) * s, 14 * s);
   const trunkTop = kind === 'pine' ? -18 : -30;
   g.fillStyle(0x5a3a2c, 1);
-  g.fillTriangle(-4 * s, 0, 4 * s, 0, 0, trunkTop * s);
-  g.fillRect(-2.6 * s, trunkTop * s, 5.2 * s, -trunkTop * s);
+  g.fillTriangle(-5.5 * s, 0, 5.5 * s, 0, 0, trunkTop * 0.55 * s);
+  g.fillTriangle(-3.2 * s, 0, 3.2 * s, 0, -1.6 * s, trunkTop * s);
+  g.fillTriangle(3.2 * s, 0, 1.6 * s, trunkTop * s, -1.6 * s, trunkTop * s);
   g.fillStyle(0x86594a, 1);
-  g.fillRect(-2.6 * s, trunkTop * s, 1.8 * s, -trunkTop * s);
+  g.fillTriangle(-3.2 * s, 0, -1.2 * s, 0, -1.6 * s, trunkTop * s);
   if (kind === 'pine') {
     for (let i = 0; i < 4; i++) {
       const y = -18 - i * 15;
@@ -2094,6 +2214,19 @@ function drawStreetTree(g: G, seed: number): void {
     const d = rand() * b.r * 0.8;
     g.fillStyle(rand() > 0.4 ? leaf.glint : leaf.dark, rand() > 0.4 ? 0.7 : 0.45);
     g.fillCircle((b.x + Math.cos(a) * d) * s, (b.y + Math.sin(a) * d) * s, (1 + rand() * 1.4) * s);
+  }
+  if (bloom === null) return;
+  const fruit = bloom === 0xffa53c;
+  for (let i = 0; i < (fruit ? 12 : 30); i++) {
+    const b = blobs[Math.floor(rand() * blobs.length)] ?? { x: 0, y: -50, r: 10 };
+    const a = rand() * Math.PI * 2;
+    const d = rand() * b.r * 0.85;
+    const x = (b.x + Math.cos(a) * d) * s;
+    const y = (b.y + Math.sin(a) * d) * s;
+    g.fillStyle(fruit ? 0xd9781c : shade(bloom, 0.12), 1);
+    g.fillCircle(x + 0.5 * s, y + 0.5 * s, (fruit ? 2.6 : 2) * s);
+    g.fillStyle(bloom, 1);
+    g.fillCircle(x, y, (fruit ? 2.2 : 1.7) * s);
   }
 }
 

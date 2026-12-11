@@ -221,6 +221,8 @@ input:focus { border-color: rgba(255, 210, 122, 0.55); background: rgba(14, 8, 2
 .menu-name { flex: 1 1 220px; display: grid; gap: 6px; }
 .menu-name label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .menu-name input { min-height: var(--hud-btn); }
+.menu-name input[aria-invalid="true"] { border-color: var(--alert); }
+.field-error { line-height: 1.35; }
 .progress-chip {
   display: inline-flex;
   align-items: center;
@@ -348,6 +350,8 @@ input:focus { border-color: rgba(255, 210, 122, 0.55); background: rgba(14, 8, 2
 }
 .act:hover:not(:disabled) { background: var(--fill-2); border-color: color-mix(in srgb, var(--season) 50%, transparent); }
 .act.done { border-color: rgba(95, 211, 176, 0.28); }
+.act.next { position: relative; border-color: color-mix(in srgb, var(--season) 70%, transparent); background: color-mix(in srgb, var(--season) 10%, var(--fill-1)); }
+.act-next { position: absolute; top: -9px; right: var(--sp-2); padding: 1px var(--sp-2); border-radius: var(--r-pill); background: var(--season); color: var(--c-outline); font-size: var(--fs-xs); font-weight: 800; line-height: 1.5; white-space: nowrap; box-shadow: var(--shadow-sm); pointer-events: none; }
 .act-no {
   grid-row: span 2;
   display: grid;
@@ -437,7 +441,7 @@ input:focus { border-color: rgba(255, 210, 122, 0.55); background: rgba(14, 8, 2
   .hero-city .hero-art { height: 96px; }
   .hero-body { padding: 14px; }
   .hero-title { font-size: 20px; }
-  .acts { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--sp-4)); padding: var(--sp-1) var(--sp-4); scroll-padding-inline: var(--sp-4); }
+  .acts { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--sp-4)); padding: 12px var(--sp-4) var(--sp-1); scroll-padding-inline: var(--sp-4); }
   .acts::-webkit-scrollbar { display: none; }
   .act { flex: 0 0 min(68%, 230px); scroll-snap-align: start; }
 }
@@ -557,8 +561,9 @@ input:focus { border-color: rgba(255, 210, 122, 0.55); background: rgba(14, 8, 2
   #hud:has(#proposals:not([hidden])) .roster { width: calc(44% - var(--inset-r) - var(--sp-1)); max-height: 36vh; }
   .roster .hint { display: none; }
   .roster .remove-bot { width: var(--hud-btn); height: var(--hud-btn); }
-  /* Own name is already gold; dropping the tag leaves room for the name. */
-  .tag.me { display: none; }
+  /* Own name is already gold and bot names already start with "Bot"; dropping those tags keeps each row on one line. */
+  .tag.me,
+  .tag.bot { display: none; }
   .tag { font-size: var(--fs-xs); padding: 2px 6px; }
   .guardian .name { min-width: 3em; }
   .code { font-size: var(--fs-lg); }
@@ -1074,6 +1079,26 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
   .ledger-ref { grid-template-columns: 1fr; }
 }
 
+/* Mid-match on a phone the play area comes first: the room code (only needed to invite) goes, the consensus bar
+   joins the top row, and the guardian list folds into a chip that opens on tap. */
+@media (max-width: 640px) {
+  :root[data-phase='playing'] .room-card { display: none; }
+  :root[data-phase='playing'] .consensus { top: var(--inset-t); right: calc(var(--inset-r) + 2 * var(--hud-btn) + 96px); gap: 4px; padding: 6px var(--sp-3); }
+  :root[data-phase='playing'] .consensus .clock { font-size: var(--fs-xs); }
+  :root[data-phase='playing'] .match-panel { top: calc(var(--inset-t) + 84px); }
+  :root[data-phase='playing'] .roster h2 { margin: 0; gap: var(--sp-2); align-items: center; min-height: 28px; cursor: pointer; }
+  :root[data-phase='playing'] .roster h2::after { content: '▾'; font-family: var(--font); font-size: var(--fs-sm); color: var(--c-cream-muted); }
+  :root[data-phase='playing'] .roster:not(.roster-open) { width: auto; padding: var(--sp-2) var(--sp-3); }
+  :root[data-phase='playing'] .roster:not(.roster-open) > :not(h2),
+  :root[data-phase='playing'] .roster:not(.roster-open) #roster { display: none; }
+  :root[data-phase='playing'] .roster.roster-open h2 { margin-bottom: var(--sp-2); }
+  :root[data-phase='playing'] .roster.roster-open h2::after { content: '▴'; }
+  :root[data-phase='playing'] .tag.host { display: none; }
+  /* Notices sit low over open map, never on the task card, and only the newest two show. */
+  :root[data-phase='playing'] .council[hidden] ~ #toasts { top: auto; bottom: calc(var(--inset-b) + var(--hud-btn) + 84px); }
+  #toasts > :nth-last-child(n + 3) { display: none; }
+}
+
 #toasts {
   position: absolute;
   left: 50%;
@@ -1510,6 +1535,7 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 .city-punch { position: absolute; right: var(--inset-r); bottom: calc(var(--inset-b) + var(--hud-btn) + var(--hud-gap)); width: var(--hud-action); height: var(--hud-action); border-radius: 50%; display: grid; place-content: center; gap: 2px; font-weight: 800; font-size: 15px; background: var(--c-ember); color: var(--c-outline); border: 3px solid var(--c-outline); box-shadow: var(--press); touch-action: manipulation; }
 .city-punch:hover:not(:disabled):not(.off) { background: #ff8062; }
 .city-punch small { font-size: 11px; opacity: 0.7; }
+@media (pointer: coarse) { .city-punch small { display: none; } }
 .city-punch:active:not(:disabled):not(.off) { transform: translateY(4px); box-shadow: 0 1px 0 var(--c-outline); }
 .city-punch.off,
 .city-punch:disabled { background: var(--glass); color: rgba(226, 207, 214, 0.62); border: 1px solid var(--line); box-shadow: var(--shadow-sm); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 1; cursor: default; }
@@ -1697,8 +1723,8 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
   .city-top .city-map { align-self: flex-end; width: 136px; padding: 4px; }
   .city-top .city-map canvas { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
   .city-zone-more { display: none; }
-  .city-pocket b::after { content: ' coins'; }
-  .city-pocket .eyebrow { display: none; }
+  /* Label beside the amount, so pocket coins and eSats stay distinct in every language. */
+  .city-pocket { display: flex; align-items: baseline; gap: 6px; }
 }
 .city-hud.indoors .city-punch { display: none; }
 .city-drive { position: fixed; left: 50%; bottom: var(--inset-b); transform: translateX(-50%); display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-pill); background: linear-gradient(180deg, rgba(40, 28, 56, 0.94), rgba(20, 14, 30, 0.96)); border: 1px solid var(--line-strong); backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2); box-shadow: inset 0 1px 0 rgba(255, 241, 222, 0.14), var(--shadow-lg); }
@@ -1711,9 +1737,11 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 .city-drive-hint { font-size: var(--fs-sm); color: var(--c-cream-muted); white-space: nowrap; opacity: 0.85; }
 .city-cockpit { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
 .city-driver-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.city-cockpit-mirror { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); min-width: 84px; padding: 3px var(--sp-3); border-radius: 6px 6px 12px 12px; background: linear-gradient(180deg, #272d3d, #151924); border: 1.5px solid rgba(255, 210, 122, 0.45); text-align: center; font: 700 var(--fs-xs)/1.2 var(--font-display); letter-spacing: 0.08em; color: var(--c-gold); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), var(--shadow-md); }
+/* The compass tape on the windscreen already shows the heading, so the mirror label would only repeat it. */
+.city-cockpit-mirror { display: none; }
 @media (prefers-reduced-motion: reduce) { .city-drive-wheel { transition: none; } }
 @media (max-width: 1080px) { .city-drive-hint { display: none; } }
+@media (pointer: coarse) { .city-drive-view small, .city-drive-hint { display: none; } }
 @media (max-width: 760px) {
   .city-drive { bottom: calc(var(--inset-b) + var(--hud-btn) + var(--hud-gap)); flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - var(--inset-l) - var(--inset-r)); border-radius: var(--r-xl); padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); }
 }

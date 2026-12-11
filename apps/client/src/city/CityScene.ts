@@ -30,7 +30,8 @@ import { CarPredictor, type DriveInput, type NumberedDrive } from './carPredicti
 import { CAR_COLORS, Traffic } from './traffic.js';
 import { drawFerryDock } from '../ferry/ferryDock.js';
 import { addBridgePropsForTile } from '../game/bridgeArt.js';
-import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawMound, drawStreetLamp, makeCoinTexture, paintChunk } from './cityArt.js';
+import { Surf } from './surf.js';
+import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawFlowerBed, drawMound, drawStreetLamp, drawStreetMarkings, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
 import { addOcean, fitOcean } from '../game/ocean.js';
 import { shadowScale, startJump, stepHop } from '../game/jump.js';
@@ -211,6 +212,7 @@ export class CityScene extends Phaser.Scene {
   #ground!: Phaser.GameObjects.Layer;
   #ocean!: Phaser.GameObjects.TileSprite;
   #physics!: PhysicsFx;
+  #surf: Surf | null = null;
   #effects!: Effects;
   #townsfolk: Townsfolk | null = null;
   #mission: MissionView | null = null;
@@ -256,6 +258,7 @@ export class CityScene extends Phaser.Scene {
     const sky = this.add.layer().setDepth(19);
     this.#physics = new PhysicsFx(this, this.#entities, sky);
     this.#effects = new Effects(this, this.#physics, this.#entities, this.#reduced);
+    this.#surf = new Surf(this, this.#entities, -3, this.#reduced);
     // District names painted large on the ground, readable from far out.
     for (const d of CITY_DISTRICTS) {
       const mid = worldToScreen((d.box.c0 + d.box.c1 + 1) / 2, (d.box.r0 + d.box.r1 + 1) / 2);
@@ -727,6 +730,7 @@ export class CityScene extends Phaser.Scene {
     this.#stepLocal(delta);
     this.#physics.update(delta);
     this.#townsfolk?.update(time, delta, this.#reduced);
+    if (this.#inside === 0) this.#surf?.update(time, this.cameras.main.worldView);
     if (this.#inside === 0 && time > this.#streamAt) {
       this.#streamAt = time + 200;
       this.#stream(false);
@@ -975,6 +979,27 @@ export class CityScene extends Phaser.Scene {
         }
       }
     }
+    // Kerbs and road paint lie on the ground, under everything that stands on it.
+    const street = new Phaser.GameObjects.Graphics(this);
+    drawStreetMarkings(street, cx, cy);
+    street.setDepth(-2);
+    this.#entities.add(street);
+    props.push(street);
+    // Flower beds are a hand's height, so one graphics object under everything else holds a whole chunk's worth.
+    const beds = new Phaser.GameObjects.Graphics(this);
+    let planted = false;
+    for (let r = cy * CHUNK; r < (cy + 1) * CHUNK; r++) {
+      for (let c = cx * CHUNK; c < (cx + 1) * CHUNK; c++) {
+        if (!hasFlowerBed(c, r)) continue;
+        drawFlowerBed(beds, c, r);
+        planted = true;
+      }
+    }
+    if (planted) {
+      beds.setDepth(-1);
+      this.#entities.add(beds);
+      props.push(beds);
+    } else beds.destroy();
     this.#chunks.set(key, { ground, walls, key: painted.key, props, boxes });
   }
 

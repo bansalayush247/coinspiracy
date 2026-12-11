@@ -1,5 +1,6 @@
 import { tileAt, type Vec2 } from '@byzantine-council/shared';
 import { CITY_BUILDINGS, CITY_HEIGHT, CITY_MAP, CITY_WIDTH, districtAt, type BuildingKind } from '@byzantine-council/shared/city';
+import { quality } from '../game/quality.js';
 
 export interface DriverOtherCar {
   readonly x: number;
@@ -57,6 +58,7 @@ const LANDMARKS: readonly LandmarkInfo[] = CITY_BUILDINGS.flatMap((b) => {
     accent: meta.accent,
   }];
 });
+
 
 let groundCanvas: HTMLCanvasElement | null = null;
 let groundImg: ImageData | null = null;
@@ -235,8 +237,10 @@ function drawSkyAndHorizon(ctx: CanvasRenderingContext2D, w: number, horizonY: n
 }
 
 function drawGround(ctx: CanvasRenderingContext2D, w: number, h: number, horizonY: number, state: DriverViewState, daylight: string, raining: boolean, timeSec: number): void {
-  const gw = Math.min(480, Math.max(240, Math.floor(w * 0.65)));
-  const gh = Math.min(180, Math.max(90, Math.floor((h - horizonY) * 0.65)));
+  // The road is ray-cast pixel by pixel; High quality affords a finer grid, so markings stay crisp.
+  const fine = quality.current === 'high';
+  const gw = Math.min(fine ? 720 : 480, Math.max(240, Math.floor(w * (fine ? 0.8 : 0.65))));
+  const gh = Math.min(fine ? 270 : 180, Math.max(90, Math.floor((h - horizonY) * (fine ? 0.8 : 0.65))));
   if (groundCanvas === null || groundCanvas.width !== gw || groundCanvas.height !== gh) {
     groundCanvas = document.createElement('canvas');
     groundCanvas.width = gw;
@@ -791,13 +795,21 @@ function drawCompassTape(ctx: CanvasRenderingContext2D, w: number, h: number, st
     ctx.fillText(c.label, x, top + 9);
   }
 
-  for (const lm of LANDMARKS) {
+  // Landmark names nearest the heading are placed first; any that would overlap one already placed are left out.
+  ctx.font = '700 9px system-ui, sans-serif';
+  const placed: [number, number][] = [];
+  const ahead = LANDMARKS.map((lm) => {
     const angle = Math.atan2(lm.y - state.y, lm.x - state.x);
-    const diff = Math.atan2(Math.sin(angle - state.heading), Math.cos(angle - state.heading));
-    if (Math.abs(diff) > FOV_HALF * 1.1) continue;
+    return { lm, diff: Math.atan2(Math.sin(angle - state.heading), Math.cos(angle - state.heading)) };
+  })
+    .filter(({ diff }) => Math.abs(diff) <= FOV_HALF * 1.1)
+    .sort((a, b) => Math.abs(a.diff) - Math.abs(b.diff));
+  for (const { lm, diff } of ahead) {
     const x = w * 0.5 + (diff / (FOV_HALF * 1.1)) * (tapeW * 0.46);
+    const half = ctx.measureText(lm.short).width / 2 + 4;
+    if (placed.some(([a, b]) => x + half > a && x - half < b)) continue;
+    placed.push([x - half, x + half]);
     ctx.fillStyle = lm.accent;
-    ctx.font = '700 9px system-ui, sans-serif';
     ctx.fillText(lm.short, x, top + 20);
   }
 
@@ -810,8 +822,10 @@ function drawCompassTape(ctx: CanvasRenderingContext2D, w: number, h: number, st
 function drawDashboardGps(ctx: CanvasRenderingContext2D, w: number, h: number, dashTop: number, state: DriverViewState): void {
   const gpsW = Math.min(168, Math.max(118, w * 0.2));
   const gpsH = Math.min(126, Math.max(92, h * 0.22));
-  const gx = Math.min(w - gpsW - 14, w * 0.68 - gpsW * 0.5);
-  const gy = Math.max(h * 0.52, dashTop - gpsH * 0.72);
+  // A narrow (phone) screen has its controls over the dashboard, so the GPS rides high on the right instead.
+  const narrow = w < 420;
+  const gx = narrow ? w - gpsW - 8 : Math.min(w - gpsW - 14, w * 0.68 - gpsW * 0.5);
+  const gy = narrow ? Math.max(h * 0.045, 22) + 34 : Math.max(h * 0.52, dashTop - gpsH * 0.72);
   const cx = gx + gpsW * 0.5;
   const cy = gy + gpsH * 0.52;
 

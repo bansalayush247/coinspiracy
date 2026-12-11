@@ -78,6 +78,18 @@ export class Hud {
     this.#leave.addEventListener('click', () => {
       this.onLeave();
     });
+    // On a phone mid-match the guardian list folds to a chip; tapping its title opens and closes it.
+    const title = el('roster-title', HTMLHeadingElement);
+    const toggleRoster = (): void => {
+      const open = title.closest('.roster')?.classList.toggle('roster-open') ?? false;
+      title.setAttribute('aria-expanded', String(open));
+    };
+    title.addEventListener('click', toggleRoster);
+    title.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      toggleRoster();
+    });
     this.#copy.addEventListener('click', () => {
       void this.#copyInvite();
     });

@@ -13,20 +13,32 @@ const smooth = (t: number): number => {
   return k * k * (3 - 2 * k);
 };
 
+// The deck's outer edge at a tile boundary: the lower of the two columns meeting there, so a line between boundaries never cuts a deck tile.
+const cornerEdge = (x: number): number => Math.max(outerRow(x - 1), outerRow(x)) + 1;
+
+// Straight lines between the deck's outer corners turn the tile staircase into ramps instead of square notches.
+function cornerLine(x: number): number {
+  const c = Math.floor(x);
+  const a = cornerEdge(c);
+  return a + (cornerEdge(c + 1) - a) * (x - c);
+}
+
+const SHORE_SOFTEN = 1.5;
+
 function shoreline(x: number): number {
+  // A short cosine-weighted average rounds the ramps' knees into one continuous curve.
   let weighted = 0;
   let total = 0;
-  for (let c = Math.floor(x) - 4; c <= Math.floor(x) + 4; c++) {
-    const distance = Math.abs(x - c - 0.5);
-    if (distance >= 4) continue;
-    const w = 0.5 + 0.5 * Math.cos((distance * Math.PI) / 4);
-    weighted += (outerRow(c) + 1) * w;
+  for (let k = -12; k <= 12; k++) {
+    const offset = (k / 12) * SHORE_SOFTEN;
+    const w = 0.5 + 0.5 * Math.cos((offset / SHORE_SOFTEN) * Math.PI);
+    weighted += cornerLine(x + offset) * w;
     total += w;
   }
   const endDistance = Math.min(x - START, END - x);
   const bank = outerRow(Math.floor(x)) + 1;
   // Quarter-ellipse wrap around Saltmarket's western headland (START, 96): tapers into a smooth rounded cape without a corner beak.
-  const baseEdge = Math.max(bank, bank + (weighted / total - bank) * smooth(endDistance / 1.4));
+  const baseEdge = bank + (weighted / total - bank) * smooth(endDistance / 1.4);
   const capeEdge = (() => {
     if (x >= START + 2.4) return baseEdge;
     if (x <= START + 0.02) return 95.62;
@@ -198,10 +210,30 @@ export function wetSandAt(x: number, y: number): number {
     }
     distance = Math.min(distance, westMin);
   }
-  const width = 0.72 + 0.16 * Math.sin(x * 0.49) + 0.09 * Math.sin(x * 1.13);
-  return 0.94 * smooth(1 - distance / width);
+  const width = 1.05 + 0.2 * Math.sin(x * 0.49) + 0.1 * Math.sin(x * 1.13);
+  // Damp sand fades over about a tile, so the swash layers on top grade into it instead of sitting on a band.
+  return 0.62 * smooth(1 - distance / width) ** 1.4;
 }
 
 export function seafrontBetween(first: number, last: number): readonly SeafrontColumn[] {
   return columns.slice(Math.max(0, first - START), Math.max(0, last + 1 - START));
+}
+
+/** The whole Saltmarket shoreline, west headland first, as one open polyline with the sea on its south side. */
+export function seafrontShorePoints(): Vec2[] {
+  const pts: Vec2[] = [...WEST_HEADLAND_EDGE.slice(0, -1)];
+  for (const { edge } of seafrontBetween(0, CITY_MAP.width)) {
+    for (const p of edge) {
+      const tail = pts.at(-1);
+      if (tail === undefined || Math.hypot(p.x - tail.x, p.y - tail.y) > 0.05) pts.push(p);
+    }
+  }
+  return pts;
+}
+
+/** True where no surf belongs on the seafront: under bridges, at the ferry berth and along the west quay. */
+export function seafrontSurfSkip(x: number, y: number): boolean {
+  if (seafrontColumn(Math.floor(x))?.bridge === true) return true;
+  if (x >= FERRY_LANDING.left - 0.25 && x <= FERRY_LANDING.left + FERRY_LANDING.width + 0.25 && y >= FERRY_LANDING.top - 0.25) return true;
+  return x < 40.05 && y < 89.8;
 }

@@ -13,6 +13,8 @@ export class RoleCard {
   readonly #team = el('role-team', HTMLParagraphElement);
   readonly #ok = el('role-ok', HTMLButtonElement);
   #timer = 0;
+  /** Called once each time an open card closes, by the button, the timer or the match. */
+  onHide: () => void = () => undefined;
 
   constructor() {
     this.#ok.addEventListener('click', () => {
@@ -45,7 +47,9 @@ export class RoleCard {
 
   hide(): void {
     window.clearTimeout(this.#timer);
+    const wasOpen = !this.#root.hidden;
     this.#root.hidden = true;
+    if (wasOpen) this.onHide();
   }
 }
 

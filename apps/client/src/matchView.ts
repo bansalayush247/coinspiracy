@@ -204,6 +204,9 @@ export class MatchView {
     this.#hud.onInteract = (kind) => {
       this.#open(kind);
     };
+    this.#roleCard.onHide = () => {
+      this.#coach.release();
+    };
     // The SDK queues sends while reconnecting; the server has dropped the challenge by then, so skip them.
     this.#panel.onAnswer = (id, answer) => {
       if (this.#room?.connection.isOpen === true) this.#room.send('taskAnswer', { id, answer });
@@ -385,6 +388,7 @@ export class MatchView {
     this.#roleShown = false;
     this.#panel.hide();
     this.#roleCard.hide();
+    this.#coach.hide();
     this.#result.hide();
     this.#hud.show(false);
     this.#proposals.show(false);
@@ -499,6 +503,7 @@ export class MatchView {
         this.#resetReadiness();
         this.#panel.hide();
         this.#roleCard.hide();
+        this.#coach.hide();
         this.#hud.setInteract(null);
         this.scene.setFocusStation(null);
       }
@@ -520,6 +525,7 @@ export class MatchView {
     }
     if (phase === 'playing' && !this.#roleShown && myRole !== undefined) {
       this.#roleShown = true;
+      this.#coach.hold();
       this.#roleCard.show(myRole, fellows, state.byzantines);
       this.#coach.tip(myRole === 'byzantine' ? 'byzantine' : 'firstMatch');
     }

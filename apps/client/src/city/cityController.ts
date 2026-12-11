@@ -16,7 +16,8 @@ import type { Wear } from '../game/guardianArt.js';
 import { el, h } from '../ui/dom.js';
 import { FerryButton, markFerryOnMinimap } from '../ferry/ferryDock.js';
 import type { FerryLook } from '../ferry/FerryScene.js';
-import { formatNumber, t, type PlainKey } from '../i18n/index.js';
+import { formatNumber, onLocaleChange, t, type PlainKey } from '../i18n/index.js';
+import { quality } from '../game/quality.js';
 import type { CityScene } from './CityScene.js';
 import { boardNotices, boardOf, shelfBooks } from './reading.js';
 import { openFriendChat } from './friends.js';
@@ -90,6 +91,27 @@ const MAP_COLORS: Readonly<Record<string, string>> = {
   '~': '#2b6a8a', '#': '#1d4a66', ':': '#5a5462', '=': '#b8845a', ',': '#8fb86a', d: '#9a8060', M: '#6a5a48',
   B: '#e9d9c4', T: '#4f8a4e', L: '#d2c8bc', C: '#c0503a', '.': '#cfc4b6',
 };
+
+const RADIO = [
+  { key: 'city.radio', mood: 'calm' },
+  { key: 'city.radioBeach', mood: 'beach' },
+  { key: 'city.radioStory', mood: 'story' },
+  { key: 'city.radioOff', mood: 'silent' },
+] as const satisfies readonly { key: PlainKey; mood: string }[];
+
+const DRIVE_HELP_KEY = 'bc.driveHelp';
+
+// True for a player's first two drives in this browser.
+function driveHelpWanted(): boolean {
+  try {
+    const seen = Number(localStorage.getItem(DRIVE_HELP_KEY) ?? '0');
+    if (seen >= 2) return false;
+    localStorage.setItem(DRIVE_HELP_KEY, String(seen + 1));
+  } catch {
+    // Storage blocked: always help.
+  }
+  return true;
+}
 
 export class CityController {
   readonly #hud = el('city-hud', HTMLElement);
@@ -182,6 +204,10 @@ export class CityController {
     this.#ride.addEventListener('click', () => {
       this.#room?.send('ride');
     });
+    onLocaleChange(() => {
+      this.#driveLabels();
+    });
+    this.#driveLabels();
     this.#driveViewBtn.addEventListener('click', () => {
       this.#toggleDriveView();
     });
@@ -425,14 +451,19 @@ export class CityController {
       const showDriver = this.scene.driveView === 'driver';
       this.#cockpit.hidden = !showDriver;
       if (showDriver) {
+        // Laid out at 65% of the window, as designed, but painted at the screen's own resolution so it stays sharp.
         const w = Math.max(320, Math.floor(window.innerWidth * 0.65));
         const h = Math.max(200, Math.floor(window.innerHeight * 0.65));
-        if (this.#driverCanvas.width !== w || this.#driverCanvas.height !== h) {
-          this.#driverCanvas.width = w;
-          this.#driverCanvas.height = h;
+        const sharp = quality.current === 'low' ? 1 : Math.min(2.4, (window.innerWidth / w) * Math.min(window.devicePixelRatio || 1, 1.5));
+        const bw = Math.round(w * sharp);
+        const bh = Math.round(h * sharp);
+        if (this.#driverCanvas.width !== bw || this.#driverCanvas.height !== bh) {
+          this.#driverCanvas.width = bw;
+          this.#driverCanvas.height = bh;
         }
         const ctx = this.#driverCanvas.getContext('2d');
         if (ctx !== null) {
+          ctx.setTransform(bw / w, 0, 0, bh / h, 0, 0);
           renderDriverView(ctx, w, h, {
             x: carInfo.x,
             y: carInfo.y,
@@ -937,12 +968,13 @@ export class CityController {
       if (this.#radioIdx !== 0) {
         this.#radioIdx = 0;
         audio.setMood('calm');
-        this.#driveRadioBtn.firstChild?.replaceWith(document.createTextNode('Radio '));
+        this.#driveLabels();
       }
       return;
     }
     audio.play('chirp');
-    this.onToast(t('city.driving'));
+    // The long how-to only for a player's first two drives; the drive bar keeps a short reminder.
+    if (driveHelpWanted()) this.onToast(t('city.driving'));
   }
 
   #toggleDriveView(): void {
@@ -956,27 +988,31 @@ export class CityController {
     if (!this.#inCar) return;
     this.#headlights = !this.#headlights;
     audio.play('click');
-    this.#driveLightsBtn.firstChild?.replaceWith(document.createTextNode(this.#headlights ? 'Lights On ' : 'Lights '));
+    this.#driveLabels();
   }
 
   #cycleRadio(): void {
     if (!this.#inCar) return;
-    const stations = [
-      { label: 'Radio ', mood: 'calm' },
-      { label: 'FM Beach ', mood: 'beach' },
-      { label: 'FM Story ', mood: 'story' },
-      { label: 'FM Mute ', mood: 'silent' },
-    ] as const;
-    this.#radioIdx = (this.#radioIdx + 1) % stations.length;
-    const st = stations[this.#radioIdx] ?? stations[0];
+    this.#radioIdx = (this.#radioIdx + 1) % RADIO.length;
+    const st = RADIO[this.#radioIdx] ?? RADIO[0];
     audio.play('click');
     audio.setMood(st.mood);
-    this.#driveRadioBtn.firstChild?.replaceWith(document.createTextNode(st.label));
+    this.#driveLabels();
   }
 
   #updateDriveViewLabel(): void {
-    const label = this.scene.driveView === 'driver' ? 'Driver View ' : 'City View ';
-    this.#driveViewBtn.firstChild?.replaceWith(document.createTextNode(label));
+    this.#driveLabels();
+  }
+
+  // Every label on the drive bar, in the player's language; the key letter after each stays as it is.
+  #driveLabels(): void {
+    const label = (b: HTMLButtonElement, key: PlainKey): void => {
+      b.firstChild?.replaceWith(document.createTextNode(`${t(key)} `));
+    };
+    label(this.#driveViewBtn, this.scene.driveView === 'driver' ? 'city.viewDriver' : 'city.viewCity');
+    label(this.#driveHornBtn, 'city.horn');
+    label(this.#driveLightsBtn, this.#headlights ? 'city.lightsOn' : 'city.lights');
+    label(this.#driveRadioBtn, (RADIO[this.#radioIdx] ?? RADIO[0]).key);
   }
 
   #vault(): void {

@@ -149,21 +149,25 @@ export interface SwashOptions {
   readonly skipAt?: (x: number, y: number) => boolean;
   /** Optional width scale (e.g. calmer inside sheltered coves). */
   readonly exposure?: (nx: number, ny: number, x: number, y: number) => number;
+  /** False where an animated surf layer draws the foam, so the ground keeps only the sand. */
+  readonly staticFoam?: boolean;
 }
 
-/**
- * Paints realistic layered coastal swash along a shoreline polyline:
- * darkened wet sand fading inland, high-tide shell/wrack flecks, broken scalloped lacy surf,
- * and a delicate receding foam watermark.
- */
-export function paintCoastalSwash(
-  ctx: CanvasRenderingContext2D,
-  pts: readonly Vec2[],
-  opts: SwashOptions,
-): void {
-  if (pts.length < 2) return;
+/** A point on a shoreline with its outward (seaward) normal, arc length, exposure to the swell and whether surf is suppressed there. */
+export interface ShoreSample {
+  readonly x: number;
+  readonly y: number;
+  readonly nx: number;
+  readonly ny: number;
+  readonly s: number;
+  readonly skip: boolean;
+  readonly exp: number;
+}
+
+/** Resamples a shoreline to about 0.16-tile steps with seaward normals; shared by the painted swash and the animated surf. */
+export function sampleShore(pts: readonly Vec2[], opts: SwashOptions): ShoreSample[] {
   const n = pts.length;
-  // For closed polygons, compute winding to point outward normals into the water.
+  if (n < 2) return [];
   let winding = opts.outwardSign ?? 1;
   if (opts.closed) {
     let area2 = 0;
@@ -175,9 +179,7 @@ export function paintCoastalSwash(
     }
     winding = area2 >= 0 ? 1 : -1;
   }
-
-  // Resample polyline to roughly uniform ~0.18-tile arc steps so swash lobes and foam arcs stay smooth everywhere.
-  const samples: { x: number; y: number; nx: number; ny: number; s: number; skip: boolean; exp: number }[] = [];
+  const samples: ShoreSample[] = [];
   let arc = 0;
   const limit = opts.closed ? n : n - 1;
   for (let i = 0; i < limit; i++) {
@@ -189,7 +191,6 @@ export function paintCoastalSwash(
     const len = Math.hypot(dx, dy);
     if (len < 1e-4) continue;
     const steps = Math.max(1, Math.ceil(len / 0.16));
-    // Outward normal into the water.
     const nx = (dy / len) * winding;
     const ny = (-dx / len) * winding;
     for (let k = 0; k < steps; k++) {
@@ -207,16 +208,22 @@ export function paintCoastalSwash(
     const prev = samples[samples.length - 1];
     const nx = prev?.nx ?? 0;
     const ny = prev?.ny ?? 1;
-    samples.push({
-      x: lastPt.x,
-      y: lastPt.y,
-      nx,
-      ny,
-      s: arc,
-      skip: opts.skipAt?.(lastPt.x, lastPt.y) ?? false,
-      exp: opts.exposure ? opts.exposure(nx, ny, lastPt.x, lastPt.y) : 0.8,
-    });
+    samples.push({ x: lastPt.x, y: lastPt.y, nx, ny, s: arc, skip: opts.skipAt?.(lastPt.x, lastPt.y) ?? false, exp: opts.exposure ? opts.exposure(nx, ny, lastPt.x, lastPt.y) : 0.8 });
   }
+  return samples;
+}
+
+/**
+ * Paints realistic layered coastal swash along a shoreline polyline:
+ * darkened wet sand fading inland, high-tide shell/wrack flecks, broken scalloped lacy surf,
+ * and a delicate receding foam watermark.
+ */
+export function paintCoastalSwash(
+  ctx: CanvasRenderingContext2D,
+  pts: readonly Vec2[],
+  opts: SwashOptions,
+): void {
+  const samples = sampleShore(pts, opts);
   if (samples.length < 3) return;
 
   // 1. Variable-width wet sand band clipped inside the beach polygon (when closed) or softly feathered inward.
@@ -268,17 +275,19 @@ export function paintCoastalSwash(
       ctx.clip(poly);
     }
   }
-  const outerWet = buildSwashRibbon((p) => (p.skip ? 0.04 : (0.52 + 0.34 * p.exp) * swashWobble(p)), 0.06);
-  ctx.fillStyle = hex(BEACH_WET_SAND, 0.42);
-  ctx.fill(outerWet, opts.closed ? 'evenodd' : 'nonzero');
-
-  const midWet = buildSwashRibbon((p) => (p.skip ? 0.02 : (0.3 + 0.2 * p.exp) * swashWobble(p)), 0.04);
-  ctx.fillStyle = hex(BEACH_WET_SAND, 0.58);
-  ctx.fill(midWet, opts.closed ? 'evenodd' : 'nonzero');
-
-  const darkRim = buildSwashRibbon((p) => (p.skip ? 0.01 : (0.12 + 0.09 * p.exp) * swashWobble(p)), 0.02);
-  ctx.fillStyle = hex(BEACH_SWASH_SAND, 0.48);
-  ctx.fill(darkRim, opts.closed ? 'evenodd' : 'nonzero');
+  // Many faint, ever-narrower layers add up to a smooth gradient: damp sand darkens towards the water without any hard band.
+  const fill = opts.closed ? 'evenodd' : 'nonzero';
+  const WET_LAYERS = 12;
+  for (let k = 0; k < WET_LAYERS; k++) {
+    const reach = 1 - k / WET_LAYERS;
+    const ribbon = buildSwashRibbon((p) => (p.skip ? 0.04 * reach : (0.62 + 0.36 * p.exp) * swashWobble(p) * reach), 0.05);
+    ctx.fillStyle = hex(k < WET_LAYERS - 4 ? BEACH_WET_SAND : BEACH_SWASH_SAND, k < WET_LAYERS - 4 ? 0.075 : 0.1);
+    ctx.fill(ribbon, fill);
+  }
+  // A glassy film of water on the lowest sand catches the sky.
+  const sheen = buildSwashRibbon((p) => (p.skip ? 0 : (0.07 + 0.05 * p.exp) * swashWobble(p)), 0.03);
+  ctx.fillStyle = hex(0xd9eef0, 0.16);
+  ctx.fill(sheen, fill);
   ctx.restore();
 
   // 2. Subtle tide-line wrack & shell grit flecks along the upper swash curve.
@@ -295,6 +304,7 @@ export function paintCoastalSwash(
   }
 
   // 3. Multi-layered broken scalloped surf foam — never a solid uniform outline.
+  if (opts.staticFoam === false) return;
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';

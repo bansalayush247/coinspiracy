@@ -5,7 +5,9 @@ import type { Vec2 } from '@byzantine-council/shared';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_LANES, COLLISION_TUNING, SHIP_ROUTES, boxesOverlap, greenFor, lanePoint, type CarPose, type GroundBox, type Lane, type ShipRoute } from '@byzantine-council/shared/city';
 import { ART_SCALE, worldToScreen } from '../game/iso.js';
 import { CAR_PAINTS, carHalfLength, carHalfWidth, drawModernCar, type CarStyle } from './carArt.js';
-import { drawShip, type ShipHeading } from './shipArt.js';
+import { SHIP_HULLS, drawShip, type ShipHeading } from './shipArt.js';
+import { drawWake } from './shipWake.js';
+import { WAKE, extendPath, wakePoints } from './wakePath.js';
 
 const CAR_SPEED = 2.8;
 const CAR_ACCEL = 5;
@@ -41,6 +43,8 @@ interface Ship {
   heading: ShipHeading | null;
   readonly seed: number;
   phase: number;
+  // Where the ship has been, newest first: its wake is laid along this path.
+  readonly path: Vec2[];
 }
 
 // A small seeded generator, so every screen starts its traffic the same way.
@@ -57,6 +61,8 @@ export class Traffic {
   readonly #ships: Ship[] = [];
   readonly #rand = seeded(20_130_103);
   readonly #byLane = new Map<Lane, Car[]>();
+  readonly #wakes: Phaser.GameObjects.Graphics;
+  #wakeAt = -Infinity;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -75,11 +81,14 @@ export class Traffic {
       if ((this.#byLane.get(lane) ?? []).some((c) => Math.abs(c.s - s) < (c.len + len) / 2 + GAP + 1)) continue;
       this.#addCar(lane, s, CAR_PAINTS[(i * 5) % CAR_PAINTS.length] ?? 0xd9534f, style, len, carHalfWidth(style));
     }
+    // Wakes lie on the water under every ship.
+    this.#wakes = new Phaser.GameObjects.Graphics(scene).setDepth(-2.6);
+    layer.add(this.#wakes);
     SHIP_ROUTES.forEach((route, i) => {
       const g = new Phaser.GameObjects.Graphics(scene);
       layer.add(g);
       const start = route.points[0] ?? { x: 0, y: 0 };
-      this.#ships.push({ g, route, leg: 0, pos: { ...start }, heading: null, seed: i, phase: i * 1.3 });
+      this.#ships.push({ g, route, leg: 0, pos: { ...start }, heading: null, seed: i, phase: i * 1.3, path: [{ ...start }] });
     });
   }
 
@@ -103,14 +112,24 @@ export class Traffic {
       const edge = Math.min(Math.abs(car.s - car.lane.from), Math.abs(car.lane.to - car.s));
       car.g.setPosition(s.x, s.y).setDepth(this.depthOf(p.x, p.y)).setAlpha(Math.max(0, Math.min(1, edge / FADE, car.shown)));
     }
+    // Long ships reach well past their middle, so they stay drawn until their middle is further off screen.
+    const shipOnScreen = (p: { x: number; y: number }): boolean => p.x > view.x - 700 && p.x < view.right + 700 && p.y > view.y - 400 && p.y < view.bottom + 400;
+    const redrawWakes = time - this.#wakeAt >= WAKE.frameMs;
+    if (redrawWakes) {
+      this.#wakeAt = time;
+      this.#wakes.clear();
+    }
     for (const ship of this.#ships) {
       this.#sail(ship, dt);
+      const hull = SHIP_HULLS[ship.route.kind];
+      extendPath(ship.path, ship.pos, hull.length);
       const s = worldToScreen(ship.pos.x, ship.pos.y);
-      const shown = onScreen(s) && sees(ship.pos);
+      const shown = shipOnScreen(s) && sees(ship.pos);
       ship.g.setVisible(shown);
       if (!shown) continue;
       const bob = this.reduced ? 0 : Math.sin(time / 600 + ship.phase) * 1.5 * ART_SCALE;
       ship.g.setPosition(s.x, s.y + bob).setDepth(this.depthOf(ship.pos.x, ship.pos.y));
+      if (redrawWakes) drawWake(this.#wakes, wakePoints([ship.pos, ...ship.path], hull.length), hull.beam, hull.length, this.reduced ? 0 : time / 1000);
     }
   }
 
@@ -126,6 +145,7 @@ export class Traffic {
   destroy(): void {
     for (const c of this.#cars) c.g.destroy();
     for (const s of this.#ships) s.g.destroy();
+    this.#wakes.destroy();
     this.#cars.length = 0;
     this.#ships.length = 0;
     this.#byLane.clear();
@@ -217,7 +237,7 @@ export class Traffic {
       const heading: ShipHeading = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'e' : 'w') : dy >= 0 ? 's' : 'n';
       if (heading !== ship.heading) {
         ship.heading = heading;
-        drawShip(ship.g, ship.route.kind, heading, ship.seed);
+        drawShip(ship.g, ship.route.kind, heading, ship.seed, false);
       }
       if (dist <= budget) {
         ship.pos = { ...target };

@@ -116,6 +116,12 @@ const CONTAINER_MIXES = [
   [0x8e3a30, 0x6b5a48, 0x3a5a7a, 0xa8823a, 0x5a6a5a, 0x9e6a4a],
   [0xe2574c, 0x2f9ad0, 0xf2c94c, 0x5fbf7a, 0xb07ad0, 0xf08a4b],
 ] as const;
+const CRUISE_LIVERIES = [
+  { bottom: NAVY, boot: 0x2f8fbf, accent: 0x2c5f8a, funnel: 0x2c5f8a, stripe: 0xf0c05a, glass: 0x5a8fb0 },
+  { bottom: 0x8a2f2a, boot: 0xe8b84a, accent: 0x9e3b32, funnel: WHITE, stripe: 0x9e3b32, glass: 0x4f7f9a },
+  { bottom: 0x1f5d52, boot: WHITE, accent: 0x2f8f7a, funnel: 0x2f8f7a, stripe: WHITE, glass: 0x5f9aa0 },
+] as const;
+const POOL = 0x6fd0e6;
 const SAILBOAT_HULLS = [WHITE, 0x2c4f7a, 0x9e3b32, 0x2f6a52, 0xe9d9b8] as const;
 const SAILS = [0xfbf6ea, 0xf3e6c8, 0xd98b5a, 0xe6eef6, 0xc85a4a] as const;
 const FISHING_HULLS = [0x2f6f9a, 0xc8483a, 0x2f7a5e, 0xe2a23a, 0x3a5a8a] as const;
@@ -233,6 +239,7 @@ class Draft {
     readonly g: G,
     readonly heading: ShipHeading,
     readonly h: HullSpec,
+    readonly wake: boolean,
   ) {
     const n = this.world(0, 1);
     this.near = n.x + n.y > 0 ? 1 : -1;
@@ -336,6 +343,13 @@ class Draft {
     const l = this.l;
     const ws = halfBeam(h, 0);
     const len = h.wake;
+    // A ship under way in the open city gets a live wake from the traffic layer instead of this painted one.
+    if (this.wake) this.paintedWake(l, ws, len);
+    this.bowWave(pts, normals);
+  }
+
+  paintedWake(l: number, ws: number, len: number): void {
+    const { g } = this;
     this.poly([[-l, ws, 0], [-l - len, ws + len * WAKE_SPREAD, 0], [-l - len, -(ws + len * WAKE_SPREAD), 0], [-l, -ws, 0]], CHURN, 0.07);
     for (const s of [1, -1]) {
       const arm = (t: number, off: number): L3 => [-l - t * len, s * (ws + t * len * WAKE_SPREAD + off), 0];
@@ -351,6 +365,11 @@ class Draft {
       g.fillStyle(FOAM, 0.22 * (1 - k / WAKE_STEPS) ** 1.5);
       g.fillEllipse(c.x, c.y, size, size * 0.5);
     }
+  }
+
+  bowWave(pts: readonly HullPt[], normals: readonly Pt[]): void {
+    const { h } = this;
+    const l = this.l;
     const bowFrom = (h.bowStart - 0.5) * h.length - 0.15;
     const vertexNormal = (i: number): Pt => {
       const a = normals[(i - 1 + normals.length) % normals.length] ?? { x: 0, y: 0 };
@@ -561,6 +580,69 @@ function cargo(rand: () => number): Design {
   };
 }
 
+// A cruise liner: a long white hull with portholes, stepped decks of balcony cabins, orange lifeboats along the
+// promenade, a bridge with wings forward, a pool deck with loungers and two raked funnels aft.
+function cruise(rand: () => number): Design {
+  const livery = pick(rand, CRUISE_LIVERIES);
+  const hull: HullSpec = {
+    length: 6.2, beam: 1.5, stern: 0.92, bowStart: 0.7, bowPower: 2.3, freeboard: 16, sheer: 4, band: 5,
+    hull: WHITE, bottom: livery.bottom, boot: livery.boot, trim: livery.accent, deck: 0xb9c4c8, rail: 0xf2eee6, planks: false, wake: 2.4,
+  };
+  return {
+    hull,
+    build: (d) => {
+      const { l, w } = d;
+      const fd = hull.freeboard;
+      const decks: [number, number, number, number][] = [
+        [-l + 0.3, l - 1.15, w - 0.1, 10],
+        [-l + 0.55, l - 1.45, w - 0.2, 9],
+        [-l + 0.85, l - 1.95, w - 0.3, 8],
+      ];
+      let z = fd;
+      decks.forEach(([u0, u1, half, h], i) => {
+        d.block(u0, u1, -half, half, z, h, WHITE, lit(WHITE, 0.3), (b) => {
+          windows(d.g, b, z + 2.2, z + h - 2.4, 0.1, false);
+          band(d.g, b, z + h - 1.6, z + h - 0.8, i === 0 ? livery.accent : livery.glass);
+        });
+        d.roofRail(u0 + 0.02, u1 - 0.02, -half + 0.02, half - 0.02, z + h, 0xf2eee6);
+        z += h;
+      });
+      // Lifeboats hang along both sides of the promenade deck.
+      for (let u = -l + 0.75; u < l - 1.7; u += 0.62) {
+        for (const s of [-1, 1]) {
+          const v0 = s > 0 ? w - 0.16 : -w + 0.04;
+          d.block(u, u + 0.42, v0, v0 + 0.12, fd + 5.5, 3.2, ORANGE, lit(ORANGE, 0.3));
+        }
+      }
+      const bridgeU = l - 2.2;
+      d.block(bridgeU, bridgeU + 0.36, -w + 0.06, w - 0.06, fd + 19, 8, WHITE, lit(WHITE, 0.35), (b) => { windows(d.g, b, fd + 21.5, fd + 25.5, 0.09, true); });
+      d.add(bridgeU + 0.16, bridgeU + 0.2, -0.02, 0.02, fd + 27, () => {
+        d.line([bridgeU + 0.18, 0, fd + 27], [bridgeU + 0.18, 0, fd + 40], 1.1, STEEL);
+        d.line([bridgeU + 0.18, -0.16, fd + 37], [bridgeU + 0.18, 0.16, fd + 37], 1, STEEL);
+      });
+      // The pool deck on top, with loungers round a blue pool.
+      const poolU = -l + 1.55;
+      d.add(poolU - 0.45, poolU + 0.45, -0.3, 0.3, z + 0.3, () => {
+        d.poly([[poolU - 0.42, -0.26, z + 0.4], [poolU + 0.42, -0.26, z + 0.4], [poolU + 0.42, 0.26, z + 0.4], [poolU - 0.42, 0.26, z + 0.4]], 0xe9e4da);
+        d.poly([[poolU - 0.34, -0.18, z + 0.6], [poolU + 0.34, -0.18, z + 0.6], [poolU + 0.34, 0.18, z + 0.6], [poolU - 0.34, 0.18, z + 0.6]], POOL);
+        d.line([poolU - 0.3, -0.1, z + 0.7], [poolU + 0.1, -0.1, z + 0.7], 0.8, 0xdff6fb, 0.7);
+      });
+      for (const v of [-0.42, 0.42]) {
+        for (let u = poolU - 0.36; u <= poolU + 0.36; u += 0.18) d.block(u, u + 0.1, v - 0.05, v + 0.05, z, 1.4, 0xf6f2ea, lit(0xf6f2ea, 0.2));
+      }
+      d.funnel(-l + 0.75, 0, 0.15, 0.2, z, 17, livery.funnel, livery.stripe);
+      d.funnel(-l + 1.05, 0, 0.13, 0.18, z, 15, livery.funnel, livery.stripe);
+      d.over.push(() => {
+        for (let u = -l + 0.45; u < l - 0.6; u += 0.22) {
+          const p = d.at(u, d.near * halfBeam(hull, (u + l) / hull.length) * 1.01, fd * 0.62);
+          d.g.fillStyle(0x2a3444, 0.9);
+          d.g.fillEllipse(p.x, p.y, 2.6 * S, 2.6 * S);
+        }
+      });
+    },
+  };
+}
+
 // A yacht: a teak deck, a low cabin with ports and a cockpit aft, a sloop or a catboat rig with curved sails.
 function sailboat(rand: () => number): Design {
   const hullCol = pick(rand, SAILBOAT_HULLS);
@@ -707,15 +789,25 @@ function fishing(rand: () => number): Design {
   };
 }
 
-const DESIGNS: Readonly<Record<ShipKind, (rand: () => number) => Design>> = { ferry, cargo, sailboat, fishing };
+const DESIGNS: Readonly<Record<ShipKind, (rand: () => number) => Design>> = { ferry, cargo, sailboat, fishing, cruise };
+
+/** Each kind's hull length and beam in tiles, which the live wake behind a moving ship is sized from. */
+export const SHIP_HULLS: Readonly<Record<ShipKind, { readonly length: number; readonly beam: number }>> = {
+  ferry: { length: 2.8, beam: 0.95 },
+  cargo: { length: 4.4, beam: 1.2 },
+  sailboat: { length: 1.5, beam: 0.52 },
+  fishing: { length: 1.7, beam: 0.62 },
+  cruise: { length: 6.2, beam: 1.5 },
+};
 
 /**
  * Draws a ship of `kind` around its middle with its bow toward `heading`; `seed` picks its colours and variant,
- * so every screen paints the same ship the same way.
+ * so every screen paints the same ship the same way. `wake` paints a still wake; leave it off for a docked ship
+ * or one whose live wake is drawn separately.
  */
-export function drawShip(g: G, kind: ShipKind, heading: ShipHeading, seed: number): void {
+export function drawShip(g: G, kind: ShipKind, heading: ShipHeading, seed: number, wake = true): void {
   const design = DESIGNS[kind](rng(seed * 7919 + 101));
-  const d = new Draft(g, heading, design.hull);
+  const d = new Draft(g, heading, design.hull, wake);
   design.build(d);
   g.clear();
   d.paint();

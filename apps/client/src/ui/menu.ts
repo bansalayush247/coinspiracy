@@ -2,6 +2,7 @@ import { NicknameSchema, normalizeRoomCode } from '@byzantine-council/shared';
 import { onLocaleChange, t } from '../i18n/index.js';
 import { loadStory, storyT } from '../i18n/story.js';
 import { el, h } from './dom.js';
+import { starterNickname } from './starterName.js';
 import { svg } from './svg.js';
 
 const STORY_ACTS = [
@@ -34,6 +35,15 @@ function savedNickname(): string {
   }
 }
 
+// A first visit gets a ready-made name, kept so it stays the same on the next visit.
+function initialNickname(): string {
+  const saved = savedNickname();
+  if (saved !== '') return saved;
+  const name = starterNickname();
+  rememberNickname(name);
+  return name;
+}
+
 function rememberNickname(name: string): void {
   try {
     localStorage.setItem(NICKNAME_KEY, name);
@@ -48,12 +58,16 @@ export class Menu {
   readonly #nickname = el('nickname', HTMLInputElement);
   readonly #code = el('room-code', HTMLInputElement);
   readonly #error = el('menu-error', HTMLParagraphElement);
+  readonly #nicknameError = el('nickname-error', HTMLParagraphElement);
   readonly #status = el('menu-status', HTMLParagraphElement);
   #completed = new Set<string>();
   onAction: (action: MenuAction) => void = () => undefined;
 
   constructor() {
-    this.#nickname.value = savedNickname();
+    this.#nickname.value = initialNickname();
+    this.#nickname.addEventListener('input', () => {
+      this.#clearNicknameError();
+    });
     this.#translateActs();
     onLocaleChange(() => {
       this.#translateActs();
@@ -101,6 +115,22 @@ export class Menu {
   clearMessages(): void {
     this.#error.textContent = '';
     this.#status.textContent = '';
+    this.#clearNicknameError();
+  }
+
+  // Shown right under the field and scrolled into view, since the menu's own error line can be off-screen on a phone.
+  #nicknameProblem(): void {
+    this.#nicknameError.textContent = t('menu.badNickname');
+    this.#nicknameError.hidden = false;
+    this.#nickname.setAttribute('aria-invalid', 'true');
+    this.#nickname.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    this.#nickname.focus({ preventScroll: true });
+  }
+
+  #clearNicknameError(): void {
+    this.#nicknameError.textContent = '';
+    this.#nicknameError.hidden = true;
+    this.#nickname.removeAttribute('aria-invalid');
   }
 
   /** Marks completed story acts on the menu act cards. */
@@ -116,6 +146,9 @@ export class Menu {
   }
 
   #renderActs(): void {
+    // The first act not yet played, in story order, is where a returning player picks up.
+    const next = STORY_ACTS.find(([, act]) => !this.#completed.has(act))?.[1];
+    const fresh = this.#completed.size === 0;
     for (const [id, act, title] of STORY_ACTS) {
       const button = document.getElementById(id);
       if (button === null) continue;
@@ -135,6 +168,13 @@ export class Menu {
         }
         badge.setAttribute('aria-label', t('common.done'));
       } else badge?.remove();
+      const isNext = act === next;
+      button.classList.toggle('next', isNext);
+      let flag = button.querySelector('.act-next');
+      if (isNext) {
+        flag ??= button.appendChild(h('span', 'act-next'));
+        flag.textContent = t(fresh ? 'menu.startHere' : 'menu.upNext');
+      } else flag?.remove();
     }
   }
 
@@ -143,8 +183,7 @@ export class Menu {
     this.clearMessages();
     const nickname = NicknameSchema.safeParse(this.#nickname.value);
     if (!nickname.success) {
-      this.showError(t('menu.badNickname'));
-      this.#nickname.focus();
+      this.#nicknameProblem();
       return null;
     }
     rememberNickname(nickname.data);
@@ -155,8 +194,7 @@ export class Menu {
     this.clearMessages();
     const nickname = NicknameSchema.safeParse(this.#nickname.value);
     if (!nickname.success) {
-      this.showError(t('menu.badNickname'));
-      this.#nickname.focus();
+      this.#nicknameProblem();
       return;
     }
     rememberNickname(nickname.data);

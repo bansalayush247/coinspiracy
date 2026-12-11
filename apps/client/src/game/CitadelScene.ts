@@ -107,6 +107,8 @@ export class CitadelScene extends Phaser.Scene {
   #userZoom = 1;
   #reducedMotion = false;
   readonly #markers = new Map<TaskKind, StationMarker>();
+  // Arrows around the player toward task stations that are off-screen; redrawn every frame.
+  #pointers: Phaser.GameObjects.Graphics | null = null;
   // Relay rings shown during a network partition, one per relay.
   readonly #relays: Phaser.GameObjects.Graphics[] = [];
   // Roles this client is allowed to know; only Byzantines are drawn differently.
@@ -213,6 +215,7 @@ export class CitadelScene extends Phaser.Scene {
     if (!reef && !peaks) this.#townsfolk = new Townsfolk(this, this.#entities, this.#arena.map, spots, 6);
     this.#names = this.add.layer().setDepth(NAME_DEPTH);
     this.#createMarkers();
+    this.#pointers = this.add.graphics().setDepth(NAME_DEPTH - 1);
 
     const plaza = worldToScreen(this.#arena.seal.x, this.#arena.seal.y);
     this.cameras.main.centerOn(plaza.x, plaza.y);
@@ -540,6 +543,39 @@ export class CitadelScene extends Phaser.Scene {
       // Slow drift over the plaza behind the menu.
       const p = worldToScreen(this.#arena.seal.x + Math.sin(time / 5000) * 2.5, this.#arena.seal.y + Math.cos(time / 6500) * 2.5);
       cam.centerOn(p.x, p.y);
+    }
+    this.#drawTaskPointers(time);
+  }
+
+  // One arrow per off-screen task station, in its marker's colour, circling the player at a fixed on-screen distance.
+  #drawTaskPointers(time: number): void {
+    const g = this.#pointers;
+    if (g === null) return;
+    g.clear();
+    const me = this.#local === null ? undefined : this.#avatars.get(this.#local.id);
+    if (me === undefined || me.out) return;
+    const cam = this.cameras.main;
+    const perPx = sceneDpr(this) / cam.zoom;
+    const view = cam.worldView;
+    const margin = 24 * perPx;
+    const cx = me.root.x;
+    const cy = me.root.y - GUARDIAN_HEIGHT * 0.5;
+    const radius = (64 + (this.#reducedMotion ? 0 : Math.sin(time / 260) * 3)) * perPx;
+    const size = 11 * perPx;
+    for (const [kind, m] of this.#markers) {
+      if (!m.gem.visible) continue;
+      const c = stationCenter(kind, this.#arena.stations);
+      const s = worldToScreen(c.x, c.y);
+      const ty = s.y - STATION_HEIGHT[kind] * ART_SCALE * 0.5;
+      if (s.x > view.x + margin && s.x < view.right - margin && ty > view.y + margin && ty < view.bottom - margin) continue;
+      const a = Math.atan2(ty - cy, s.x - cx);
+      const px = cx + Math.cos(a) * radius;
+      const py = cy + Math.sin(a) * radius;
+      const corner = (turn: number, len: number): [number, number] => [px + Math.cos(a + turn) * len, py + Math.sin(a + turn) * len];
+      g.fillStyle(0x2a1a33, 0.85);
+      g.fillTriangle(...corner(0, size + 3 * perPx), ...corner(2.35, size * 0.95 + 3 * perPx), ...corner(-2.35, size * 0.95 + 3 * perPx));
+      g.fillStyle(STATION_ACCENT[kind], 1);
+      g.fillTriangle(...corner(0, size), ...corner(2.35, size * 0.95), ...corner(-2.35, size * 0.95));
     }
   }
 

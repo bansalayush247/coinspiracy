@@ -77,7 +77,8 @@
               <div class="menu-who">
                 <div class="menu-name">
                   <label for="nickname" data-i18n="menu.nickname">Nickname</label>
-                  <input id="nickname" name="nickname" maxlength="16" required spellcheck="false" autocapitalize="off" placeholder="Satoshi" />
+                  <input id="nickname" name="nickname" maxlength="16" required spellcheck="false" autocapitalize="off" autocomplete="nickname" placeholder="Satoshi" aria-describedby="nickname-error" />
+                  <p id="nickname-error" class="error field-error" role="alert" hidden></p>
                 </div>
                 <button id="open-progress" type="button" class="progress-chip" hidden></button>
               </div>
@@ -573,7 +574,7 @@
             <button id="leave" type="button" class="leave" data-i18n="hud.leave">Leave room</button>
           </div>
           <aside class="panel roster" aria-labelledby="roster-title">
-            <h2 id="roster-title" data-i18n="hud.guardians">Guardians <span id="roster-count">0/9</span></h2>
+            <h2 id="roster-title" tabindex="0" aria-controls="roster" aria-expanded="false" data-i18n="hud.guardians">Guardians <span id="roster-count">0/9</span></h2>
             <ul id="roster"></ul>
             <p id="lobby-hint" class="hint"></p>
             <div id="arena-pick" class="arena-pick" hidden>
