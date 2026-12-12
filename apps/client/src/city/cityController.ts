@@ -1,7 +1,7 @@
 // Runs a visit to Port Concord: the city room, the HUD, the minimap and district arrivals.
 import { Callbacks } from '@colyseus/sdk';
 import { renderDriverView } from './driverView.js';
-import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atVault, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
+import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
@@ -144,7 +144,7 @@ export class CityController {
   readonly #money = new MoneyHud();
   #wealth: Money | null = null;
   #savingsOpen: 'desk' | 'mint' | null = null;
-  readonly #ferry = new FerryButton(el('city-ferry', HTMLButtonElement), 'city', () => {
+  readonly #ferry = new FerryButton(el('city-ferry', HTMLButtonElement), (pos) => atFerryStop('city', pos), () => {
     this.onFerry();
   });
   #inCar = false;
@@ -168,7 +168,6 @@ export class CityController {
   onToast: (text: string) => void = () => undefined;
   onProfile: (p: ProfileSummary) => void = () => undefined;
   onFerry: () => void = () => undefined;
-  ferryOpen: () => boolean = () => true;
   onWardrobe: () => void = () => undefined;
   /** Opens the Chronicle; false if there is no chapter to read yet. */
   onChronicle: () => boolean = () => false;
@@ -518,7 +517,7 @@ export class CityController {
       if (vaultHere) this.onToast(t(this.#coins > 0 ? 'city.vaultSafe' : 'city.vaultEmpty'));
     }
     this.#deposit.hidden = !vaultHere || this.#coins === 0;
-    this.#ferry.update(pos, this.scene.inside === 0 && !this.scene.meDown && !this.#inCar, this.ferryOpen());
+    this.#ferry.update(pos, this.scene.inside === 0 && !this.scene.meDown && !this.#inCar);
     drawDots(this.#dots, pos, this.scene.others(), carInfo?.heading ?? null);
   }
 

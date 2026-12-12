@@ -1,6 +1,7 @@
-// The ferry end to end: production build, real server, headless Brave. A guest walks onto the Port Concord ferry
-// pier, is told Beach Town is still locked, opens it, sails across, lands at the Beach Town pier and sails back,
-// skipping the second crossing. A phone sails too, and a guest who prefers reduced motion sees the short card instead.
+// The ferry end to end: production build, real server, headless Brave. A guest opens the departures board on the
+// Port Concord pier, finds Beach Town locked, opens it, sails across, lands at the Beach Town pier and sails back,
+// skipping the second crossing, then sails to Mint Island and home from its jetty. A phone sails too, and a guest
+// who prefers reduced motion sees the short card instead.
 // Run: npx tsx --conditions=source e2e/ferry.ts
 import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -74,6 +75,14 @@ async function toPier(page: Page, island: 'city' | 'beach', name: string): Promi
     .catch(() => false);
 }
 
+async function shown(page: Page, selector: string, timeout = 5_000): Promise<boolean> {
+  return page
+    .locator(selector)
+    .waitFor({ state: 'visible', timeout })
+    .then(() => true)
+    .catch(() => false);
+}
+
 async function landed(page: Page, hud: string, timeout = 20_000): Promise<boolean> {
   return page
     .waitForFunction((sel) => document.documentElement.dataset['ferry'] === undefined && document.querySelector(sel)?.hasAttribute('hidden') === false, hud, { timeout })
@@ -100,21 +109,35 @@ async function main(): Promise<void> {
     const page = await enterCity(browser, 'Mara', { viewport: { width: 1280, height: 800 } }, errors);
 
     check(await toPier(page, 'city', 'Mara'), 'standing on the Port Concord pier offers the ferry');
-    check(((await page.textContent('#city-ferry')) ?? '').startsWith('Ferry to Beach Town'), 'the button names Beach Town');
-    check(((await page.textContent('#city-ferry small')) ?? '').startsWith('Locked'), 'while Beach Town is shut, the button says it is locked');
+    check(((await page.textContent('#city-ferry')) ?? '').startsWith('Ferry terminal'), 'the button opens the ferry terminal');
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `${EVIDENCE}pier-city.png` });
     await page.keyboard.press('e');
-    const told = await page.waitForFunction(() => document.body.textContent.includes('The ferry to Beach Town sails once the island opens'), undefined, { timeout: 5_000 }).then(() => true).catch(() => false);
-    check(told, 'boarding while locked explains what opens Beach Town');
+    check(await shown(page, '#ferry-terminal'), 'E opens the departures board');
+    check(await page.isVisible('.ft-row[data-port="mint"]:not(.locked)'), 'Mint Island is boarding from the start');
+    check(await page.isVisible('.ft-row[data-port="beach"].locked'), 'Beach Town is listed as locked');
+    check(!(await page.isVisible('.ft-row[data-port="city"]')), 'the board never lists the port it stands in');
+    await page.click('.ft-row[data-port="beach"]');
+    check(((await page.textContent('.ft-detail')) ?? '').includes('Opens at Rank'), 'picking Beach Town explains what opens it');
+    check(await page.isDisabled('.ft-sail'), 'a locked island cannot be sailed to');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
     check(!(await sailing(page)), 'a locked ferry does not sail');
-    await page.screenshot({ path: `${EVIDENCE}locked-city.png` });
+    await page.screenshot({ path: `${EVIDENCE}terminal-locked.png` });
+    await page.keyboard.press('Escape');
+    check(await page.isHidden('#ferry-terminal'), 'Escape closes the board');
 
     store.opened = true;
     await page.waitForTimeout(800);
     await page.keyboard.press('e');
+    const unlocked = await page.waitForSelector('.ft-row[data-port="beach"]:not(.locked)', { timeout: 5_000 }).then(() => true).catch(() => false);
+    check(unlocked, 'fresh progress opens Beach Town on the board');
+    await page.click('.ft-row[data-port="beach"]');
+    await page.screenshot({ path: `${EVIDENCE}terminal-city.png` });
+    await page.click('.ft-sail');
     const left = await page.waitForFunction(() => document.documentElement.dataset['ferry'] === 'sailing', undefined, { timeout: 8_000 }).then(() => true).catch(() => false);
-    check(left, 'once Beach Town is open, E boards the ferry');
+    check(left, 'sailing from the board boards the ferry');
+    check(await page.isHidden('#ferry-terminal'), 'the board closes as the ferry leaves');
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${EVIDENCE}crossing-to-beach-start.png` });
     await page.waitForTimeout(1_600);
@@ -132,10 +155,12 @@ async function main(): Promise<void> {
     await page.screenshot({ path: `${EVIDENCE}arrival-beach.png` });
 
     check(await toPier(page, 'beach', 'Mara'), 'the Beach Town pier offers the ferry back');
-    check(((await page.textContent('#beach-ferry')) ?? '').startsWith('Ferry to Port Concord'), 'the button names Port Concord');
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${EVIDENCE}pier-beach.png` });
     await page.click('#beach-ferry');
+    check(await shown(page, '#ferry-terminal'), 'the Beach Town button opens the board too');
+    check(((await page.textContent('.ft-row[aria-selected="true"]')) ?? '').includes('Port Concord'), 'from Beach Town the board starts on Port Concord');
+    await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.documentElement.dataset['ferry'] === 'sailing', undefined, { timeout: 8_000 }).catch(() => undefined);
     await page.waitForTimeout(400);
     await page.keyboard.press('e');
@@ -152,19 +177,49 @@ async function main(): Promise<void> {
     await page.screenshot({ path: `${EVIDENCE}arrival-city.png` });
     check(await page.isHidden('#beach-hud'), 'the Beach Town HUD is gone');
 
+    check(await toPier(page, 'city', 'Mara'), 'back on the city pier');
+    await page.keyboard.press('e');
+    await page.click('.ft-row[data-port="mint"]');
+    await page.click('.ft-sail');
+    await page.waitForTimeout(1_500);
+    check((await ferryState(page))?.to === 'mint', 'the ferry sails to an explorer island');
+    await page.screenshot({ path: `${EVIDENCE}crossing-to-mint.png` });
+    check(await landed(page, '#island-hud'), 'the ferry lands at Mint Island');
+    check(await page.isHidden('#city-hud'), 'Port Concord is left behind');
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${EVIDENCE}arrival-mint.png` });
+    await page.keyboard.down('ArrowDown');
+    await page.waitForTimeout(900);
+    await page.keyboard.up('ArrowDown');
+    check(await shown(page, '#island-ferry'), 'the end of the jetty offers the ferry back');
+    await page.keyboard.press('e');
+    check(await shown(page, '#ferry-terminal'), 'the island jetty opens the board');
+    await page.click('.ft-row[data-port="city"]');
+    await page.click('.ft-sail');
+    check(await landed(page, '#city-hud'), 'the ferry brings the guardian home from the island');
+    check(await page.isHidden('#island-hud'), 'the island HUD is gone');
+    check(near(await cityPos(page), FERRY_TUNING.stops.city.arrive), 'home again at the city ferry dock');
+
     const phone = await enterCity(browser, 'Teo', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, errors);
     check(await toPier(phone, 'city', 'Teo'), 'a phone sees the ferry button on the pier');
     await phone.waitForTimeout(1_500);
     await phone.screenshot({ path: `${EVIDENCE}phone-pier.png` });
     await phone.tap('#city-ferry');
+    check(await shown(phone, '#ferry-terminal'), 'tapping the button opens the board on a phone');
+    await phone.tap('.ft-row[data-port="beach"]');
+    await phone.screenshot({ path: `${EVIDENCE}phone-terminal.png` });
+    await phone.tap('.ft-sail');
     await phone.waitForTimeout(3_000);
-    check((await ferryState(phone))?.to === 'beach', 'tapping the button sails a phone too');
+    check((await ferryState(phone))?.to === 'beach', 'a phone sails too');
     await phone.screenshot({ path: `${EVIDENCE}phone-crossing.png` });
     check(await landed(phone, '#beach-hud'), 'the phone lands in Beach Town');
 
     const calm = await enterCity(browser, 'Ivy', { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }, errors);
     check(await toPier(calm, 'city', 'Ivy'), 'the reduced-motion guest reaches the pier');
     await calm.keyboard.press('e');
+    await calm.waitForSelector('.ft-row[data-port="beach"]:not(.locked)', { timeout: 5_000 }).catch(() => undefined);
+    await calm.click('.ft-row[data-port="beach"]');
+    await calm.keyboard.press('Enter');
     await calm.waitForTimeout(700);
     const still = await ferryState(calm);
     check(still?.reduced === true, 'with reduced motion the crossing is a short still card');

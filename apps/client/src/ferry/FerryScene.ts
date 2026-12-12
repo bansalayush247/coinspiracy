@@ -1,7 +1,7 @@
-// The ferry crossing between Port Concord and Beach Town: open sea, the ferry with this guardian on its foredeck, the
-// harbour falling away behind and the other island coming up ahead. Only for show: the rooms are switched underneath.
+// The ferry crossing between any two ports: open sea, the ferry with this guardian on its foredeck, the harbour
+// falling away behind and the next island coming up ahead. Only for show: the places are switched underneath.
 import Phaser from 'phaser';
-import { FERRY_TUNING, type FerryIsland } from '@byzantine-council/shared/city';
+import { FERRY_TUNING } from '@byzantine-council/shared/city';
 import { audio } from '../audio/engine.js';
 import { drawShip } from '../city/shipArt.js';
 import { drawGuardian, NO_WEAR, type Wear } from '../game/guardianArt.js';
@@ -10,6 +10,8 @@ import { ART_SCALE, TILE_H, TILE_W } from '../game/iso.js';
 import { robeColors } from '../game/wear.js';
 import { t } from '../i18n/index.js';
 import { buildCoast } from './coastArt.js';
+import { buildIslandCoast } from '../explore/islandArt.js';
+import { PORT_NAMES, isTown, type FerryPort } from './routes.js';
 
 /** The Phaser scene key of the crossing. */
 export const FERRY_SCENE_KEY = 'ferry';
@@ -22,13 +24,10 @@ export interface FerryLook {
 
 /** One crossing: where from, where to, and who stands on deck. */
 export interface FerryTrip {
-  readonly from: FerryIsland;
-  readonly to: FerryIsland;
+  readonly from: FerryPort;
+  readonly to: FerryPort;
   readonly look: FerryLook | null;
 }
-
-/** The island names the ferry sails between; proper names, the same in every language. */
-export const FERRY_NAMES: Readonly<Record<FerryIsland, string>> = { city: 'Port Concord', beach: 'Beach Town' };
 
 const SHIP_SCALE = 4;
 const GUARDIAN_SCALE = 0.95;
@@ -109,8 +108,8 @@ export class FerryScene extends Phaser.Scene {
     });
     this.cameras.main.setAlpha(1);
     this.#sea = this.add.graphics().setDepth(0);
-    this.#behind = buildCoast(this, this.#trip.from).setDepth(1);
-    this.#ahead = buildCoast(this, this.#trip.to).setDepth(1);
+    this.#behind = this.#coast(this.#trip.from).setDepth(1);
+    this.#ahead = this.#coast(this.#trip.to).setDepth(1);
     this.#fx = this.add.graphics().setDepth(0.5);
     this.#sky = this.add.graphics().setDepth(4);
     this.#ship = this.#buildShip().setDepth(3);
@@ -185,6 +184,12 @@ export class FerryScene extends Phaser.Scene {
     this.#arrive();
   }
 
+  // A port as the ferry sees it from the water.
+  #coast(port: FerryPort): Phaser.GameObjects.Container {
+    if (isTown(port)) return buildCoast(this, port);
+    return buildIslandCoast(this, port);
+  }
+
   #buildShip(): Phaser.GameObjects.Container {
     const hull = this.add.graphics().setScale(SHIP_SCALE);
     drawShip(hull, 'ferry', 's', SHIP_SEED);
@@ -204,7 +209,7 @@ export class FerryScene extends Phaser.Scene {
     card.className = 'ferry-card';
     card.setAttribute('role', 'status');
     const title = document.createElement('b');
-    title.textContent = t('ferry.sailingTo', { name: FERRY_NAMES[this.#trip.to] });
+    title.textContent = t('ferry.sailingTo', { name: PORT_NAMES[this.#trip.to] });
     const hint = document.createElement('small');
     hint.textContent = t('ferry.skip');
     hint.hidden = true;

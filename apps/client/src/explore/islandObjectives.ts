@@ -31,6 +31,16 @@ export const PREVIEW_ISLAND = Object.freeze({
   spawn: Object.freeze({ x: 20, y: 27.5 }),
 });
 
+/** The ferry jetty on every explorer island's south shore: its boards, the boarding spot, where arrivals step off, the
+ * moored ferry and the departures board. */
+export const ISLAND_JETTY = Object.freeze({
+  pier: Object.freeze({ left: 19.35, top: 31.4, width: 1.3, height: 4.9 }),
+  at: Object.freeze({ x: 20, y: 35.4 }),
+  arrive: Object.freeze({ x: 20, y: 33.2 }),
+  ship: Object.freeze({ x: 21.25, y: 35.3, heading: 's' as const, seed: 7 }),
+  sign: Object.freeze({ x: 18.7, y: 31.9 }),
+});
+
 /** True when a world position lies inside the walkable bounds of an Explore preview island. */
 export function onPreviewIsland(point: Readonly<{ x: number; y: number }>, margin = 0): boolean {
   const rx = PREVIEW_ISLAND.walkRadius.x - margin;
@@ -38,6 +48,22 @@ export function onPreviewIsland(point: Readonly<{ x: number; y: number }>, margi
   const dx = (point.x - PREVIEW_ISLAND.center.x) / rx;
   const dy = (point.y - PREVIEW_ISLAND.center.y) / ry;
   return dx * dx + dy * dy <= 1;
+}
+
+/** True when a world position stands on the boards of the island's ferry jetty. */
+export function onIslandJetty(point: Readonly<{ x: number; y: number }>): boolean {
+  const { left, top, width, height } = ISLAND_JETTY.pier;
+  return point.x >= left + 0.16 && point.x <= left + width - 0.16 && point.y >= top && point.y <= top + height - 0.22;
+}
+
+/** True when a guardian may stand at a world position on an explorer island: on the island or out on its jetty. */
+export function walkableOnIsland(point: Readonly<{ x: number; y: number }>): boolean {
+  return onPreviewIsland(point) || onIslandJetty(point);
+}
+
+/** True when a guardian stands close enough to the jetty's ferry to board it. */
+export function atIslandFerry(point: Readonly<{ x: number; y: number }>, reach: number): boolean {
+  return Math.hypot(point.x - ISLAND_JETTY.at.x, point.y - ISLAND_JETTY.at.y) <= reach;
 }
 
 export const ISLAND_OBJECTIVES: Readonly<Record<PreviewIslandId, IslandObjective>> = {

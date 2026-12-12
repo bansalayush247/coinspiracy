@@ -14,7 +14,7 @@ import { codeFromHash } from './net/invite.js';
 import { Session, tokenStore, type GameRoom } from './net/session.js';
 import { ProfileApi, type ProfileSummary } from './profile/api.js';
 import { ProgressPage } from './profile/progressPage.js';
-import { WorldMap } from './profile/worldMap.js';
+import { WorldMap, islandPreviewEnabled } from './profile/worldMap.js';
 import { AcademyPanel } from './profile/academy.js';
 import { Casebook } from './city/casebook.js';
 import { SeasonBanner } from './profile/season.js';
@@ -27,8 +27,9 @@ import { MissionController } from './city/missionController.js';
 import { nextSpeed } from './city/readingPace.js';
 import { storyPrefs } from './city/storyPrefs.js';
 import type { ActId } from '@byzantine-council/shared/city';
-import { beachUnlock, ferryDestination, ferryOpenTo, type FerryIsland } from '@byzantine-council/shared/city';
-import { FERRY_NAMES, FERRY_SCENE_KEY, FerryScene } from './ferry/FerryScene.js';
+import { FERRY_SCENE_KEY, FerryScene, type FerryLook } from './ferry/FerryScene.js';
+import { PORT_NAMES, departures, isTown, type FerryPort } from './ferry/routes.js';
+import { FerryTerminal, type TerminalVisit } from './ferry/terminal.js';
 import { ISLAND_SCENE_KEY, IslandScene, type PreviewIslandId } from './explore/IslandScene.js';
 import { findJournalOpen, openFindJournal } from './explore/findJournal.js';
 import { Wardrobe } from './profile/wardrobe.js';
@@ -153,6 +154,10 @@ class Controller {
   #lastProfile: ProfileSummary | null = null;
   // True from boarding the ferry until it lands: the island left behind closes without going back to the map.
   #sailing = false;
+  readonly #terminal = new FerryTerminal();
+  // The explorer island being walked, if any, and how this guardian looked when last in town, for the ferry's deck.
+  #islandId: PreviewIslandId | null = null;
+  #lastLook: FerryLook | null = null;
   #seasonColors: readonly [string, string] | null = null;
   readonly #academy = new AcademyPanel();
   readonly #casebook = new Casebook();
@@ -345,7 +350,11 @@ class Controller {
       }
       if (e.code !== 'KeyE' || e.repeat) return;
       e.preventDefault();
-      interactIsland();
+      if (!el('island-ferry', HTMLButtonElement).hidden && this.#islandId !== null) this.#openTerminal(this.#islandId);
+      else interactIsland();
+    });
+    el('island-ferry', HTMLButtonElement).addEventListener('click', () => {
+      if (this.#islandId !== null) this.#openTerminal(this.#islandId);
     });
     this.#profileReady = this.profiles.session().then((p) => {
       if (p !== null) this.#setProfile(p);
@@ -446,9 +455,13 @@ class Controller {
     if (token !== null) void this.#resume(token);
   }
 
-  #visitIsland(islandId: PreviewIslandId): void {
-    if (this.#busy || this.#room !== null || this.#beach?.active === true || this.#city?.active === true || this.#mission?.active === true) return;
+  // An explorer island: from the island map, or off the ferry at its jetty when `byFerry`.
+  #visitIsland(islandId: PreviewIslandId, byFerry = false): boolean {
+    if (this.#busy || this.#room !== null || this.#beach?.active === true || this.#city?.active === true || this.#mission?.active === true) return false;
     const island = ISLAND_PREVIEWS[islandId];
+    const preview = this.scene.scene.get(ISLAND_SCENE_KEY);
+    if (!(preview instanceof IslandScene)) return false;
+    this.#islandId = islandId;
     this.#world.close();
     this.#menu.hide();
     document.documentElement.dataset['phase'] = 'exploring';
@@ -456,28 +469,36 @@ class Controller {
     el('island-hud-title', HTMLElement).textContent = island.name;
     el('island-hud-concept', HTMLElement).textContent = t(island.concept);
     el('island-hud', HTMLElement).hidden = false;
-    const preview = this.scene.scene.get(ISLAND_SCENE_KEY);
-    if (!(preview instanceof IslandScene)) return;
     const action = el('island-action', HTMLButtonElement);
     const search = el('island-search', HTMLButtonElement);
+    const objective = el('island-objective', HTMLElement);
+    let findNear = false;
+    let canAct = false;
     const rank = this.#lastProfile?.progress.rank ?? 1;
     el('island-finds', HTMLButtonElement).onclick = () => {
       this.#input.enabled = false;
       openFindJournal(islandId, rank, () => { this.#input.enabled = preview.scene.isActive(); });
     };
     preview.onProgress = (progress) => {
-      el('island-objective', HTMLElement).textContent = progress.objective;
+      objective.textContent = progress.objective;
+      objective.parentElement?.style.setProperty('--p', String(progress.total > 0 ? progress.progress / progress.total : 0));
       el('island-objective-progress', HTMLElement).textContent = `${String(progress.progress)}/${String(progress.total)}`;
       el('island-status', HTMLElement).textContent = progress.prompt;
+      canAct = progress.canInteract || progress.complete;
       action.disabled = !progress.canInteract;
+      action.hidden = findNear || !canAct;
       action.textContent = t(progress.complete ? 'island.complete' : 'island.interact');
     };
     preview.onActivated = (complete) => {
       if (complete) audio.play('rankUp');
     };
     preview.onFindNearby = (nearby) => {
-      action.hidden = nearby;
+      findNear = nearby;
+      action.hidden = nearby || !canAct;
       search.hidden = !nearby;
+    };
+    preview.onFerryNearby = (near) => {
+      this.#showIslandFerry(near);
     };
     preview.onFind = (find) => {
       audio.play('coin');
@@ -486,16 +507,32 @@ class Controller {
     preview.events.once(Phaser.Scenes.Events.CREATE, () => {
       preview.attach(this.#input);
     });
-    this.scene.scene.launch(ISLAND_SCENE_KEY, { island: islandId, rank });
+    this.scene.scene.launch(ISLAND_SCENE_KEY, { island: islandId, rank, byFerry });
     this.scene.scene.sleep();
     audio.setMood(island.mood);
+    audio.setSurf(true);
+    return true;
+  }
+
+  // The jetty's "Ferry terminal" button, shown while the guardian stands at the island's ferry.
+  #showIslandFerry(near: boolean): void {
+    const button = el('island-ferry', HTMLButtonElement);
+    button.hidden = !near;
+    if (!near) return;
+    button.firstChild?.replaceWith(document.createTextNode(t('ferry.terminal')));
+    const small = button.querySelector('small');
+    if (small !== null) small.textContent = t('ferry.departuresKey');
   }
 
   #leaveIsland(): void {
     const preview = this.scene.scene.get(ISLAND_SCENE_KEY);
     if (preview.scene.isActive()) preview.scene.stop();
+    this.#islandId = null;
+    this.#terminal.close();
     this.scene.scene.wake();
     this.#input.enabled = false;
+    audio.setSurf(false);
+    el('island-ferry', HTMLButtonElement).hidden = true;
     el('island-hud', HTMLElement).hidden = true;
     this.#menu.show();
     this.#world.open();
@@ -565,9 +602,8 @@ class Controller {
       const controller = new CityController(this.session, this.profiles, opened.scene, this.#input);
       this.#wireWorld(controller, CITY_SCENE_KEY);
       controller.onFerry = () => {
-        void this.#takeFerry('city');
+        this.#openTerminal('city');
       };
-      controller.ferryOpen = () => this.#ferryOpen('beach', this.#lastProfile);
       controller.onWardrobe = () => {
         this.#wardrobe.seat = controller.mySeat();
         this.#wardrobe.open();
@@ -647,7 +683,7 @@ class Controller {
         this.#story.open(chapter);
       };
       controller.onFerry = () => {
-        void this.#takeFerry('beach');
+        this.#openTerminal('beach');
       };
       this.#beach = controller;
     }
@@ -665,36 +701,77 @@ class Controller {
     }
   }
 
-  #ferryOpen(to: FerryIsland, profile: ProfileSummary | null): boolean {
-    const v = profile?.progress;
-    return ferryOpenTo(to, v?.rank ?? 1, v?.academy.reduce((sum, l) => sum + l.stars, 0) ?? 0);
+  // The departures board at a ferry stop; the guardian stands still while it is open.
+  #openTerminal(from: FerryPort): void {
+    if (this.#sailing || this.#busy || this.#terminal.isOpen || !this.#portActive(from)) return;
+    const visit = (profile: ProfileSummary | null): TerminalVisit => {
+      const v = profile?.progress;
+      const rank = v?.rank ?? 1;
+      const stars = v?.academy.reduce((sum, l) => sum + l.stars, 0) ?? 0;
+      return { from, departures: departures(from, rank, stars, islandPreviewEnabled()), rank, stars };
+    };
+    this.#holdAt(from, true);
+    this.#terminal.onClosed = () => {
+      this.#holdAt(from, false);
+    };
+    this.#terminal.onSail = (to) => {
+      void this.#sail(from, to);
+    };
+    audio.play('click');
+    this.#terminal.open(visit(this.#lastProfile));
+    void this.profiles
+      .profile()
+      .then((fresh) => {
+        if (fresh === null) return;
+        this.#setProfile(fresh);
+        this.#terminal.refresh(visit(fresh));
+      })
+      .catch(() => undefined);
   }
 
-  // The ferry: the crossing plays while this island's room is left and the other island's is joined at its dock.
-  async #takeFerry(from: FerryIsland): Promise<void> {
-    const leaving = from === 'city' ? this.#city : this.#beach;
-    const ferry = this.scene.scene.get(FERRY_SCENE_KEY);
-    if (this.#sailing || this.#busy || leaving?.active !== true || !(ferry instanceof FerryScene)) return;
-    this.#sailing = true;
-    const to = ferryDestination(from);
-    if (to === 'beach') {
-      const profile = (await this.profiles.profile()) ?? this.#lastProfile;
-      if (profile !== null) this.#setProfile(profile);
-      if (!this.#ferryOpen('beach', profile)) {
-        this.#sailing = false;
-        const need = beachUnlock();
-        const v = profile?.progress;
-        audio.play('refuse');
-        this.#hud.toast(t('ferry.locked', { rank: String(need.rank), stars: String(need.stars), myRank: String(v?.rank ?? 1), myStars: String(v?.academy.reduce((sum, l) => sum + l.stars, 0) ?? 0) }));
-        return;
-      }
+  #holdAt(port: FerryPort, hold: boolean): void {
+    if (port === 'city') this.#city?.holdStill(hold);
+    else if (port === 'beach') this.#beach?.holdStill(hold);
+    else this.#input.enabled = !hold && this.#portActive(port);
+  }
+
+  #portActive(port: FerryPort): boolean {
+    if (port === 'city') return this.#city?.active === true;
+    if (port === 'beach') return this.#beach?.active === true;
+    return this.#islandId === port && this.scene.scene.isActive(ISLAND_SCENE_KEY);
+  }
+
+  // Leaves the port the ferry is sailing from, without going back to the map.
+  async #leavePort(port: FerryPort): Promise<void> {
+    if (port === 'city' || port === 'beach') {
+      const leaving = port === 'city' ? this.#city : this.#beach;
+      this.#lastLook = leaving?.ferryLook() ?? this.#lastLook;
+      await leaving?.leave();
+      return;
     }
+    this.scene.scene.stop(ISLAND_SCENE_KEY);
+    this.#islandId = null;
+    el('island-hud', HTMLElement).hidden = true;
+    el('island-ferry', HTMLButtonElement).hidden = true;
+  }
+
+  // The ferry: the crossing plays while the port left behind closes and the one ahead opens at its dock.
+  async #sail(from: FerryPort, to: FerryPort): Promise<void> {
+    const ferry = this.scene.scene.get(FERRY_SCENE_KEY);
+    if (this.#sailing || this.#busy || !this.#portActive(from) || !(ferry instanceof FerryScene)) return;
+    this.#sailing = true;
     document.documentElement.dataset['ferry'] = 'sailing';
-    const key = to === 'beach' ? BEACH_SCENE_KEY : CITY_SCENE_KEY;
+    const key = to === 'city' ? CITY_SCENE_KEY : to === 'beach' ? BEACH_SCENE_KEY : ISLAND_SCENE_KEY;
+    const look = isTown(from) ? ((from === 'city' ? this.#city : this.#beach)?.ferryLook() ?? this.#lastLook) : this.#lastLook;
     const done = (): void => {
       this.scene.scene.stop(FERRY_SCENE_KEY);
       delete document.documentElement.dataset['ferry'];
       this.#sailing = false;
+    };
+    const stranded = (): void => {
+      if (!this.scene.scene.isSleeping() || this.#city?.active === true || this.#beach?.active === true || this.#islandId !== null) return;
+      if (key === ISLAND_SCENE_KEY) this.#leaveIsland();
+      else this.#closeWorld(key);
     };
     try {
       const created = new Promise<void>((resolve) => {
@@ -702,33 +779,33 @@ class Controller {
           resolve();
         });
       });
-      this.scene.scene.launch(FERRY_SCENE_KEY, { from, to, look: leaving.ferryLook() });
+      this.scene.scene.launch(FERRY_SCENE_KEY, { from, to, look });
       await created;
       audio.play('click');
-      await leaving.leave();
+      await this.#leavePort(from);
       this.#input.enabled = false;
       audio.setMood('beach');
       audio.setSurf(true);
       this.scene.scene.get(key).events.once(Phaser.Scenes.Events.CREATE, () => {
         this.scene.scene.bringToTop(FERRY_SCENE_KEY);
       });
-      const joined = to === 'beach' ? await this.#visitBeach(true) : await this.#visitCity(true);
+      const joined = to === 'beach' ? await this.#visitBeach(true) : to === 'city' ? await this.#visitCity(true) : this.#visitIsland(to, true);
       this.#input.enabled = false;
       if (!joined) {
         audio.setSurf(false);
         done();
-        if (this.scene.scene.isSleeping()) this.#closeWorld(key);
+        stranded();
         return;
       }
       await ferry.arrived;
       await ferry.land();
       done();
-      this.#input.enabled = to === 'beach' ? this.#beach?.active === true : this.#city?.active === true;
+      this.#input.enabled = this.#portActive(to);
       if (to === 'city') audio.setSurf(false);
-      this.#hud.toast(t('ferry.arrived', { name: FERRY_NAMES[to] }));
+      this.#hud.toast(t('ferry.arrived', { name: PORT_NAMES[to] }));
     } catch {
       done();
-      if (this.scene.scene.isSleeping() && this.#city?.active !== true && this.#beach?.active !== true) this.#closeWorld(key);
+      stranded();
     }
   }
 

@@ -1,6 +1,7 @@
 // Runs a visit to Beach Town: the hub room, the HUD, the shops and courier jobs.
 import { Callbacks } from '@colyseus/sdk';
 import { SHOPS, getShop, type BeachShopId, type ShopId } from '@byzantine-council/shared/economy';
+import { atFerryStop } from '@byzantine-council/shared/city';
 import { BEACH_MESSAGES, CourierDoneSchema, CourierJobSchema, CourierRefusedSchema, EMOTES, EmoteLineSchema, JumpLineSchema, atHome, shopAt, type CourierJob, type Emote, type HubPlayer } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
 import { Achievements } from '../profile/achievements.js';
@@ -43,7 +44,7 @@ export class BeachController {
   readonly #browse = el('beach-shop', HTMLButtonElement);
   readonly #jobAction = el('beach-job-action', HTMLButtonElement);
   readonly #search = el('beach-search', HTMLButtonElement);
-  readonly #ferry = new FerryButton(el('beach-ferry', HTMLButtonElement), 'beach', () => {
+  readonly #ferry = new FerryButton(el('beach-ferry', HTMLButtonElement), (pos) => atFerryStop('beach', pos), () => {
     this.onFerry();
   });
   readonly #achievements = new Achievements();
@@ -59,7 +60,6 @@ export class BeachController {
   onWardrobe: () => void = () => undefined;
   onChronicle: () => void = () => undefined;
   onFerry: () => void = () => undefined;
-  ferryOpen: () => boolean = () => true;
   // True while the guardian stands on their own hut's porch (and at no shop).
   #home = false;
 
@@ -274,7 +274,7 @@ export class BeachController {
   // Which counter the guardian stands at, and what the prompt offers there.
   #render(): void {
     const pos = this.scene.predictedPosition();
-    this.#ferry.update(pos, !shopPanel().isOpen, this.ferryOpen());
+    this.#ferry.update(pos, !shopPanel().isOpen);
     const here = pos === null ? null : shopAt(pos);
     if (here !== this.#here) {
       this.#here = here;
