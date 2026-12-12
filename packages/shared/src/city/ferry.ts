@@ -31,6 +31,7 @@ export const FerryTuningSchema = z.strictObject({
   skipAfterMs: z.int().min(0).max(10_000),
   reducedMs: z.int().min(300).max(6_000),
   landMs: z.int().min(0).max(3_000),
+  sail: z.strictObject({ legTiles: z.number().min(4).max(20), shipScale: z.number().min(1).max(4), mistShare: z.number().min(0.02).max(0.2) }),
   hull: z.strictObject({ length: z.number().positive().max(8), beam: z.number().positive().max(4) }),
   stops: z.strictObject({ city: StopSchema, beach: StopSchema }),
 });

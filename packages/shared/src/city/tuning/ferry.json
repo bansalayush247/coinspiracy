@@ -4,6 +4,7 @@
   "skipAfterMs": 1000,
   "reducedMs": 1800,
   "landMs": 600,
+  "sail": { "legTiles": 9, "shipScale": 1.6, "mistShare": 0.09 },
   "hull": { "length": 2.8, "beam": 0.95 },
   "stops": {
     "city": {

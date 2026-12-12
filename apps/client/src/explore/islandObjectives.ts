@@ -15,6 +15,10 @@ export interface InteractionPoint {
   readonly x: number;
   readonly y: number;
   readonly action: string;
+  /** Half the width of the ring on the ground around it, in screen pixels. */
+  readonly ring?: number;
+  /** How high its arrow floats, in art units, clear of what stands there. */
+  readonly lift?: number;
 }
 
 export interface IslandObjective {
@@ -62,7 +66,7 @@ export type Footprint = readonly [number, number, number, number];
 /** Each island's walls and other things a guardian walks around; the first is its main building, where it has one. */
 export const ISLAND_WALLS: Readonly<Record<PreviewIslandId, readonly Footprint[]>> = {
   mint: [[15.9, 11.9, 24.1, 17.1], [14.6, 15.3, 16.6, 17.3], [23.4, 15.3, 25.4, 17.3]],
-  signing: [[13.2, 12.3, 26.8, 17.5], [17.1, 18.5, 22.9, 20.1]],
+  signing: [[13.2, 12.3, 26.8, 17.5], [17.1, 17.4, 22.9, 20.1]],
   council: [],
   watchtower: [[17.9, 13.3, 22.1, 17.5]],
   reef: [],
@@ -92,25 +96,25 @@ export const ISLAND_OBJECTIVES: Readonly<Record<PreviewIslandId, IslandObjective
     target: 3,
     complete: 'Batch ready: blinded notes verified and denominated.',
     points: [
-      { id: 'pavilion', x: 10.2, y: 20.5, action: 'Verify blind signatures' },
-      { id: 'vault', x: 20, y: 20.8, action: 'Authorize the mint batch' },
-      { id: 'notes', x: 28.8, y: 20.6, action: 'Check note denominations' },
+      { id: 'pavilion', x: 10.2, y: 20.5, action: 'Verify blind signatures', lift: 100 },
+      { id: 'vault', x: 20, y: 20.8, action: 'Authorize the mint batch', ring: 122 },
+      { id: 'notes', x: 28.8, y: 20.6, action: 'Check note denominations', ring: 112 },
     ],
   },
   signing: {
     title: 'Reach the signing threshold',
     target: 3,
     complete: 'Threshold reached: the withdrawal can proceed.',
-    points: [14.6, 18.2, 21.8, 25.4].map((x, index) => ({ id: `key-${String(index + 1)}`, x, y: 19.6, action: `Add guardian signature ${String(index + 1)}` })),
+    points: [14.6, 18.2, 21.8, 25.4].map((x, index) => ({ id: `key-${String(index + 1)}`, x, y: 19.6, action: `Add guardian signature ${String(index + 1)}`, lift: 92 })),
   },
   council: {
     title: 'Review evidence and cast a ballot',
     target: 3,
     complete: 'Ballot sealed: the council has recorded your decision.',
     points: [
-      { id: 'honest-evidence', x: 9.6, y: 15.6, action: 'Review honest evidence' },
-      { id: 'byzantine-evidence', x: 30.4, y: 15.6, action: 'Review Byzantine evidence' },
-      { id: 'ballot', x: 20, y: 18, action: 'Seal your council ballot' },
+      { id: 'honest-evidence', x: 9.6, y: 15.6, action: 'Review honest evidence', lift: 124 },
+      { id: 'byzantine-evidence', x: 30.4, y: 15.6, action: 'Review Byzantine evidence', lift: 124 },
+      { id: 'ballot', x: 20, y: 18, action: 'Seal your council ballot', ring: 156 },
     ],
   },
   watchtower: {
@@ -118,8 +122,8 @@ export const ISLAND_OBJECTIVES: Readonly<Record<PreviewIslandId, IslandObjective
     target: 2,
     complete: 'Partition repaired: the federation can communicate again.',
     points: [
-      { id: 'west-relay', x: 10.2, y: 21.4, action: 'Repair west relay' },
-      { id: 'east-relay', x: 29.8, y: 21.4, action: 'Repair east relay' },
+      { id: 'west-relay', x: 10.2, y: 21.4, action: 'Repair west relay', ring: 92, lift: 96 },
+      { id: 'east-relay', x: 29.8, y: 21.4, action: 'Repair east relay', ring: 92, lift: 96 },
     ],
   },
   reef: {
@@ -127,9 +131,9 @@ export const ISLAND_OBJECTIVES: Readonly<Record<PreviewIslandId, IslandObjective
     target: 3,
     complete: 'Route open: the gateway has enough outbound liquidity.',
     points: [
-      { id: 'entry-channel', x: 14.2, y: 22.8, action: 'Fund entry channel' },
-      { id: 'middle-channel', x: 20.4, y: 24.8, action: 'Balance middle channel' },
-      { id: 'exit-channel', x: 26.2, y: 23.0, action: 'Open exit channel' },
+      { id: 'entry-channel', x: 14.2, y: 22.8, action: 'Fund entry channel', lift: 72 },
+      { id: 'middle-channel', x: 20.4, y: 24.8, action: 'Balance middle channel', lift: 72 },
+      { id: 'exit-channel', x: 26.2, y: 23.0, action: 'Open exit channel', lift: 72 },
     ],
   },
 };

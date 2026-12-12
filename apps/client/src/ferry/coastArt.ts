@@ -1,5 +1,5 @@
-// The islands as the ferry sees them from the water: each one drawn from its own map, tiles, buildings and palms, as
-// a small model a crossing can shrink behind it or grow ahead of it.
+// The towns as the ferry sees them from the water: each one drawn from its own map, tiles, buildings and palms, about
+// the berth the crossing leaves from or comes in to.
 import Phaser from 'phaser';
 import { tileAt, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
 import { CITY_BUILDINGS, CITY_MAP, FERRY_TUNING, type FerryIsland } from '@byzantine-council/shared/city';
@@ -15,6 +15,7 @@ import { hex, jitter, rng } from '../game/groundPaint.js';
 import { TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { shade } from '../game/palette.js';
 import { BEACH_SAND, coastalCaustic, coastalWaterColor, paintBeachSandDetails, paintCoastalSwash, seabedRipple } from '../game/shorePaint.js';
+import { CITY_PIER, boardLabel, drawDepartureBoard, drawPierDeck, drawPierKit } from './ferryDock.js';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -28,6 +29,8 @@ interface Window {
 }
 
 const CLIFF = 14;
+// How far from the berth a crossing can ever see, in world pixels; nothing past it is drawn.
+const SIGHT = { x: 2300, y: 1700 };
 
 function windowFor(island: FerryIsland): Window {
   const { ship } = FERRY_TUNING.stops[island];
@@ -246,12 +249,17 @@ export function buildCoast(scene: Phaser.Scene, island: FerryIsland): Phaser.Gam
   const root = scene.add.container(0, 0);
   const at = (c: number, r: number): string => tileAt(win.map, c, r);
   const city = island === 'city';
+  const seen = (x: number, y: number): boolean => {
+    const s = worldToScreen(x, y);
+    return Math.abs(s.x - origin.x) < SIGHT.x && Math.abs(s.y - origin.y) < SIGHT.y;
+  };
   const ground = scene.add.graphics().setPosition(-origin.x, -origin.y);
   if (city) {
     root.add(cityFerryCoastOverlay(scene, origin, win));
     root.add(ground);
     for (let r = win.r0; r <= win.r1; r++) {
       for (let c = win.c0; c <= win.c1; c++) {
+        if (!seen(c, r)) continue;
         const t = seafrontBank(c, r) ?? at(c, r);
         if (isShallowsBeach(c, r) || seafrontColumn(c)?.deck === r) continue;
         if (!land(t)) {
@@ -308,10 +316,12 @@ export function buildCoast(scene: Phaser.Scene, island: FerryIsland): Phaser.Gam
   if (island === 'city') {
     for (const b of CITY_BUILDINGS) {
       if (b.box.c1 < win.c0 || b.box.c0 > win.c1 || b.box.r1 < win.r0 || b.box.r0 > win.r1) continue;
+      if (!seen((b.box.c0 + b.box.c1) / 2, (b.box.r0 + b.box.r1) / 2)) continue;
       props.push({ depth: buildingFront(b.box), draw: (g) => { drawBuilding(g, b); } });
     }
     for (let r = win.r0; r <= win.r1; r++) {
       for (let c = win.c0; c <= win.c1; c++) {
+        if (!seen(c, r)) continue;
         const t = at(c, r);
         if (t === 'T') props.push({ depth: c + r + 1, at: { x: c + 0.5, y: r + 0.5 }, draw: (g) => { drawCityTree(g, c, r); } });
         else if (t === '=' && (!isSeafrontDeck(c, r) || seafrontColumn(c)?.bridge === true)) {
@@ -325,6 +335,9 @@ export function buildCoast(scene: Phaser.Scene, island: FerryIsland): Phaser.Gam
         }
       }
     }
+    root.add(pierDeck(scene, origin));
+    const { left, top, width, height } = CITY_PIER;
+    props.push({ depth: left + width / 2 + top + height, draw: (g) => { drawPierKit(g, CITY_PIER); } });
   } else {
     for (const site of BEACH_LANDMARKS) {
       props.push({ depth: site.col + site.row + site.width + site.depth, draw: (g) => { drawBeachLandmark(g, site); } });
@@ -359,6 +372,8 @@ export function buildCoast(scene: Phaser.Scene, island: FerryIsland): Phaser.Gam
       }
     }
   }
+  const { sign } = FERRY_TUNING.stops[island];
+  props.push({ depth: sign.x + sign.y, at: sign, draw: drawDepartureBoard });
   props.sort((a, b) => a.depth - b.depth);
   for (const p of props) {
     const g = scene.add.graphics();
@@ -370,7 +385,15 @@ export function buildCoast(scene: Phaser.Scene, island: FerryIsland): Phaser.Gam
     p.draw(g);
     root.add(g);
   }
+  const post = worldToScreen(sign.x, sign.y);
+  root.add(boardLabel(scene, post.x - origin.x, post.y - origin.y));
   return root;
+}
+
+function pierDeck(scene: Phaser.Scene, origin: Vec2): G {
+  const g = scene.add.graphics().setPosition(-origin.x, -origin.y);
+  drawPierDeck(g, CITY_PIER);
+  return g;
 }
 
 // A Beach Town stall: a striped awning over a wooden booth.

@@ -1562,6 +1562,7 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 :root[data-ferry='sailing'] .city-hud, :root[data-ferry='sailing'] .beach-hud,
 :root[data-ferry='sailing'] .coach, :root[data-ferry='sailing'] #toasts { visibility: hidden; }
 .ferry-card { position: absolute; left: 50%; bottom: calc(var(--inset-b) + var(--hud-btn) + var(--hud-gap)); transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; padding: var(--sp-3) var(--sp-5); max-width: calc(100% - var(--inset-l) - var(--inset-r)); text-align: center; background: var(--glass-strong); border: 1px solid rgba(122, 208, 214, 0.5); border-radius: var(--r-lg); box-shadow: var(--shadow-md); z-index: 1; pointer-events: none; animation: ferry-card-in 0.4s ease-out; }
+@media (max-height: 480px) { .ferry-card { left: auto; right: calc(var(--inset-r) + var(--hud-gap)); transform: none; } }
 .ferry-card b { font-size: 18px; }
 .ferry-card small { font-size: 12px; color: var(--muted); }
 .ferry-track { display: block; width: 100%; height: 3px; margin: 4px 0; background: rgba(122, 208, 214, 0.2); border-radius: 3px; overflow: hidden; }

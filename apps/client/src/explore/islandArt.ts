@@ -5,6 +5,7 @@ import { drawPalm, drawPalmShadow } from '../beach/beachArt.js';
 import { boardLabel, drawDepartureBoard, drawPierDeck, drawPierKit, type PierSpec } from '../ferry/ferryDock.js';
 import { ART_SCALE, TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { mix } from '../game/palette.js';
+import { COUNCIL_CIRCLE, GATE_PIER, beyondBuilding, coastScale, gatePiers, inSea, islandProps, islandSpot, type IslandProp, type Spot } from './islandLayout.js';
 import { ISLAND_JETTY, PREVIEW_ISLAND, type PreviewIslandId } from './islandObjectives.js';
 
 type G = Phaser.GameObjects.Graphics;
@@ -20,12 +21,9 @@ const SEGMENTS = 128;
 const GRASS_LINE = 0.93;
 const S = ART_SCALE;
 const DUSK = 0x3b2752;
-const NORTH = 13;
 const EARTH = 0x8a5f3a;
 /** How far the island's sand bank drops to the waterline, in art units. */
 export const BANK = 12;
-/** Land props nearer the back than this (x + y) stand behind the landmark. */
-export const LAND_BACK = 34;
 /** Sea props nearer the back than this (x + y) lie behind the island, under its ground. */
 export const SEA_BACK = 40;
 /** The island jetty as a pier: boards out to the ferry berthed along its east side. */
@@ -97,18 +95,8 @@ export const ISLAND_THEMES: Readonly<Record<PreviewIslandId, IslandTheme>> = {
   reef: { sea: 0x157394, shallows: 0x55d2d0, sand: 0xf6e4b4, grass: 0x8fd08a, edge: 0x416579, accent: 0xffe36a },
 };
 
-/** How far out the shore reaches at angle `a`, as a share of the island's radius: gentle bays and points. */
-export function coastScale(a: number): number {
-  return 1 + 0.02 * Math.sin(3 * a + 0.7) + 0.012 * Math.sin(7 * a + 2.1) + 0.007 * Math.sin(13 * a + 0.4);
-}
-
 // Where the grass gives way to the beach sand, with its own gentle wobble.
 const grassScale = (a: number): number => GRASS_LINE * coastScale(a) * (1 + 0.016 * Math.sin(5 * a + 1.3) + 0.01 * Math.sin(11 * a + 0.2));
-
-/** The world point at angle `a` on the island, `k` times its radius out. */
-export function islandSpot(a: number, k: number): { x: number; y: number } {
-  return { x: CENTER.x + Math.cos(a) * DRAW_RADIUS.x * k, y: CENTER.y + Math.sin(a) * DRAW_RADIUS.y * k };
-}
 
 /** The screen point on the shore at angle `a`, `out` times as far as the coast, at the waterline. */
 export function shorePoint(a: number, out: number, z = -BANK): Point {
@@ -137,11 +125,6 @@ function poly(g: G, points: Point[], color: number, alpha = 1): void {
   g.fillPoints(points.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true);
 }
 
-// A spot on the beach ring at an angle in degrees, following the coast's wobble.
-const ring = (deg: number, k = 0.965): { x: number; y: number } => {
-  const a = (deg * Math.PI) / 180;
-  return islandSpot(a, k * coastScale(a));
-};
 /** Soft depth in the open sea: a bright sun path up and to the right, deeper water down and to the left. */
 export function drawSeaGlow(g: G, theme: IslandTheme): void {
   const c = p(CENTER.x, CENTER.y);
@@ -444,16 +427,34 @@ function beacon(g: G, x: number, y: number, height: number, color: number): void
   g.fillCircle(at.x, at.y, 8 * S);
 }
 
-// A stone gate: two footed piers, a lintel with a keystone, and the island's colour along its top.
-function arch(g: G, x: number, y: number, width: number, height: number, color: number, accent: number): void {
-  const half = width / 2;
-  for (const x0 of [x - half, x + half - 0.36]) {
-    prism(g, x0 - 0.08, y - 0.26, x0 + 0.44, y + 0.26, 0, 8, mix(color, DUSK, 0.12), color);
-    prism(g, x0, y - 0.18, x0 + 0.36, y + 0.18, 8, height - 20, color);
-  }
+// One footed pier of a stone gate.
+function gatePier(g: G, at: Spot, height: number, color: number): void {
+  prism(g, at.x - 0.26, at.y - 0.26, at.x + 0.26, at.y + 0.26, 0, 8, mix(color, DUSK, 0.12), color);
+  prism(g, at.x - GATE_PIER, at.y - 0.18, at.x + GATE_PIER, at.y + 0.18, 8, height - 20, color);
+}
+
+// A gate's lintel with its keystone and coloured top, and the Lightning bolt where it has one.
+function gateBeam(g: G, gate: IslandProp, height: number, color: number, accent: number): void {
+  const { x, y } = gate;
+  const half = (gate.width ?? 3) / 2;
   prism(g, x - half - 0.1, y - 0.24, x + half + 0.1, y + 0.24, height - 12, 12, color);
   prism(g, x - half - 0.18, y - 0.3, x + half + 0.18, y + 0.3, height, 5, accent);
   fan(g, accent, [p(x - 0.16, y + 0.25, height - 14), p(x + 0.16, y + 0.25, height - 14), p(x + 0.24, y + 0.25, height), p(x - 0.24, y + 0.25, height)]);
+  if (gate.bolt !== true) return;
+  for (const [shade, width] of [[0xfff6c4, 11], [accent, 6]] as const) {
+    line(g, p(x + 1, y, height + 5), p(x + 4.2, y - 1.6, height + 95), shade, width);
+    line(g, p(x + 4.2, y - 1.6, height + 95), p(x + 2.9, y, height + 95), shade, width);
+    line(g, p(x + 2.9, y, height + 95), p(x + 6.4, y - 1.4, height + 175), shade, width);
+  }
+}
+
+// The signing hall's long table: the shared threshold papers on a red cloth.
+function table(g: G): void {
+  prism(g, 17.2, 18.6, 22.8, 20.0, 0, 5, 0xc9a77c, 0xdcbf95);
+  prism(g, 17.5, 18.8, 22.5, 19.8, 5, 17, 0x8f5f4c, 0xb9805f);
+  fan(g, 0xb8404a, [p(18.2, 18.8, 23), p(21.8, 18.8, 23), p(21.8, 19.8, 23), p(18.2, 19.8, 23)]);
+  fan(g, 0x963440, [p(18.2, 19.81, 23), p(21.8, 19.81, 23), p(21.8, 19.81, 11), p(18.2, 19.81, 11)]);
+  for (const x of [18.8, 20, 21.2]) fan(g, 0xfff6dc, [p(x - 0.3, 19.05, 24), p(x + 0.3, 19.05, 24), p(x + 0.3, 19.6, 24), p(x - 0.3, 19.6, 24)]);
 }
 
 function coin(g: G, x: number, y: number, size: number, color: number): void {
@@ -594,30 +595,33 @@ function lamp(g: G, x: number, y: number, color: number): void {
   g.fillTriangle(at.x - 7 * S, at.y - 54 * S, at.x + 7 * S, at.y - 54 * S, at.x, at.y - 61 * S);
 }
 
-// The federation's seal inlaid in a paved court.
-function seal(g: G, x: number, y: number, color: number, radius = 78): void {
+// The federation's seal inlaid in a paved court: `ink` lines on a `field` that stands out from the stone around it.
+function seal(g: G, x: number, y: number, radius: number, field: number, ink: number): void {
   const at = p(x, y);
   const ring = (k: number, width: number, c: number): void => {
     g.lineStyle(width * S, c, 1);
     g.strokeEllipse(at.x, at.y, radius * 2 * k, radius * k, 72);
   };
-  g.fillStyle(0x5a4670, 1);
+  g.fillStyle(mix(field, DUSK, 0.5), 1);
+  g.fillEllipse(at.x, at.y, radius * 2 + 7 * S, radius + 4 * S, 72);
+  g.fillStyle(field, 1);
   g.fillEllipse(at.x, at.y, radius * 2, radius, 72);
-  ring(0.96, 4, color);
-  ring(0.62, 2, color);
+  ring(0.93, 3, ink);
+  ring(0.62, 2, ink);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const c = Math.cos(a) * radius;
     const r = (Math.sin(a) * radius) / 2;
-    line(g, { x: at.x + c * 0.68, y: at.y + r * 0.68 }, { x: at.x + c * 0.88, y: at.y + r * 0.88 }, color, 2);
+    line(g, { x: at.x + c * 0.68, y: at.y + r * 0.68 }, { x: at.x + c * 0.86, y: at.y + r * 0.86 }, ink, 2);
   }
-  g.fillStyle(color, 1);
+  g.fillStyle(ink, 1);
   g.fillEllipse(at.x, at.y, radius * 0.66, radius * 0.33, 40);
-  g.fillStyle(0x5a4670, 1);
+  g.fillStyle(field, 1);
   g.fillEllipse(at.x, at.y, radius * 0.4, radius * 0.2, 40);
 }
-/** What lies behind or beneath the island's building: its paved court, and the trees and lamps north of it. */
-export function drawIslandBack(g: G, island: PreviewIslandId): void {
+
+/** The paved court around the island's landmark, flat on the ground. */
+export function drawIslandCourt(g: G, island: PreviewIslandId): void {
   const courts: Readonly<Record<PreviewIslandId, readonly [x: number, y: number, radius: number, stone: number] | null>> = {
     mint: [20, 20.8, 2.5, 0xe9dcc4],
     signing: [20, 19.4, 4.2, 0xeadfc0],
@@ -627,7 +631,6 @@ export function drawIslandBack(g: G, island: PreviewIslandId): void {
   };
   const paved = courts[island];
   if (paved !== null) court(g, ...paved);
-  greenery(g, island, true);
 }
 
 /** The island's main building, drawn apart so a guardian can pass behind it. */
@@ -684,49 +687,14 @@ export function drawIslandBuilding(g: G, island: PreviewIslandId): void {
   }
 }
 
-/** What stands in front of the island's building: its gates, seals, tables and relays. */
+/** What lies flat at the heart of the island: its inlaid seal, or the reef's lagoon and stepping stones. */
 export function drawIslandLandmark(g: G, island: PreviewIslandId): void {
   const theme = ISLAND_THEMES[island];
   switch (island) {
-    case 'mint': {
-      // The mint vault between two seal towers, its paved court, a south gate and a blind-signing pavilion.
-      arch(g, 10.2, 20.5, 3.2, 78, 0xf3d9b1, theme.accent);
-      for (const [x, y, size] of [[28.2, 19.2, 64], [29.5, 20.4, 52], [27.9, 21.3, 42], [29.0, 21.8, 36]] as const) {
-        for (let k = 0; k < 5; k++) coin(g, x - k * 0.11, y - k * 0.11, size, k % 2 === 0 ? theme.accent : 0xf0b95a);
-      }
-      seal(g, 20, 20.8, theme.accent, 86);
-      break;
-    }
-    case 'signing': {
-      // A broad signing hall: four lit keys frame the shared threshold table between east and west gates.
-      prism(g, 17.2, 18.6, 22.8, 20.0, 0, 5, 0xc9a77c, 0xdcbf95);
-      prism(g, 17.5, 18.8, 22.5, 19.8, 5, 17, 0x8f5f4c, 0xb9805f);
-      fan(g, 0xb8404a, [p(18.2, 18.8, 23), p(21.8, 18.8, 23), p(21.8, 19.8, 23), p(18.2, 19.8, 23)]);
-      fan(g, 0x963440, [p(18.2, 19.81, 23), p(21.8, 19.81, 23), p(21.8, 19.81, 11), p(18.2, 19.81, 11)]);
-      for (const x of [18.8, 20, 21.2]) fan(g, 0xfff6dc, [p(x - 0.3, 19.05, 24), p(x + 0.3, 19.05, 24), p(x + 0.3, 19.6, 24), p(x - 0.3, 19.6, 24)]);
-      for (const x of [14.6, 18.2, 21.8, 25.4]) beacon(g, x, 19.6, 62, x === 25.4 ? 0xff8a9a : theme.accent);
-      arch(g, 9.6, 20.5, 2.8, 70, 0xeccb92, 0xc9606a);
-      arch(g, 30.4, 20.5, 2.8, 70, 0xeccb92, 0xc9606a);
-      break;
-    }
-    case 'council': {
-      // A wide circular open-air council with nine seats, three banners, and the rotation seal.
-      const seats = Array.from({ length: 9 }, (_, i) => {
-        const a = (i / 9) * Math.PI * 2;
-        return { x: 20 + Math.cos(a) * 6.1, y: 18 + Math.sin(a) * 6.1, dx: Math.cos(a), dy: Math.sin(a), gold: i % 3 === 0 };
-      }).sort((m, n) => m.x + m.y - (n.x + n.y));
-      seal(g, 20, 18, theme.accent, 128);
-      for (const q of seats) chair(g, q.x, q.y, q.dx, q.dy, q.gold ? 0xffd27a : 0xa983ff);
-      for (const [x, y, color] of [[9.6, 15.6, 0x5fd3b0], [30.4, 15.6, 0xff8a9a], [20, 10.0, 0xffd27a]] as const) banner(g, x, y, color);
-      break;
-    }
-    case 'watchtower': {
-      // The central watchtower and two ridge relay outposts joined by overhead signal lines.
-      relay(g, 10.2, 21.4, 0x5fd3b0);
-      relay(g, 29.8, 21.4, 0xff8a9a);
-      for (const [x, y] of [[13.4, 13.6], [27.5, 13.8], [14.2, 25.4], [26.4, 25.0], [9.2, 16.6], [31.2, 17.8]] as const) rock(g, x, y, 44, 0x8593a0);
-      break;
-    }
+    case 'mint': seal(g, 20, 20.8, 104, 0x1f6b5a, 0xfff3d6); break;
+    case 'council': seal(g, COUNCIL_CIRCLE.x, COUNCIL_CIRCLE.y, 136, 0x4d3a6e, 0xe9dcff); break;
+    case 'signing':
+    case 'watchtower': break;
     case 'reef': {
       // A broad shallow reef lagoon in a ring of sand, with coral routes and a Lightning gateway arch.
       surface(g, 20, 18.2, 1330, 520, mix(theme.sand, EARTH, 0.18));
@@ -755,144 +723,14 @@ export function drawIslandLandmark(g: G, island: PreviewIslandId): void {
         g.fillStyle(0xf1dfba, 1);
         g.fillEllipse(at.x - 1 * S, at.y - 2 * S, 36 * S, 14 * S);
       }
-      arch(g, 17.2, 17.2, 4.2, 125, 0x5f8fb5, theme.accent);
-      for (const [color, width] of [[0xfff6c4, 11], [theme.accent, 6]] as const) {
-        line(g, p(18.2, 17.2, 130), p(21.4, 15.6, 220), color, width);
-        line(g, p(21.4, 15.6, 220), p(20.1, 17.2, 220), color, width);
-        line(g, p(20.1, 17.2, 220), p(23.6, 15.8, 300), color, width);
-      }
-      for (const [x, y, color] of [[11.8, 16.4, 0xff718b], [28.2, 17.6, 0xffb15c], [14.2, 22.8, 0xa983ff], [26.2, 23.0, 0x5fd3b0], [20.4, 24.8, 0xff718b]] as const) coral(g, x, y, color);
-      for (const [x, y] of [[9.8, 24.6], [29.8, 24.4], [11.2, 13.2], [29.2, 13.4]] as const) rock(g, x, y, 36, 0x7c93a0);
       break;
     }
   }
 }
 
-// Each island's leaf colour and the blossom or fruit in it.
-const LEAVES: Readonly<Record<PreviewIslandId, readonly [number, number]>> = {
-  mint: [0x4f9f62, 0xffd27a],
-  signing: [0x8a9c3f, 0xff8a5c],
-  council: [0x5d8f5c, 0xe3c4ff],
-  watchtower: [0x3f6f63, 0xffffff],
-  reef: [0x4ea35c, 0xff8fb0],
-};
-
-/** The island's trees and the lamps along its paths. */
-export function drawIslandDetails(g: G, island: PreviewIslandId): void {
-  greenery(g, island, false);
-}
-
-// Trees and lamps, either those north of the building (`behind`) or the rest.
-function greenery(g: G, island: PreviewIslandId, behind: boolean): void {
-  const theme = ISLAND_THEMES[island];
-  const [leaf, bloom] = LEAVES[island];
-  for (const [x, y, scale] of [[8.2, 18.0, 1.05], [10.6, 26.2, 0.85], [31.8, 23.8, 1.05], [31.0, 14.4, 0.9], [8.8, 13.4, 0.72], [24.8, 10.6, 0.8], [14.8, 10.6, 0.78], [29.2, 26.4, 0.9], [33.2, 22.0, 1.0], [6.8, 20.2, 0.7]] as const) {
-    if (y < NORTH !== behind) continue;
-    if (island === 'watchtower') tree(g, x, y, scale, leaf);
-    else leafy(g, x, y, scale, leaf, bloom);
-  }
-  for (const [x, y] of [[16.6, 26.4], [23.4, 26.4], [13.8, 22.0], [26.2, 22.0], [8.8, 21.8], [31.2, 21.8], [15.2, 11.8], [24.8, 11.8]] as const) if (y < NORTH === behind) lamp(g, x, y, theme.accent);
-}
-/** The kinds of things that stand on and around an island. */
-export type IslandPropKind =
-  | 'palm' | 'pine' | 'cypress' | 'rock' | 'boulder' | 'crates' | 'flowers' | 'starfish' | 'buoy' | 'rowboat' | 'stack' | 'coral'
-  | 'lighthouse' | 'kiosk' | 'fountain' | 'quill' | 'statue' | 'bell' | 'telescope' | 'semaphore' | 'umbrella' | 'hut' | 'gate';
-
-/** One prop: what it is, where it stands in world tiles, and its colour, seed or size where it has one. */
-export interface IslandProp {
-  readonly kind: IslandPropKind;
-  readonly x: number;
-  readonly y: number;
-  readonly color?: number;
-  readonly accent?: number;
-  readonly seed?: number;
-  readonly size?: number;
-}
-
-const SEA_KINDS: ReadonlySet<IslandPropKind> = new Set(['buoy', 'rowboat', 'stack', 'coral', 'hut']);
-
-/** Whether a prop stands in the water rather than on the island. */
-export function inSea(prop: IslandProp): boolean {
-  return SEA_KINDS.has(prop.kind);
-}
-
 /** Height of a lighthouse's lamp above its foot, in art units. */
 export const LIGHTHOUSE_LAMP = 128;
 
-const at = (kind: IslandPropKind, spot: { x: number; y: number }, extra: Omit<IslandProp, 'kind' | 'x' | 'y'> = {}): IslandProp => ({ kind, ...spot, ...extra });
-const palms = (degrees: readonly number[], salt: number): IslandProp[] => degrees.map((d, i) => at('palm', ring(d), { seed: salt + i * 7 }));
-
-// The harbour every island shares: crates at the jetty's foot, a rowboat tied alongside, and buoys marking the channel.
-const harbour = (accent: number): IslandProp[] => [
-  at('crates', { x: 17.9, y: 30.9 }, { color: accent }),
-  at('rowboat', { x: 18.6, y: 34.6 }),
-  at('buoy', ring(62, 1.2), { color: 0xe0574b }),
-  at('buoy', ring(118, 1.22), { color: 0x4fae72 }),
-];
-
-const PROPS: Readonly<Record<PreviewIslandId, readonly IslandProp[]>> = {
-  mint: [
-    ...palms([12, 40, 140, 165, 200, 255, 290, 346], 3),
-    at('lighthouse', ring(318, 0.955), { color: 0x5fd3b0 }),
-    at('kiosk', { x: 13, y: 28.8 }, { color: 0x3fbf98 }),
-    at('gate', { x: 20, y: 29.2 }, { color: 0xf3d9b1 }),
-    at('fountain', { x: 26.4, y: 27.6 }, { color: 0xffd27a }),
-    at('flowers', { x: 22.6, y: 29.8 }, { color: 0xffd27a }),
-    at('flowers', { x: 16.2, y: 25 }, { color: 0xff9ab8 }),
-    at('starfish', ring(55, 0.975), { color: 0xff8a5c }),
-    at('starfish', ring(125, 0.975), { color: 0xffb35c }),
-    at('boulder', ring(8, 0.985), { size: 34, color: 0x8a8296 }),
-    at('rock', ring(178, 0.99), { size: 26, color: 0x7f7890 }),
-    ...harbour(0x5fd3b0),
-  ],
-  signing: [
-    ...palms([25, 150, 195, 245, 300, 340], 41),
-    at('kiosk', { x: 13, y: 28.8 }, { color: 0xd8473f }),
-    at('quill', { x: 26.4, y: 27.6 }, { color: 0xd8473f }),
-    at('flowers', { x: 16.4, y: 25.2 }, { color: 0xff5a6e }),
-    at('flowers', { x: 23, y: 29.9 }, { color: 0xffd27a }),
-    at('flowers', { x: 27.6, y: 29.6 }, { color: 0xff5a6e }),
-    at('stack', ring(38, 1.24), { size: 1 }),
-    at('starfish', ring(112, 0.975), { color: 0xff8a5c }),
-    at('rock', ring(172, 0.99), { size: 28, color: 0x8c7a70 }),
-    ...harbour(0xd8473f),
-  ],
-  council: [
-    ...[20, 45, 135, 160, 205, 235, 305, 335].map((d, i) => at('cypress', ring(d), { size: 0.9 + (i % 3) * 0.12 })),
-    at('statue', { x: 13, y: 28.8 }, { color: 0xe6deec }),
-    at('statue', { x: 24.8, y: 29.4 }, { color: 0xe6deec }),
-    at('gate', { x: 20, y: 26.8 }, { color: 0xcdbfd8, accent: 0x8f6bd0 }),
-    at('bell', { x: 28.4, y: 29.2 }, { color: 0xffd27a }),
-    at('flowers', { x: 13.4, y: 26.2 }, { color: 0xd2b2ff }),
-    at('flowers', { x: 26.6, y: 26.4 }, { color: 0xffd27a }),
-    at('rock', ring(100, 0.99), { size: 24, color: 0x8a7a9a }),
-    ...harbour(0xa983ff),
-  ],
-  watchtower: [
-    ...[25, 120, 150, 200, 300, 340].map((d, i) => at('pine', ring(d), { size: 0.85 + (i % 3) * 0.12 })),
-    ...[52, 138, 178, 6, 232, 318].map((d, i) => at('boulder', ring(d, 0.975), { size: 30 + (i % 3) * 8, color: 0x6c7d8c })),
-    at('stack', ring(30, 1.24), { size: 1.1 }),
-    at('stack', ring(158, 1.22), { size: 0.85 }),
-    at('lighthouse', ring(212, 0.955), { color: 0xff8b68 }),
-    at('telescope', { x: 13, y: 28.8 }),
-    at('semaphore', { x: 26, y: 28.2 }, { color: 0xff8b68 }),
-    ...harbour(0xff8b68),
-  ],
-  reef: [
-    ...palms([15, 40, 140, 165, 200, 235, 300, 335], 77),
-    at('umbrella', { x: 13, y: 28.8 }, { color: 0xff718b }),
-    at('umbrella', { x: 24.8, y: 29 }, { color: 0xffb15c }),
-    ...[60, 112, 128, 48].map((d, i) => at('starfish', ring(d, 0.978), { color: i % 2 === 0 ? 0xff8a5c : 0xff718b })),
-    at('hut', ring(128, 1.27)),
-    ...[35, 118, 15, 150].map((d, i) => at('coral', ring(d, 1.1), { color: [0xff718b, 0xffb15c, 0xa983ff, 0x5fd3b0][i] ?? 0xff718b })),
-    ...harbour(0xffe36a),
-  ],
-};
-
-/** The props that stand on and around an island. */
-export function islandProps(island: PreviewIslandId): readonly IslandProp[] {
-  return PROPS[island];
-}
 function palm(g: G, x: number, y: number, seed: number): void {
   const foot = p(x, y);
   g.save();
@@ -1274,7 +1112,9 @@ export function drawIslandProp(g: G, prop: IslandProp): void {
   const size = prop.size ?? 1;
   switch (prop.kind) {
     case 'palm': palm(g, x, y, prop.seed ?? 1); break;
-    case 'pine': tree(g, x, y, size, 0x365e68); break;
+    case 'tree': leafy(g, x, y, size, color, prop.accent ?? 0xffffff); break;
+    case 'pine': tree(g, x, y, size, color); break;
+    case 'lamp': lamp(g, x, y, color); break;
     case 'cypress': cypress(g, x, y, size); break;
     case 'rock': rock(g, x, y, size, color); break;
     case 'boulder': boulder(g, x, y, size, color); break;
@@ -1295,13 +1135,38 @@ export function drawIslandProp(g: G, prop: IslandProp): void {
     case 'semaphore': semaphore(g, x, y, color); break;
     case 'umbrella': umbrella(g, x, y, color); break;
     case 'hut': stiltHut(g, x, y); break;
-    case 'gate': arch(g, x, y, 3, 70, color, prop.accent ?? 0xffd27a); break;
+    case 'coins': for (let k = 0; k < 5; k++) coin(g, x - k * 0.11, y - k * 0.11, size, k % 2 === 0 ? color : 0xf0b95a); break;
+    case 'table': table(g); break;
+    case 'beacon': beacon(g, x, y, 62, color); break;
+    case 'chair': chair(g, x, y, x - COUNCIL_CIRCLE.x, y - COUNCIL_CIRCLE.y, color); break;
+    case 'banner': banner(g, x, y, color); break;
+    case 'relay': relay(g, x, y, color); break;
+    case 'coralFan': coral(g, x, y, color); break;
+    case 'gate': for (const piece of propPieces(prop)) piece.draw(g); break;
   }
 }
 
-/** Whether a prop stands far enough back to be drawn behind the island's landmark, or under its ground if at sea. */
-export function propAtBack(prop: IslandProp): boolean {
-  return prop.x + prop.y < (inSea(prop) ? SEA_BACK : LAND_BACK);
+/** A part of a prop that sorts on its own against the guardian: where it stands and how to draw it. */
+export interface PropPiece extends Spot {
+  readonly draw: (g: G) => void;
+}
+
+/** A prop as the parts that sort on their own: a gate is two piers and a beam, so a guardian can pass between them. */
+export function propPieces(prop: IslandProp): readonly PropPiece[] {
+  if (prop.kind !== 'gate') return [{ x: prop.x, y: prop.y, draw: (g) => { drawIslandProp(g, prop); } }];
+  const color = prop.color ?? 0xffd27a;
+  const height = prop.height ?? 70;
+  const [west, east] = gatePiers(prop);
+  return [
+    { ...west, draw: (g) => { gatePier(g, west, height, color); } },
+    { ...east, draw: (g) => { gatePier(g, east, height, color); } },
+    { x: east.x + 0.01, y: east.y, draw: (g) => { gateBeam(g, prop, height, color, prop.accent ?? 0xffd27a); } },
+  ];
+}
+
+/** Whether a sea prop lies behind the island, so it is drawn under its ground. */
+export function seaBehind(prop: IslandProp): boolean {
+  return inSea(prop) && prop.x + prop.y < SEA_BACK;
 }
 
 /** The whole island as the ferry sees it, as one model whose origin is where the ferry ties up at its jetty. */
@@ -1311,17 +1176,17 @@ export function buildIslandCoast(scene: Phaser.Scene, island: PreviewIslandId): 
   const root = scene.add.container(0, 0);
   const g = scene.add.graphics().setPosition(-origin.x, -origin.y);
   const props = islandProps(island);
+  const standing = props.filter((prop) => !seaBehind(prop)).flatMap(propPieces).sort((a, b) => a.x + a.y - (b.x + b.y));
   drawShallows(g, theme);
-  for (const prop of props) if (inSea(prop) && propAtBack(prop)) drawIslandProp(g, prop);
+  for (const prop of props) if (seaBehind(prop)) drawIslandProp(g, prop);
   drawIslandGround(g, island);
   drawShoreFoam(g);
-  for (const prop of props) if (!inSea(prop) && propAtBack(prop)) drawIslandProp(g, prop);
-  drawIslandBack(g, island);
+  drawIslandCourt(g, island);
+  for (const piece of standing) if (beyondBuilding(island, piece)) piece.draw(g);
   drawIslandBuilding(g, island);
   drawIslandLandmark(g, island);
-  drawIslandDetails(g, island);
   drawPierDeck(g, ISLAND_PIER);
-  for (const prop of [...props].filter((q) => !propAtBack(q)).sort((a, b) => a.x + a.y - (b.x + b.y))) drawIslandProp(g, prop);
+  for (const piece of standing) if (!beyondBuilding(island, piece)) piece.draw(g);
   drawPierKit(g, ISLAND_PIER);
   const sign = p(ISLAND_JETTY.sign.x, ISLAND_JETTY.sign.y);
   g.save();

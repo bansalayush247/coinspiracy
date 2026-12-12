@@ -11,25 +11,24 @@ import { drawGuardian, drawShadow } from '../game/guardianArt.js';
 import { fairZoom, sceneDpr, viewSize } from '../game/hidpi.js';
 import { ART_SCALE, isoDepth } from '../game/iso.js';
 import { shadowScale, startJump, stepHop } from '../game/jump.js';
-import { seatColors } from '../game/palette.js';
+import { mix, seatColors } from '../game/palette.js';
 import { PhysicsFx, makeFxTextures } from '../game/physics.js';
 import { quality } from '../game/quality.js';
 import {
   ISLAND_PIER,
   ISLAND_THEMES,
-  drawIslandDetails,
-  drawIslandGround,
-  drawIslandBack,
   drawIslandBuilding,
+  drawIslandCourt,
+  drawIslandGround,
   drawIslandLandmark,
   drawIslandProp,
   drawSeaGlow,
   drawShallows,
-  inSea,
-  islandProps,
   p,
-  propAtBack,
+  propPieces,
+  seaBehind,
 } from './islandArt.js';
+import { beyondBuilding, inSea, islandProps, stepOnIsland } from './islandLayout.js';
 import {
   ISLAND_JETTY,
   ISLAND_OBJECTIVES,
@@ -38,7 +37,6 @@ import {
   islandObjectiveProgress,
   nearbyObjectivePoint,
   behindBuilding,
-  walkableOnIsland,
   type InteractionPoint,
   type IslandObjective,
   type IslandProgress,
@@ -57,6 +55,10 @@ export interface IslandDirectionSource {
 
 const { center: CENTER, spawn: SPAWN } = PREVIEW_ISLAND;
 const BASE_ZOOM = 0.72;
+const MARKER_RING = 66;
+const MARKER_LIFT = 56;
+const INK = 0x2b1b3a;
+const DONE = 0x5fd3b0;
 
 const AMBIENT_FX: Readonly<Record<PreviewIslandId, {
   color: number;
@@ -85,6 +87,7 @@ export class IslandScene extends Phaser.Scene {
   #soft!: Phaser.GameObjects.Image;
   #body!: Phaser.GameObjects.Graphics;
   #entities!: Phaser.GameObjects.Layer;
+  #beyond!: Phaser.GameObjects.Layer;
   #building!: Phaser.GameObjects.Graphics;
   #physics!: PhysicsFx;
   #effects!: Effects;
@@ -97,6 +100,7 @@ export class IslandScene extends Phaser.Scene {
   #back = false;
   #objective: IslandObjective = ISLAND_OBJECTIVES.mint;
   #markers!: Phaser.GameObjects.Graphics;
+  #arrows!: Phaser.GameObjects.Graphics;
   #find!: Phaser.GameObjects.Graphics;
   #rank = 1;
   readonly #completed = new Set<string>();
@@ -140,24 +144,26 @@ export class IslandScene extends Phaser.Scene {
     drawShallows(this.add.graphics().setDepth(-9), theme);
     const seaBack = this.add.graphics().setDepth(-5);
     drawIslandGround(this.add.graphics().setDepth(0), this.#island);
-    const landBack = this.add.graphics().setDepth(9);
-    const props = this.add.graphics().setDepth(10);
-    drawIslandBack(landBack, this.#island);
+    const heart = this.add.graphics().setDepth(9);
+    drawIslandCourt(heart, this.#island);
+    drawIslandLandmark(heart, this.#island);
+    this.#beyond = this.add.layer().setDepth(9.2);
     this.#building = this.add.graphics().setDepth(9.5);
     drawIslandBuilding(this.#building, this.#island);
-    drawIslandLandmark(props, this.#island);
-    drawIslandDetails(props, this.#island);
     this.#markers = this.add.graphics().setDepth(14);
     this.#find = this.add.graphics().setDepth(15);
     this.#entities = this.add.layer().setDepth(20);
+    this.#arrows = this.add.graphics().setDepth(40);
     for (const prop of islandProps(this.#island)) {
-      if (propAtBack(prop)) {
-        drawIslandProp(inSea(prop) ? seaBack : landBack, prop);
+      if (seaBehind(prop)) {
+        drawIslandProp(seaBack, prop);
         continue;
       }
-      const g = this.add.graphics().setDepth(isoDepth(prop.x, prop.y));
-      drawIslandProp(g, prop);
-      this.#entities.add(g);
+      for (const piece of propPieces(prop)) {
+        const g = this.add.graphics().setDepth(isoDepth(piece.x, piece.y));
+        piece.draw(g);
+        (!inSea(prop) && beyondBuilding(this.#island, piece) ? this.#beyond : this.#entities).add(g);
+      }
     }
     drawDock(this, this.#entities, { at: ISLAND_JETTY.at, ship: ISLAND_JETTY.ship, sign: ISLAND_JETTY.sign, pier: ISLAND_PIER }, isoDepth, this.#reduced);
     const sky = this.add.layer().setDepth(200);
@@ -238,10 +244,8 @@ export class IslandScene extends Phaser.Scene {
       const beforeX = this.#position.x;
       const beforeY = this.#position.y;
       const step = dt * 4.6;
-      const next = { x: beforeX + direction.x * step, y: beforeY + direction.y * step };
-      if (walkableOnIsland(next, this.#island)) this.#position = next;
-      else if (walkableOnIsland({ x: next.x, y: beforeY }, this.#island)) this.#position.x = next.x;
-      else if (walkableOnIsland({ x: beforeX, y: next.y }, this.#island)) this.#position.y = next.y;
+      const next = stepOnIsland(this.#position, { x: direction.x * step, y: direction.y * step }, this.#island);
+      this.#position = { x: next.x, y: next.y };
       const walked = Math.hypot(this.#position.x - beforeX, this.#position.y - beforeY);
       moving = walked > 1e-4;
       if (moving && this.#hopper.hop === 0) {
@@ -348,25 +352,45 @@ export class IslandScene extends Phaser.Scene {
     this.onProgress(islandObjectiveProgress(this.#objective, this.#completed, this.#position));
   }
 
+  // Every marker is a ring on the ground and an arrow above it, both inked so they read on grass, sand and stone alike.
   #drawMarkers(time = 0): void {
-    this.#markers.clear();
+    const g = this.#markers.clear();
+    const arrows = this.#arrows.clear();
     const complete = this.#completed.size >= this.#objective.target;
     const accent = ISLAND_THEMES[this.#island].accent;
     const breath = this.#reduced ? 0 : Math.sin(time / 300);
     const bob = this.#reduced ? 0 : Math.sin(time / 240) * 4 * ART_SCALE;
     for (const point of this.#objective.points) {
-      const at = p(point.x, point.y, 4);
+      const at = p(point.x, point.y);
       const done = this.#completed.has(point.id);
-      const active = !done && !complete;
-      const color = done ? 0x5fd3b0 : complete ? 0x8f8298 : accent;
-      this.#markers.fillStyle(color, done ? 0.22 : active ? 0.14 + breath * 0.04 : 0.12);
-      this.#markers.fillEllipse(at.x, at.y, 76, 27);
-      this.#markers.lineStyle(2.5 * ART_SCALE, color, done ? 0.8 : active ? 0.78 + breath * 0.2 : 0.6);
-      this.#markers.strokeEllipse(at.x, at.y, done ? 54 : active ? 68 + breath * 4 : 60, done ? 18 : active ? 24 + breath * 1.5 : 20);
-      if (active) {
-        this.#markers.fillStyle(color, 0.92);
-        this.#markers.fillTriangle(at.x, at.y - 42 + bob, at.x - 8, at.y - 27 + bob, at.x + 8, at.y - 27 + bob);
+      if (complete && !done) continue;
+      const color = done ? DONE : accent;
+      const half = (point.ring ?? MARKER_RING) + (done ? 0 : breath * 3);
+      g.fillStyle(color, done ? 0.12 : 0.16 + breath * 0.05);
+      g.fillEllipse(at.x, at.y, half * 2, half, 64);
+      for (const [width, shade] of [[6.5, INK], [3.8, color], [1.2, mix(color, 0xffffff, 0.7)]] as const) {
+        g.lineStyle(width * ART_SCALE, shade, 1);
+        g.strokeEllipse(at.x, at.y, half * 2, half, 64);
       }
+      const tip = { x: at.x, y: at.y - (point.lift ?? MARKER_LIFT) * ART_SCALE + (done ? 0 : bob) };
+      if (done) {
+        arrows.fillStyle(INK, 1).fillCircle(tip.x, tip.y, 15 * ART_SCALE);
+        arrows.fillStyle(DONE, 1).fillCircle(tip.x, tip.y, 12.5 * ART_SCALE);
+        arrows.lineStyle(3.4 * ART_SCALE, 0xffffff, 1);
+        arrows.beginPath();
+        arrows.moveTo(tip.x - 6 * ART_SCALE, tip.y);
+        arrows.lineTo(tip.x - 1.5 * ART_SCALE, tip.y + 4.5 * ART_SCALE);
+        arrows.lineTo(tip.x + 6.5 * ART_SCALE, tip.y - 5 * ART_SCALE);
+        arrows.strokePath();
+        continue;
+      }
+      for (const [grow, shade] of [[3.2, INK], [0, color]] as const) {
+        const k = ART_SCALE;
+        arrows.fillStyle(shade, 1);
+        arrows.fillTriangle(tip.x, tip.y + grow * 1.5 * k, tip.x - (15 + grow * 1.7) * k, tip.y - (17 + grow) * k, tip.x + (15 + grow * 1.7) * k, tip.y - (17 + grow) * k);
+        arrows.fillRect(tip.x - (6 + grow) * k, tip.y - (32 + grow) * k, (12 + grow * 2) * k, (16 + grow) * k);
+      }
+      arrows.fillStyle(0xffffff, 0.45).fillRect(tip.x - 4 * ART_SCALE, tip.y - 30 * ART_SCALE, 3 * ART_SCALE, 14 * ART_SCALE);
     }
   }
 
@@ -374,7 +398,9 @@ export class IslandScene extends Phaser.Scene {
     const behind = behindBuilding(this.#island, this.#position);
     const alpha = behind ? 0.5 : 1;
     const eased = this.#reduced ? alpha : this.#building.alpha + (alpha - this.#building.alpha) * 0.18;
-    this.#building.setDepth(behind ? 21 : 9.5).setAlpha(Math.abs(alpha - eased) < 0.01 ? alpha : eased);
+    this.#building.setAlpha(Math.abs(alpha - eased) < 0.01 ? alpha : eased);
+    const layer = beyondBuilding(this.#island, this.#position) ? this.#beyond : this.#entities;
+    if (this.#avatar.displayList !== layer) layer.add(this.#avatar);
     const at = p(this.#position.x, this.#position.y);
     const bob = moving && !this.#reduced ? Math.sin(time / 90) * 1.6 * ART_SCALE : 0;
     const shadow = shadowScale(this.#hopper.hop);

@@ -3,7 +3,8 @@
 import Phaser from 'phaser';
 import { ART_SCALE } from '../game/iso.js';
 import { quality } from '../game/quality.js';
-import { BANK, ISLAND_THEMES, LIGHTHOUSE_LAMP, coastScale, drawShoreFoam, facesCamera, islandProps, islandSpot, lighten, p, type Point } from './islandArt.js';
+import { BANK, ISLAND_THEMES, LIGHTHOUSE_LAMP, drawShoreFoam, facesCamera, lighten, p, type Point } from './islandArt.js';
+import { coastScale, islandProps, islandSpot } from './islandLayout.js';
 import type { PreviewIslandId } from './islandObjectives.js';
 
 type G = Phaser.GameObjects.Graphics;
