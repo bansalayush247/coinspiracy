@@ -816,7 +816,7 @@ input:focus { border-color: rgba(255, 210, 122, 0.55); background: rgba(14, 8, 2
 .island-objective span { color: var(--c-gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .island-status { grid-column: 1 / -1; min-height: 1.3em; color: var(--c-cream); font-size: var(--fs-body); }
 .island-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-.island-controls { color: var(--c-cream-muted); font-size: var(--fs-sm); }
+.island-controls { color: var(--c-cream-muted); font-size: var(--fs-sm); line-height: 1.4; text-wrap: balance; }
 .island-actions button { flex: none; min-height: var(--hud-btn); padding: 0 var(--sp-4); font-size: var(--fs-sm); }
 .island-status:empty { display: none; }
 @media (pointer: coarse) { .island-controls { display: none; } }

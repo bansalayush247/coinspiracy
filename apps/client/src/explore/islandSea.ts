@@ -3,14 +3,13 @@
 import Phaser from 'phaser';
 import { ART_SCALE } from '../game/iso.js';
 import { quality } from '../game/quality.js';
-import { BANK, ISLAND_THEMES, LIGHTHOUSE_LAMP, coastScale, facesCamera, islandProps, islandSpot, lighten, p, shorePoint, type Point } from './islandArt.js';
+import { BANK, ISLAND_THEMES, LIGHTHOUSE_LAMP, coastScale, drawShoreFoam, facesCamera, islandProps, islandSpot, lighten, p, type Point } from './islandArt.js';
 import type { PreviewIslandId } from './islandObjectives.js';
 
 type G = Phaser.GameObjects.Graphics;
 
 const S = ART_SCALE;
 const FRAME_MS = 33;
-const FOAM_SEGMENTS = 128;
 const BOX = { x0: -18, x1: 58, y0: -16, y1: 56 };
 const DRIFT = { x: 0.16, y: 0.08 };
 const BOAT_LAP_MS = 240_000;
@@ -120,26 +119,7 @@ export class IslandSea {
   #drawFoam(t: number): void {
     const g = this.#foam;
     g.clear();
-    for (let i = 0; i < FOAM_SEGMENTS; i++) {
-      const a0 = (i / FOAM_SEGMENTS) * Math.PI * 2;
-      const a1 = ((i + 1) / FOAM_SEGMENTS) * Math.PI * 2;
-      const mid = (a0 + a1) / 2;
-      if (!facesCamera(mid)) continue;
-      const surge = this.#still ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.1 - mid * 9);
-      const k = 1.004 + 0.018 * surge;
-      const w0 = shorePoint(a0, k + 0.02);
-      const w1 = shorePoint(a1, k + 0.02);
-      g.lineStyle(6 * S, 0xdff5f5, 0.14 + 0.12 * surge);
-      g.lineBetween(w0.x, w0.y, w1.x, w1.y);
-      const f0 = shorePoint(a0, k);
-      const f1 = shorePoint(a1, k);
-      g.lineStyle(2.6 * S, 0xf6fcfc, 0.45 + 0.4 * surge);
-      g.lineBetween(f0.x, f0.y, f1.x, f1.y);
-      if (surge > 0.86 && i % 3 === 0) {
-        g.fillStyle(0xffffff, 0.8);
-        g.fillCircle(f0.x, f0.y - 2 * S, 1.6 * S);
-      }
-    }
+    drawShoreFoam(g, (a) => (this.#still ? 0.5 : 0.5 + 0.32 * Math.sin(t * 1.1 - a * 8) + 0.18 * Math.sin(t * 0.7 + a * 17)));
   }
 
   // A small sailboat on a slow lap far offshore, hidden by the island as it passes behind.

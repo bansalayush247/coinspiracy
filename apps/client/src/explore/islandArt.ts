@@ -19,6 +19,9 @@ const { center: CENTER, drawRadius: DRAW_RADIUS } = PREVIEW_ISLAND;
 const SEGMENTS = 128;
 const GRASS_LINE = 0.93;
 const S = ART_SCALE;
+const DUSK = 0x3b2752;
+const NORTH = 13;
+const EARTH = 0x8a5f3a;
 /** How far the island's sand bank drops to the waterline, in art units. */
 export const BANK = 12;
 /** Land props nearer the back than this (x + y) stand behind the landmark. */
@@ -58,8 +61,8 @@ export function lighten(color: number, amount: number): number {
 /** A box in world tiles, `height` art units tall from `z`, with shaded camera-facing sides. */
 export function prism(g: G, x0: number, y0: number, x1: number, y1: number, z: number, height: number, color: number, top = color): void {
   const high = z + height;
-  fan(g, darken(color, 22), [p(x0, y1, z), p(x1, y1, z), p(x1, y1, high), p(x0, y1, high)]);
-  fan(g, darken(color, 34), [p(x1, y1, z), p(x1, y0, z), p(x1, y0, high), p(x1, y1, high)]);
+  fan(g, mix(color, DUSK, 0.2), [p(x0, y1, z), p(x1, y1, z), p(x1, y1, high), p(x0, y1, high)]);
+  fan(g, mix(color, DUSK, 0.42), [p(x1, y1, z), p(x1, y0, z), p(x1, y0, high), p(x1, y1, high)]);
   fan(g, top, [p(x0, y0, high), p(x1, y0, high), p(x1, y1, high), p(x0, y1, high)]);
 }
 
@@ -87,11 +90,11 @@ export interface IslandTheme {
 
 /** Each explorer island's colours. */
 export const ISLAND_THEMES: Readonly<Record<PreviewIslandId, IslandTheme>> = {
-  mint: { sea: 0x1e6184, shallows: 0x4cbcc6, sand: 0xf1dcaa, grass: 0x5fd3b0, edge: 0x846277, accent: 0xffd27a },
-  signing: { sea: 0x1f5d82, shallows: 0x4fb6c2, sand: 0xf4e1b4, grass: 0xe5bd68, edge: 0x8b635c, accent: 0xffe0a0 },
-  council: { sea: 0x23557f, shallows: 0x4aa9c2, sand: 0xecd8b0, grass: 0xa983ff, edge: 0x67506f, accent: 0xffd27a },
-  watchtower: { sea: 0x184766, shallows: 0x3d8fac, sand: 0xd6cfbf, grass: 0x70badf, edge: 0x4d6075, accent: 0xff8b68 },
-  reef: { sea: 0x157394, shallows: 0x55d2d0, sand: 0xf6e4b4, grass: 0x42b5bd, edge: 0x416579, accent: 0xffe36a },
+  mint: { sea: 0x1e6184, shallows: 0x4cbcc6, sand: 0xf1dcaa, grass: 0x86c98a, edge: 0x846277, accent: 0xffd27a },
+  signing: { sea: 0x1f5d82, shallows: 0x4fb6c2, sand: 0xf4e1b4, grass: 0xbcc46f, edge: 0x8b635c, accent: 0xffe0a0 },
+  council: { sea: 0x23557f, shallows: 0x4aa9c2, sand: 0xecd8b0, grass: 0x9dbd8e, edge: 0x67506f, accent: 0xffd27a },
+  watchtower: { sea: 0x184766, shallows: 0x3d8fac, sand: 0xd6cfbf, grass: 0x86ad92, edge: 0x4d6075, accent: 0xff8b68 },
+  reef: { sea: 0x157394, shallows: 0x55d2d0, sand: 0xf6e4b4, grass: 0x8fd08a, edge: 0x416579, accent: 0xffe36a },
 };
 
 /** How far out the shore reaches at angle `a`, as a share of the island's radius: gentle bays and points. */
@@ -112,6 +115,7 @@ export function shorePoint(a: number, out: number, z = -BANK): Point {
   const w = islandSpot(a, coastScale(a) * out);
   return p(w.x, w.y, z);
 }
+
 
 /** Whether the shore at angle `a` faces the camera, so its waterline shows below the bank. */
 export function facesCamera(a: number): boolean {
@@ -160,7 +164,7 @@ export function drawShallows(g: G, theme: IslandTheme): void {
 /** The island itself: the sand bank down to the water, the beach, the grass with its texture, and the paths. */
 export function drawIslandGround(g: G, island: PreviewIslandId): void {
   const theme = ISLAND_THEMES[island];
-  for (const [z, amount] of [[-BANK, 34], [-BANK * 0.66, 24], [-BANK * 0.33, 14]] as const) poly(g, outline(coastScale, z), darken(theme.sand, amount));
+  for (const [z, amount] of [[-BANK, 62], [-BANK * 0.75, 48], [-BANK * 0.5, 34], [-BANK * 0.25, 18]] as const) poly(g, outline(coastScale, z), mix(theme.sand, EARTH, amount / 100));
   poly(g, outline(coastScale), theme.sand);
   poly(g, outline((a) => coastScale(a) * 0.978), lighten(theme.sand, 5));
   sandDetails(g, theme);
@@ -170,28 +174,31 @@ export function drawIslandGround(g: G, island: PreviewIslandId): void {
   grassTexture(g, theme);
   g.lineStyle(2.4 * S, lighten(theme.grass, 12), 0.55);
   g.strokePoints(grass.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true);
-  path(g, [[20, 29.8], [20, 26], [20, 22], [20, 17.5]]);
-  path(g, [[20, 23.6], [15.4, 22.0], [10.4, 20.6]], true);
-  path(g, [[20, 23.6], [24.6, 22.0], [29.8, 20.6]], true);
-  path(g, [[10.4, 20.6], [12.4, 14.5], [20, 11.4], [27.6, 14.5], [29.8, 20.6]], true);
-  path(g, [[20, 29.8], [20, 31.6]]);
+  drawPaths(g, theme);
 }
 
-/** A still line of foam along the camera-facing shore, for the island seen from the ferry. */
-export function drawShoreFoam(g: G, surge = 0.5): void {
-  for (let i = 0; i < SEGMENTS; i++) {
-    const a0 = (i / SEGMENTS) * Math.PI * 2;
-    const a1 = ((i + 1) / SEGMENTS) * Math.PI * 2;
-    if (!facesCamera((a0 + a1) / 2)) continue;
-    const k = 1.006 + 0.014 * surge;
-    const b0 = shorePoint(a0, k + 0.016);
-    const b1 = shorePoint(a1, k + 0.016);
-    g.lineStyle(5 * S, 0xdff5f5, 0.22);
-    g.lineBetween(b0.x, b0.y, b1.x, b1.y);
-    const f0 = shorePoint(a0, k);
-    const f1 = shorePoint(a1, k);
-    g.lineStyle(2.6 * S, 0xf6fcfc, 0.75);
-    g.lineBetween(f0.x, f0.y, f1.x, f1.y);
+/** The wash along the camera-facing shore: a thin sheet with a lacy white front, `surgeAt` (0-1) up the beach at an angle. */
+export function drawShoreFoam(g: G, surgeAt: (a: number) => number = () => 0.5): void {
+  const steps = 150;
+  const mid = Math.atan2(1 / DRAW_RADIUS.y, 1 / DRAW_RADIUS.x);
+  let last: { foot: Point; front: Point; far: Point } | null = null;
+  for (let i = 0; i <= steps; i++) {
+    const a = mid + (i / steps - 0.5) * Math.PI;
+    const surge = surgeAt(a);
+    const taper = Math.min(1, Math.sin((i / steps) * Math.PI) * 4);
+    const out = 0.998 + (0.01 + 0.024 * surge) * taper;
+    const here = { foot: shorePoint(a, 0.998), front: shorePoint(a, out), far: shorePoint(a, out + 0.03 * taper) };
+    if (last !== null) {
+      fan(g, 0xe6f8f6, [last.foot, here.foot, here.front, last.front], 0.3);
+      fan(g, 0xbfeaec, [last.front, here.front, here.far, last.far], 0.2);
+      g.lineStyle((1.6 + 1.6 * surge) * S, 0xfbffff, 0.92 * taper);
+      g.lineBetween(last.front.x, last.front.y, here.front.x, here.front.y);
+      if (taper === 1 && hash(i, 51) > 0.45) {
+        g.fillStyle(0xffffff, 0.85);
+        g.fillEllipse(here.front.x + (hash(i, 52) - 0.5) * 12 * S, here.front.y - hash(i, 53) * 5 * S, (2 + hash(i, 54) * 2.6) * S, (1.2 + hash(i, 55) * 1.4) * S);
+      }
+    }
+    last = here;
   }
 }
 
@@ -245,30 +252,187 @@ function grassTexture(g: G, theme: IslandTheme): void {
   }
 }
 
-function path(g: G, points: readonly (readonly [number, number])[], branch = false): void {
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1];
-    const b = points[i];
-    if (a === undefined || b === undefined) continue;
-    line(g, p(a[0], a[1], 1), p(b[0], b[1], 1), 0xffedc7, branch ? 10 : 17, branch ? 0.22 : 0.3);
-    line(g, p(a[0], a[1], 2), p(b[0], b[1], 2), 0x9d765c, branch ? 1 : 1.5, 0.22);
+// The walks: a main avenue, its two wings and the north promenade, each a sandy track with worn edges and flagstones.
+const WALKS: readonly { readonly width: number; readonly points: readonly (readonly [number, number])[] }[] = [
+  { width: 17, points: [[10.4, 20.6], [12.4, 14.5], [20, 11.4], [27.6, 14.5], [29.8, 20.6]] },
+  { width: 17, points: [[20, 23.6], [15.4, 22.0], [10.4, 20.6]] },
+  { width: 17, points: [[20, 23.6], [24.6, 22.0], [29.8, 20.6]] },
+  { width: 25, points: [[20, 31.7], [20, 17.5]] },
+];
+
+function drawPaths(g: G, theme: IslandTheme): void {
+  const track = mix(theme.sand, EARTH, 0.1);
+  const layers = [
+    { grow: 5, color: mix(theme.grass, EARTH, 0.3), alpha: 0.55 },
+    { grow: 2, color: mix(theme.sand, EARTH, 0.36), alpha: 1 },
+    { grow: 0, color: track, alpha: 1 },
+  ];
+  for (const layer of layers) {
+    for (const walk of WALKS) {
+      const width = (walk.width + layer.grow * 2) * S;
+      for (const [i, [x, y]] of walk.points.entries()) {
+        const at = p(x, y);
+        g.fillStyle(layer.color, layer.alpha);
+        if (layer.alpha === 1) g.fillEllipse(at.x, at.y, width, width * 0.9);
+        const next = walk.points[i + 1];
+        if (next === undefined) continue;
+        const to = p(next[0], next[1]);
+        g.lineStyle(width, layer.color, layer.alpha);
+        g.lineBetween(at.x, at.y, to.x, to.y);
+      }
+    }
+  }
+  let k = 0;
+  for (const walk of WALKS) {
+    for (const [i, [x, y]] of walk.points.entries()) {
+      const next = walk.points[i + 1];
+      if (next === undefined) continue;
+      const length = Math.hypot(next[0] - x, next[1] - y);
+      for (let d = 0.3; d < length; d += 0.42) {
+        k += 1;
+        const at = p(x + ((next[0] - x) * d) / length, y + ((next[1] - y) * d) / length);
+        const dx = (hash(k, 41) - 0.5) * walk.width * 0.62 * S;
+        const dy = (hash(k, 42) - 0.5) * walk.width * 0.3 * S;
+        const w = (8 + hash(k, 43) * 5) * S;
+        g.fillStyle(mix(track, EARTH, 0.28), 0.6);
+        g.fillEllipse(at.x + dx, at.y + dy + 1.1 * S, w, w * 0.5);
+        g.fillStyle(mix(theme.sand, 0xffffff, 0.22 + hash(k, 44) * 0.2), 0.95);
+        g.fillEllipse(at.x + dx, at.y + dy, w, w * 0.48);
+      }
+    }
+  }
+}
+
+// A round paved court: stone rings with radial joints, lying flat on the ground.
+function court(g: G, x: number, y: number, radius: number, stone: number): void {
+  const c = p(x, y);
+  const rx = radius * (TILE_W / 2) * Math.SQRT2;
+  const ry = rx / 2;
+  g.fillStyle(mix(stone, DUSK, 0.34), 1);
+  g.fillEllipse(c.x, c.y + 4 * S, rx * 2 + 8 * S, ry * 2 + 6 * S, 96);
+  const bands = Math.max(3, Math.round(radius * 1.2));
+  for (let i = 0; i < bands; i++) {
+    const k = 1 - i / bands;
+    g.fillStyle(i % 2 === 0 ? stone : mix(stone, DUSK, 0.09), 1);
+    g.fillEllipse(c.x, c.y, rx * 2 * k, ry * 2 * k, 96);
+    g.lineStyle(1.1 * S, mix(stone, DUSK, 0.3), 0.5);
+    g.strokeEllipse(c.x, c.y, rx * 2 * k, ry * 2 * k, 96);
+    const joints = Math.round(26 * k * Math.min(2, radius / 3)) + 6;
+    const inner = k - 1 / bands;
+    for (let j = 0; j < joints; j++) {
+      const a = ((j + (i % 2) / 2) / joints) * Math.PI * 2;
+      g.lineBetween(c.x + Math.cos(a) * rx * k, c.y + Math.sin(a) * ry * k, c.x + Math.cos(a) * rx * inner, c.y + Math.sin(a) * ry * inner);
+    }
   }
 }
 function surface(g: G, x: number, y: number, width: number, height: number, color: number, alpha = 1): void {
-  const at = p(x, y, 2);
+  const at = p(x, y);
   g.fillStyle(color, alpha);
-  g.fillEllipse(at.x, at.y, width, height);
-  g.lineStyle(2 * S, 0xfff0cf, Math.min(alpha, 0.55));
-  g.strokeEllipse(at.x, at.y, width, height);
+  g.fillEllipse(at.x, at.y, width, height, 112);
 }
 
+// A panelled double door in a stone surround, with the island's seal above the handles.
 function door(g: G, x: number, y: number, height: number, accent: number): void {
-  fan(g, 0x3c2949, [p(x - 0.55, y, 0), p(x + 0.55, y, 0), p(x + 0.55, y, height), p(x - 0.55, y, height)]);
-  const at = p(x, y, height * 0.6);
+  const face = (x0: number, x1: number, z0: number, z1: number, color: number): void => { fan(g, color, [p(x0, y, z0), p(x1, y, z0), p(x1, y, z1), p(x0, y, z1)]); };
+  face(x - 0.82, x + 0.82, 0, height + 8, 0xfff0d2);
+  face(x - 0.62, x + 0.62, 0, height, 0x4a2f3f);
+  for (const side of [-1, 1]) {
+    for (const z of [0.1, 0.55]) face(x + side * 0.31 - 0.2, x + side * 0.31 + 0.2, height * z, height * (z + 0.35), 0x6b4557);
+  }
+  line(g, p(x, y, 0), p(x, y, height), 0x2e1c2b, 1.4);
+  const at = p(x, y, height * 0.52);
   g.fillStyle(accent, 1);
-  g.fillCircle(at.x, at.y, 7 * S);
-  g.lineStyle(2 * S, 0xfff3cf, 0.8);
-  g.strokeCircle(at.x, at.y, 11 * S);
+  g.fillEllipse(at.x, at.y, 13 * S, 15 * S);
+  g.lineStyle(1.6 * S, 0xfff3cf, 0.9);
+  g.strokeEllipse(at.x, at.y, 8 * S, 9.5 * S);
+}
+
+// A row of arched windows, lit from inside, along a wall: the wall runs from `a` to `b` in world tiles.
+function windows(g: G, a: readonly [number, number], b: readonly [number, number], count: number, z: number, height: number, skip: (i: number) => boolean = () => false): void {
+  const at = (u: number, h: number): Point => p(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, h);
+  const half = 0.24 / count;
+  for (let i = 0; i < count; i++) {
+    if (skip(i)) continue;
+    const u = (i + 0.5) / count;
+    const shape = (w: number, z0: number, z1: number): Point[] => [at(u - w, z0), at(u + w, z0), at(u + w, z1 - 6), at(u + w * 0.6, z1 - 1.5), at(u, z1), at(u - w * 0.6, z1 - 1.5), at(u - w, z1 - 6)];
+    fan(g, 0xfff2d8, shape(half * 1.35, z - 3, z + height + 3));
+    fan(g, 0x3d4a6b, shape(half, z, z + height));
+    fan(g, 0xffd98a, [at(u - half, z), at(u + half, z), at(u + half, z + height * 0.42), at(u - half, z + height * 0.3)], 0.85);
+    line(g, at(u, z), at(u, z + height), 0xfff2d8, 1.1);
+    line(g, at(u - half, z + height * 0.5), at(u + half, z + height * 0.5), 0xfff2d8, 1.1);
+    line(g, at(u - half * 1.6, z - 4), at(u + half * 1.6, z - 4), 0xd9bd96, 2);
+  }
+}
+
+// A hipped roof over a footprint, its four slopes lined with courses of tiles.
+function hipRoof(g: G, x0: number, y0: number, x1: number, y1: number, z: number, rise: number, color: number): void {
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const ridge = Math.max(0, (x1 - x0 - (y1 - y0)) / 2);
+  const r0 = p(cx - ridge, cy, z + rise);
+  const r1 = p(cx + ridge, cy, z + rise);
+  const nw = p(x0, y0, z);
+  const ne = p(x1, y0, z);
+  const se = p(x1, y1, z);
+  const sw = p(x0, y1, z);
+  const slope = (corners: readonly [Point, Point, Point, Point], shade: number): void => {
+    fan(g, shade, corners);
+    const [a, b, c, d] = corners;
+    for (let i = 1; i < 8; i++) {
+      const k = i / 8;
+      line(g, { x: a.x + (d.x - a.x) * k, y: a.y + (d.y - a.y) * k }, { x: b.x + (c.x - b.x) * k, y: b.y + (c.y - b.y) * k }, mix(shade, DUSK, 0.3), 1, 0.55);
+    }
+  };
+  slope([nw, ne, r1, r0], mix(color, 0xffffff, 0.18));
+  slope([nw, sw, r0, r0], mix(color, 0xffffff, 0.1));
+  slope([ne, se, r1, r1], mix(color, DUSK, 0.36));
+  slope([sw, se, r1, r0], color);
+  for (const [a, b] of [[sw, r0], [se, r1], [r0, r1]] as const) line(g, a, b, mix(color, 0xffffff, 0.35), 2.2);
+  for (const [a, b] of [[sw, se], [se, ne]] as const) line(g, a, b, mix(color, DUSK, 0.45), 3);
+}
+
+// A stone building's shell: a plinth, plastered walls with corner stones, and a cornice under the eaves.
+function hall(g: G, x0: number, y0: number, x1: number, y1: number, height: number, wall: number): void {
+  for (const [reach, alpha] of [[1.5, 0.07], [1.1, 0.1]] as const) fan(g, 0x2a1a33, [p(x0 + 0.3, y1 + 0.6), p(x1 + reach, y1 + 0.6), p(x1 + reach, y0 + 0.9), p(x1, y0)], alpha);
+  prism(g, x0 - 0.22, y0 - 0.22, x1 + 0.22, y1 + 0.22, 0, 9, 0xc9b6a6, 0xe3d4c4);
+  prism(g, x0, y0, x1, y1, 9, height - 9, wall);
+  for (let z = 12, i = 0; z < height - 12; z += 11, i++) {
+    const w = i % 2 === 0 ? 0.42 : 0.28;
+    for (const c of [x0, x1 - w]) fan(g, mix(wall, 0xffffff, 0.35), [p(c, y1 + 0.01, z), p(c + w, y1 + 0.01, z), p(c + w, y1 + 0.01, z + 9), p(c, y1 + 0.01, z + 9)], 0.85);
+    fan(g, mix(wall, DUSK, 0.24), [p(x1 + 0.01, y1, z), p(x1 + 0.01, y1 - w, z), p(x1 + 0.01, y1 - w, z + 9), p(x1 + 0.01, y1, z + 9)], 0.85);
+  }
+  prism(g, x0 - 0.16, y0 - 0.16, x1 + 0.16, y1 + 0.16, height - 7, 7, 0xfff0d6);
+}
+
+// A carved council chair facing the middle of the circle, its tall back on the outer side.
+function chair(g: G, x: number, y: number, outX: number, outY: number, cushion: number): void {
+  const at = p(x, y);
+  g.fillStyle(0x2a1a33, 0.2);
+  g.fillEllipse(at.x + 4 * S, at.y, 58 * S, 24 * S);
+  const along = Math.abs(outX) > Math.abs(outY);
+  const side = Math.sign(along ? outX : outY);
+  const back = (): void => {
+    if (along) prism(g, x + side * 0.42 - 0.09, y - 0.44, x + side * 0.42 + 0.09, y + 0.44, 0, 46, 0x8a5f48, 0xb98863);
+    else prism(g, x - 0.44, y + side * 0.42 - 0.09, x + 0.44, y + side * 0.42 + 0.09, 0, 46, 0x8a5f48, 0xb98863);
+  };
+  if (side < 0) back();
+  prism(g, x - 0.42, y - 0.42, x + 0.42, y + 0.42, 0, 15, 0x9c6d50, 0xb98863);
+  prism(g, x - 0.34, y - 0.34, x + 0.34, y + 0.34, 15, 4, cushion);
+  if (side > 0) back();
+}
+
+// A cable sagging between two points.
+function cable(g: G, a: Point, b: Point, sag: number, color: number): void {
+  g.lineStyle(1.8 * S, color, 1);
+  g.beginPath();
+  for (let i = 0; i <= 18; i++) {
+    const k = i / 18;
+    const x = a.x + (b.x - a.x) * k;
+    const y = a.y + (b.y - a.y) * k + Math.sin(k * Math.PI) * sag * S;
+    if (i === 0) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
+  g.strokePath();
 }
 
 function beacon(g: G, x: number, y: number, height: number, color: number): void {
@@ -280,11 +444,16 @@ function beacon(g: G, x: number, y: number, height: number, color: number): void
   g.fillCircle(at.x, at.y, 8 * S);
 }
 
+// A stone gate: two footed piers, a lintel with a keystone, and the island's colour along its top.
 function arch(g: G, x: number, y: number, width: number, height: number, color: number, accent: number): void {
   const half = width / 2;
-  prism(g, x - half, y - 0.18, x - half + 0.3, y + 0.18, 0, height, color, accent);
-  prism(g, x + half - 0.3, y - 0.18, x + half, y + 0.18, 0, height, color, accent);
-  prism(g, x - half, y - 0.2, x + half, y + 0.2, height - 12, 14, color, accent);
+  for (const x0 of [x - half, x + half - 0.36]) {
+    prism(g, x0 - 0.08, y - 0.26, x0 + 0.44, y + 0.26, 0, 8, mix(color, DUSK, 0.12), color);
+    prism(g, x0, y - 0.18, x0 + 0.36, y + 0.18, 8, height - 20, color);
+  }
+  prism(g, x - half - 0.1, y - 0.24, x + half + 0.1, y + 0.24, height - 12, 12, color);
+  prism(g, x - half - 0.18, y - 0.3, x + half + 0.18, y + 0.3, height, 5, accent);
+  fan(g, accent, [p(x - 0.16, y + 0.25, height - 14), p(x + 0.16, y + 0.25, height - 14), p(x + 0.24, y + 0.25, height), p(x - 0.24, y + 0.25, height)]);
 }
 
 function coin(g: G, x: number, y: number, size: number, color: number): void {
@@ -297,11 +466,22 @@ function coin(g: G, x: number, y: number, size: number, color: number): void {
   g.strokeEllipse(at.x, at.y, size * 0.68, size * 0.2);
 }
 
+// A tall swallow-tailed banner on a pole with a gold finial.
 function banner(g: G, x: number, y: number, color: number): void {
   const foot = p(x, y);
   const top = p(x, y, 105);
-  line(g, foot, top, 0x4b354f, 2.5);
-  fan(g, color, [top, { x: top.x + 58, y: top.y + 16 }, { x: top.x, y: top.y + 37 }]);
+  g.fillStyle(0x2a1a33, 0.18);
+  g.fillEllipse(foot.x + 5 * S, foot.y, 24 * S, 7 * S);
+  line(g, foot, top, 0x6a4c5c, 3);
+  g.fillStyle(0xffd27a, 1);
+  g.fillCircle(top.x, top.y - 2 * S, 3.6 * S);
+  const a = { x: top.x + 1.5 * S, y: top.y + 5 * S };
+  const w = 25 * S;
+  const h = 50 * S;
+  fan(g, color, [a, { x: a.x + w / 2, y: a.y + 3 * S }, { x: a.x + w / 2, y: a.y + h - 9 * S }, { x: a.x, y: a.y + h }]);
+  fan(g, mix(color, DUSK, 0.2), [{ x: a.x + w / 2, y: a.y + 3 * S }, { x: a.x + w, y: a.y }, { x: a.x + w, y: a.y + h }, { x: a.x + w / 2, y: a.y + h - 9 * S }]);
+  g.lineStyle(2 * S, 0xfff3d6, 0.95);
+  g.strokeEllipse(a.x + w / 2, a.y + 19 * S, 13 * S, 15 * S);
 }
 
 function relay(g: G, x: number, y: number, color: number): void {
@@ -315,134 +495,308 @@ function relay(g: G, x: number, y: number, color: number): void {
 }
 
 function rock(g: G, x: number, y: number, size: number, color: number): void {
-  const foot = p(x, y);
-  fan(g, color, [{ x: foot.x - size, y: foot.y }, { x: foot.x + size, y: foot.y }, { x: foot.x + size * 0.45, y: foot.y - size * 0.9 }, { x: foot.x - size * 0.35, y: foot.y - size * 0.7 }]);
-  fan(g, darken(color, 22), [{ x: foot.x + size, y: foot.y }, { x: foot.x + size * 0.45, y: foot.y - size * 0.9 }, { x: foot.x, y: foot.y - size * 0.5 }]);
+  const at = p(x, y);
+  const q = (dx: number, dy: number): Point => ({ x: at.x + dx * size, y: at.y + dy * size });
+  g.fillStyle(0x2a1a33, 0.18);
+  g.fillEllipse(at.x + size * 0.2, at.y, size * 2.4, size * 0.6);
+  fan(g, color, [q(-1, 0), q(-0.8, -0.45), q(-0.35, -0.82), q(0.3, -0.95), q(0.1, 0.16)]);
+  fan(g, mix(color, DUSK, 0.36), [q(0.1, 0.16), q(0.3, -0.95), q(0.8, -0.55), q(1, 0)]);
+  fan(g, mix(color, 0xffffff, 0.3), [q(-0.8, -0.45), q(-0.35, -0.82), q(0.3, -0.95), q(-0.1, -0.5)]);
+  fan(g, 0x7fa35f, [q(-1, 0), q(-0.7, -0.14), q(-0.3, 0), q(0.1, 0.16)], 0.8);
 }
 
+// A branching coral fan, tips lighter than its stem.
 function coral(g: G, x: number, y: number, color: number): void {
-  const foot = p(x, y);
-  line(g, foot, { x: foot.x - 8, y: foot.y - 72 }, color, 5);
-  line(g, { x: foot.x - 5, y: foot.y - 38 }, { x: foot.x + 24, y: foot.y - 58 }, color, 4);
-  line(g, { x: foot.x - 7, y: foot.y - 50 }, { x: foot.x - 32, y: foot.y - 65 }, color, 3.5);
-  g.fillStyle(color, 0.2);
-  g.fillCircle(foot.x - 8, foot.y - 48, 28);
-}
-
-function tree(g: G, x: number, y: number, scale: number, color: number): void {
   const at = p(x, y);
   g.fillStyle(0x2a1a33, 0.16);
-  g.fillEllipse(at.x + 10 * scale, at.y + 2 * scale, 64 * scale, 18 * scale);
-  g.fillStyle(0x704838, 1);
-  g.fillRect(at.x - 4 * scale, at.y - 7 * scale, 8 * scale, 30 * scale);
-  g.fillStyle(darken(color, 12), 1);
-  g.fillTriangle(at.x, at.y - 86 * scale, at.x - 34 * scale, at.y - 8 * scale, at.x + 34 * scale, at.y - 8 * scale);
-  g.fillStyle(color, 1);
-  g.fillTriangle(at.x, at.y - 110 * scale, at.x - 26 * scale, at.y - 42 * scale, at.x + 26 * scale, at.y - 42 * scale);
+  g.fillEllipse(at.x + 4 * S, at.y, 44 * S, 13 * S);
+  const grow = (from: Point, angle: number, length: number, depth: number): void => {
+    const to = { x: from.x + Math.sin(angle) * length * S, y: from.y - Math.cos(angle) * length * S };
+    const shade = mix(mix(color, DUSK, 0.3), mix(color, 0xffffff, 0.4), 1 - depth / 4);
+    line(g, from, to, shade, depth * 1.7);
+    g.fillStyle(shade, 1);
+    g.fillCircle(to.x, to.y, depth * 0.95 * S);
+    if (depth === 1) return;
+    for (const turn of [-0.52, 0.08, 0.56]) grow(to, angle + turn, length * 0.72, depth - 1);
+  };
+  for (const lean of [-0.55, 0, 0.5]) grow(at, lean, 15, 4);
 }
 
-function lamp(g: G, x: number, y: number, color: number): void {
-  const foot = p(x, y);
-  const top = { x: foot.x, y: foot.y - 48 };
-  line(g, foot, top, 0x4f394e, 2);
-  g.fillStyle(color, 0.12);
-  g.fillCircle(top.x, top.y, 30);
-  g.fillStyle(color, 1);
-  g.fillCircle(top.x, top.y, 6);
-}
-
-function seal(g: G, x: number, y: number, color: number, radius = 78): void {
-  const at = p(x, y, 4);
-  g.fillStyle(0x4b3760, 0.7);
-  g.fillEllipse(at.x, at.y, radius * 2, radius * 0.72);
-  g.lineStyle(5 * S, color, 1);
-  g.strokeEllipse(at.x, at.y, radius * 1.6, radius * 0.55);
-  g.strokeEllipse(at.x, at.y, radius * 0.65, radius * 0.23);
-}
-/** The island's landmark: the building or place its lesson happens at. */
-export function drawIslandLandmark(g: G, island: PreviewIslandId): void {
-  const theme = ISLAND_THEMES[island];
-  switch (island) {
-    case 'mint':
-      // The mint vault, with two seal towers, a south gate, and a blind-signing pavilion.
-      prism(g, 16.2, 12.2, 23.8, 16.8, 0, 96, 0xf2d5ae, 0xffebc7);
-      fan(g, 0x8d6bc8, [p(15.6, 11.6, 96), p(24.4, 11.6, 96), p(24.4, 17.4, 96), p(20, 14.5, 172)]);
-      fan(g, 0x7150af, [p(24.4, 17.4, 96), p(15.6, 17.4, 96), p(20, 14.5, 172)]);
-      door(g, 20, 16.82, 62, theme.accent);
-      for (const x of [15.6, 24.4]) {
-        prism(g, x - 0.65, 15.2, x + 0.65, 16.6, 0, 116, 0xe8c99f, 0xb18ddd);
-        beacon(g, x, 15.9, 124, theme.accent);
-      }
-      arch(g, 10.2, 20.5, 3.2, 78, 0xf3d9b1, theme.accent);
-      arch(g, 20, 29.2, 2.8, 66, 0xf3d9b1, theme.accent);
-      for (const [x, y, size] of [[28.2, 19.2, 64], [29.5, 20.4, 52], [27.9, 21.3, 42], [29.0, 21.8, 36]] as const) coin(g, x, y, size, theme.accent);
-      seal(g, 20, 20.8, theme.accent, 86);
-      break;
-    case 'signing':
-      // A broad signing hall: four lit keys frame the shared threshold table between east and west gates.
-      prism(g, 13.5, 12.6, 26.5, 17.2, 0, 68, 0xe8c58a, 0xffe6ae);
-      fan(g, 0x6f507f, [p(13.0, 12.1, 68), p(27.0, 12.1, 68), p(27.0, 17.7, 68), p(20, 14.9, 138)]);
-      fan(g, 0x513862, [p(27.0, 17.7, 68), p(13.0, 17.7, 68), p(20, 14.9, 138)]);
-      for (const x of [14.6, 18.2, 21.8, 25.4]) beacon(g, x, 19.6, 78, x === 25.4 ? 0xff8a9a : theme.accent);
-      prism(g, 16.5, 17.8, 23.5, 19.8, 0, 24, 0x7c5666, 0xf4d49c);
-      line(g, p(17.5, 18.6, 40), p(24.8, 13.2, 195), theme.accent, 6);
-      fan(g, 0xfff1c9, [p(24.8, 13.2, 195), p(24.1, 13.5, 168), p(25.5, 12.8, 178)]);
-      arch(g, 9.6, 20.5, 2.8, 70, 0xe3c382, 0xffe0a0);
-      arch(g, 30.4, 20.5, 2.8, 70, 0xe3c382, 0xffe0a0);
-      break;
-    case 'council':
-      // A wide circular open-air council with nine seats, three banners, and the rotation seal.
-      surface(g, 20, 18, 920, 340, 0x7656a5, 0.7);
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        const x = 20 + Math.cos(a) * 8.2;
-        const y = 18 + Math.sin(a) * 6.0;
-        prism(g, x - 0.48, y - 0.48, x + 0.48, y + 0.48, 0, 32, 0x4f385f, i % 3 === 0 ? 0xffd27a : 0xd2b2ff);
-      }
-      seal(g, 20, 18, theme.accent, 128);
-      for (const [x, y, color] of [[9.6, 15.6, 0x5fd3b0], [30.4, 15.6, 0xff8a9a], [20, 10.0, 0xffd27a]] as const) banner(g, x, y, color);
-      arch(g, 20, 26.8, 3.2, 74, 0x8062a0, theme.accent);
-      break;
-    case 'watchtower':
-      // The central watchtower and two ridge relay outposts joined by overhead signal lines.
-      prism(g, 18.2, 13.6, 21.8, 17.2, 0, 195, 0xd8c7b3, 0xbde7ff);
-      prism(g, 17.4, 12.8, 22.6, 18.0, 195, 26, 0x456b89, 0x7fc8ff);
-      fan(g, theme.accent, [p(17.1, 12.5, 221), p(22.9, 12.5, 221), p(20, 14.8, 290)]);
-      line(g, p(20, 14.8, 290), p(20, 14.8, 355), 0xffe9b0, 3);
-      relay(g, 10.2, 21.4, 0x5fd3b0);
-      relay(g, 29.8, 21.4, 0xff8a9a);
-      line(g, p(10.2, 21.4, 90), p(18.4, 16.0, 175), theme.accent, 3, 0.85);
-      line(g, p(21.6, 16.0, 175), p(29.8, 21.4, 90), theme.accent, 3, 0.85);
-      for (const [x, y] of [[13.4, 13.6], [27.5, 13.8], [14.2, 25.4], [26.4, 25.0], [9.2, 16.6], [31.2, 17.8]] as const) rock(g, x, y, 36, 0x65788a);
-      break;
-    case 'reef':
-      // A broad shallow reef lagoon with coral routes and a Lightning gateway arch.
-      surface(g, 20, 18.2, 1220, 440, 0x2388b3, 0.9);
-      surface(g, 20, 18.2, 980, 320, 0x73d9d4, 0.45);
-      arch(g, 17.2, 17.2, 4.2, 125, 0x3b6991, theme.accent);
-      line(g, p(18.2, 17.2, 130), p(21.4, 15.6, 220), theme.accent, 7);
-      line(g, p(21.4, 15.6, 220), p(20.1, 17.2, 220), theme.accent, 7);
-      line(g, p(20.1, 17.2, 220), p(23.6, 15.8, 300), theme.accent, 7);
-      for (const [x, y, color] of [[11.8, 16.4, 0xff718b], [28.2, 17.6, 0xffb15c], [14.2, 22.8, 0xa983ff], [26.2, 23.0, 0x5fd3b0], [20.4, 24.8, 0xff718b]] as const) coral(g, x, y, color);
-      for (const [x, y] of [[9.8, 24.6], [29.8, 24.4], [11.2, 13.2], [29.2, 13.4]] as const) rock(g, x, y, 30, 0x437a8c);
-      break;
+// A layered pine, lit from the left.
+function tree(g: G, x: number, y: number, scale: number, color: number): void {
+  const at = p(x, y);
+  const u = scale * 1.25;
+  g.fillStyle(0x2a1a33, 0.18);
+  g.fillEllipse(at.x + 12 * u, at.y + 2 * u, 70 * u, 20 * u);
+  g.fillStyle(0x7a5040, 1);
+  g.fillRect(at.x - 5 * u, at.y - 18 * u, 5 * u, 19 * u);
+  g.fillStyle(0x58382f, 1);
+  g.fillRect(at.x, at.y - 18 * u, 5 * u, 19 * u);
+  for (let i = 0; i < 4; i++) {
+    const base = at.y - (14 + i * 23) * u;
+    const half = (38 - i * 8) * u;
+    const top = base - (42 - i * 2) * u;
+    const lit = mix(color, 0xdff0b0, 0.1 + i * 0.07);
+    g.fillStyle(lit, 1);
+    g.fillTriangle(at.x, top, at.x - half, base, at.x, base + 7 * u);
+    g.fillStyle(mix(color, DUSK, 0.32 - i * 0.04), 1);
+    g.fillTriangle(at.x, top, at.x + half, base, at.x, base + 7 * u);
   }
 }
 
-/** The island's trees and lamps along the paths, and the warm glow over its heart. */
-export function drawIslandDetails(g: G, island: PreviewIslandId): void {
+// A round broadleaf tree: overlapping leaf clumps from shade to sun, dotted with blossom or fruit.
+function leafy(g: G, x: number, y: number, scale: number, color: number, bloom: number): void {
+  const at = p(x, y);
+  const u = scale * 1.2;
+  const seed = Math.round(x * 10 + y);
+  g.fillStyle(0x2a1a33, 0.18);
+  g.fillEllipse(at.x + 14 * u, at.y + 2 * u, 92 * u, 26 * u);
+  g.fillStyle(0x7a5040, 1);
+  g.fillTriangle(at.x - 9 * u, at.y + 2 * u, at.x + 9 * u, at.y + 2 * u, at.x, at.y - 30 * u);
+  g.fillRect(at.x - 4.5 * u, at.y - 52 * u, 9 * u, 52 * u);
+  g.fillStyle(0x58382f, 1);
+  g.fillRect(at.x + 1 * u, at.y - 52 * u, 3.5 * u, 53 * u);
+  const clumps = [[-25, -56, 23], [25, -54, 23], [0, -50, 25], [-18, -80, 23], [19, -79, 22], [0, -94, 22], [-5, -70, 25]] as const;
+  for (const [dx, dy, r] of clumps) {
+    g.fillStyle(mix(color, DUSK, 0.34), 1);
+    g.fillCircle(at.x + (dx + 3) * u, at.y + (dy + 5) * u, r * u);
+  }
+  for (const [dx, dy, r] of clumps) {
+    g.fillStyle(color, 1);
+    g.fillCircle(at.x + dx * u, at.y + dy * u, r * 0.94 * u);
+  }
+  for (const [dx, dy, r] of clumps) {
+    g.fillStyle(mix(color, 0xe8f3a4, 0.32), 0.9);
+    g.fillEllipse(at.x + (dx - 5) * u, at.y + (dy - 6) * u, r * 1.15 * u, r * 0.85 * u);
+  }
+  for (let i = 0; i < 13; i++) {
+    g.fillStyle(bloom, 1);
+    g.fillCircle(at.x + (hash(i, seed) - 0.5) * 78 * u, at.y - (44 + hash(i, seed + 1) * 60) * u, 3.1 * u);
+  }
+}
+
+function lamp(g: G, x: number, y: number, color: number): void {
+  const at = p(x, y);
+  g.fillStyle(0x2a1a33, 0.18);
+  g.fillEllipse(at.x + 5 * S, at.y, 20 * S, 6 * S);
+  g.fillStyle(0x3d3144, 1);
+  g.fillRect(at.x - 1.6 * S, at.y - 42 * S, 3.2 * S, 42 * S);
+  g.fillRect(at.x - 4 * S, at.y - 4 * S, 8 * S, 4 * S);
+  for (const [r, a] of [[26, 0.07], [18, 0.1], [12, 0.14]] as const) {
+    g.fillStyle(color, a);
+    g.fillCircle(at.x, at.y - 49 * S, r * S);
+  }
+  g.fillStyle(mix(color, 0xffffff, 0.45), 1);
+  g.fillRect(at.x - 4 * S, at.y - 54 * S, 8 * S, 11 * S);
+  g.lineStyle(1.2 * S, 0x3d3144, 1);
+  g.strokeRect(at.x - 4 * S, at.y - 54 * S, 8 * S, 11 * S);
+  g.fillStyle(0x3d3144, 1);
+  g.fillTriangle(at.x - 7 * S, at.y - 54 * S, at.x + 7 * S, at.y - 54 * S, at.x, at.y - 61 * S);
+}
+
+// The federation's seal inlaid in a paved court.
+function seal(g: G, x: number, y: number, color: number, radius = 78): void {
+  const at = p(x, y);
+  const ring = (k: number, width: number, c: number): void => {
+    g.lineStyle(width * S, c, 1);
+    g.strokeEllipse(at.x, at.y, radius * 2 * k, radius * k, 72);
+  };
+  g.fillStyle(0x5a4670, 1);
+  g.fillEllipse(at.x, at.y, radius * 2, radius, 72);
+  ring(0.96, 4, color);
+  ring(0.62, 2, color);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const c = Math.cos(a) * radius;
+    const r = (Math.sin(a) * radius) / 2;
+    line(g, { x: at.x + c * 0.68, y: at.y + r * 0.68 }, { x: at.x + c * 0.88, y: at.y + r * 0.88 }, color, 2);
+  }
+  g.fillStyle(color, 1);
+  g.fillEllipse(at.x, at.y, radius * 0.66, radius * 0.33, 40);
+  g.fillStyle(0x5a4670, 1);
+  g.fillEllipse(at.x, at.y, radius * 0.4, radius * 0.2, 40);
+}
+/** What lies behind or beneath the island's building: its paved court, and the trees and lamps north of it. */
+export function drawIslandBack(g: G, island: PreviewIslandId): void {
+  const courts: Readonly<Record<PreviewIslandId, readonly [x: number, y: number, radius: number, stone: number] | null>> = {
+    mint: [20, 20.8, 2.5, 0xe9dcc4],
+    signing: [20, 19.4, 4.2, 0xeadfc0],
+    council: [20, 18, 7.2, 0xd9cfe0],
+    watchtower: [20, 16, 4.2, 0xc9cfd0],
+    reef: null,
+  };
+  const paved = courts[island];
+  if (paved !== null) court(g, ...paved);
+  greenery(g, island, true);
+}
+
+/** The island's main building, drawn apart so a guardian can pass behind it. */
+export function drawIslandBuilding(g: G, island: PreviewIslandId): void {
+  const { accent } = ISLAND_THEMES[island];
+  if (island === 'mint') {
+    hall(g, 16.2, 12.2, 23.8, 16.8, 96, 0xf2d5ae);
+    windows(g, [16.9, 16.81], [23.1, 16.81], 7, 44, 30, (i) => i === 3);
+    windows(g, [23.81, 16.2], [23.81, 12.8], 4, 44, 30);
+    hipRoof(g, 15.7, 11.7, 24.3, 17.3, 96, 70, 0x8d6bc8);
+    for (const x of [15.6, 24.4]) {
+      hall(g, x - 0.7, 15.6, x + 0.7, 17, 122, 0xf0cfa2);
+      windows(g, [x - 0.6, 17.01], [x + 0.6, 17.01], 1, 78, 26);
+      hipRoof(g, x - 0.95, 15.35, x + 0.95, 17.25, 122, 44, 0x5fb89a);
+      const tip = p(x, 16.3, 172);
+      g.fillStyle(accent, 1);
+      g.fillCircle(tip.x, tip.y, 6 * S);
+    }
+    door(g, 20, 16.83, 62, accent);
+  } else if (island === 'signing') {
+    hall(g, 13.5, 12.6, 26.5, 17.2, 74, 0xeccb92);
+    windows(g, [14.1, 17.21], [25.9, 17.21], 11, 32, 26, (i) => i === 5);
+    windows(g, [26.51, 16.7], [26.51, 13.1], 4, 32, 26);
+    hipRoof(g, 13.0, 12.1, 27.0, 17.7, 74, 66, 0xa8566a);
+    door(g, 20, 17.23, 52, accent);
+  } else if (island === 'watchtower') {
+    hall(g, 18.2, 13.6, 21.8, 17.2, 190, 0xd9ccb8);
+    for (let z = 22; z < 178; z += 13) {
+      line(g, p(18.2, 17.21, z), p(21.8, 17.21, z), 0x8f7f78, 0.9, 0.4);
+      line(g, p(21.81, 17.2, z), p(21.81, 13.6, z), 0x5f4f5c, 0.9, 0.4);
+    }
+    for (const z of [78, 128]) {
+      windows(g, [18.5, 17.22], [21.5, 17.22], 2, z, 28);
+      windows(g, [21.82, 16.9], [21.82, 13.9], 2, z, 28);
+    }
+    door(g, 20, 17.23, 50, accent);
+    prism(g, 17.5, 12.9, 22.5, 17.9, 190, 9, 0x7c6a66, 0xb7a493);
+    prism(g, 18.5, 13.9, 21.5, 16.9, 199, 34, 0x5f86a3);
+    windows(g, [18.6, 16.91], [21.4, 16.91], 3, 204, 22);
+    windows(g, [21.51, 16.8], [21.51, 14.0], 3, 204, 22);
+    for (let i = 0; i <= 8; i++) {
+      const k = 17.5 + (i * 5) / 8;
+      line(g, p(k, 17.9, 199), p(k, 17.9, 213), 0x4b3d48, 1.6);
+      line(g, p(22.5, k - 4.6, 199), p(22.5, k - 4.6, 213), 0x3b2f3c, 1.6);
+    }
+    line(g, p(17.5, 17.9, 213), p(22.5, 17.9, 213), 0x4b3d48, 2.4);
+    line(g, p(22.5, 17.9, 213), p(22.5, 12.9, 213), 0x3b2f3c, 2.4);
+    hipRoof(g, 18.1, 13.5, 21.9, 17.3, 233, 52, 0xe0734f);
+    line(g, p(20, 15.4, 285), p(20, 15.4, 330), 0x4b3d48, 2.2);
+    const top = p(20, 15.4, 330);
+    fan(g, accent, [top, { x: top.x + 34 * S, y: top.y + 8 * S }, { x: top.x, y: top.y + 18 * S }]);
+    cable(g, p(10.2, 21.4, 72), p(18.0, 17.0, 194), 40, 0x4b3d48);
+    cable(g, p(29.8, 21.4, 72), p(22.4, 15.0, 194), 40, 0x4b3d48);
+  }
+}
+
+/** What stands in front of the island's building: its gates, seals, tables and relays. */
+export function drawIslandLandmark(g: G, island: PreviewIslandId): void {
   const theme = ISLAND_THEMES[island];
-  const treeColor = island === 'watchtower' ? 0x365e68 : island === 'reef' ? 0x287a69 : 0x4b744c;
-  for (const [x, y, scale] of [[8.2, 18.0, 1.05], [10.6, 26.2, 0.85], [31.8, 23.8, 1.05], [31.0, 14.4, 0.9], [8.8, 13.4, 0.72], [24.8, 10.6, 0.8], [14.8, 10.6, 0.78], [29.2, 26.4, 0.9], [33.2, 22.0, 1.0], [6.8, 20.2, 0.7]] as const) tree(g, x, y, scale, treeColor);
-  for (const [x, y] of [[16.6, 26.4], [23.4, 26.4], [13.8, 22.0], [26.2, 22.0], [8.8, 21.8], [31.2, 21.8], [15.2, 11.8], [24.8, 11.8]] as const) lamp(g, x, y, theme.accent);
-  const glow = p(CENTER.x, CENTER.y - 1, 20);
-  g.fillStyle(theme.accent, 0.1);
-  g.fillCircle(glow.x, glow.y, 240);
+  switch (island) {
+    case 'mint': {
+      // The mint vault between two seal towers, its paved court, a south gate and a blind-signing pavilion.
+      arch(g, 10.2, 20.5, 3.2, 78, 0xf3d9b1, theme.accent);
+      for (const [x, y, size] of [[28.2, 19.2, 64], [29.5, 20.4, 52], [27.9, 21.3, 42], [29.0, 21.8, 36]] as const) {
+        for (let k = 0; k < 5; k++) coin(g, x - k * 0.11, y - k * 0.11, size, k % 2 === 0 ? theme.accent : 0xf0b95a);
+      }
+      seal(g, 20, 20.8, theme.accent, 86);
+      break;
+    }
+    case 'signing': {
+      // A broad signing hall: four lit keys frame the shared threshold table between east and west gates.
+      prism(g, 17.2, 18.6, 22.8, 20.0, 0, 5, 0xc9a77c, 0xdcbf95);
+      prism(g, 17.5, 18.8, 22.5, 19.8, 5, 17, 0x8f5f4c, 0xb9805f);
+      fan(g, 0xb8404a, [p(18.2, 18.8, 23), p(21.8, 18.8, 23), p(21.8, 19.8, 23), p(18.2, 19.8, 23)]);
+      fan(g, 0x963440, [p(18.2, 19.81, 23), p(21.8, 19.81, 23), p(21.8, 19.81, 11), p(18.2, 19.81, 11)]);
+      for (const x of [18.8, 20, 21.2]) fan(g, 0xfff6dc, [p(x - 0.3, 19.05, 24), p(x + 0.3, 19.05, 24), p(x + 0.3, 19.6, 24), p(x - 0.3, 19.6, 24)]);
+      for (const x of [14.6, 18.2, 21.8, 25.4]) beacon(g, x, 19.6, 62, x === 25.4 ? 0xff8a9a : theme.accent);
+      arch(g, 9.6, 20.5, 2.8, 70, 0xeccb92, 0xc9606a);
+      arch(g, 30.4, 20.5, 2.8, 70, 0xeccb92, 0xc9606a);
+      break;
+    }
+    case 'council': {
+      // A wide circular open-air council with nine seats, three banners, and the rotation seal.
+      const seats = Array.from({ length: 9 }, (_, i) => {
+        const a = (i / 9) * Math.PI * 2;
+        return { x: 20 + Math.cos(a) * 6.1, y: 18 + Math.sin(a) * 6.1, dx: Math.cos(a), dy: Math.sin(a), gold: i % 3 === 0 };
+      }).sort((m, n) => m.x + m.y - (n.x + n.y));
+      seal(g, 20, 18, theme.accent, 128);
+      for (const q of seats) chair(g, q.x, q.y, q.dx, q.dy, q.gold ? 0xffd27a : 0xa983ff);
+      for (const [x, y, color] of [[9.6, 15.6, 0x5fd3b0], [30.4, 15.6, 0xff8a9a], [20, 10.0, 0xffd27a]] as const) banner(g, x, y, color);
+      break;
+    }
+    case 'watchtower': {
+      // The central watchtower and two ridge relay outposts joined by overhead signal lines.
+      relay(g, 10.2, 21.4, 0x5fd3b0);
+      relay(g, 29.8, 21.4, 0xff8a9a);
+      for (const [x, y] of [[13.4, 13.6], [27.5, 13.8], [14.2, 25.4], [26.4, 25.0], [9.2, 16.6], [31.2, 17.8]] as const) rock(g, x, y, 44, 0x8593a0);
+      break;
+    }
+    case 'reef': {
+      // A broad shallow reef lagoon in a ring of sand, with coral routes and a Lightning gateway arch.
+      surface(g, 20, 18.2, 1330, 520, mix(theme.sand, EARTH, 0.18));
+      surface(g, 20, 18.2, 1300, 500, theme.sand);
+      for (const [w, h, color] of [[1220, 446, 0x8fe3d8], [1150, 412, 0x66d3d2], [1010, 350, 0x45bccb], [780, 260, 0x2fa3c0], [500, 160, 0x2590b4]] as const) surface(g, 20, 18.2, w, h, color);
+      const heart = p(20, 18.2);
+      for (let i = 0; i < 46; i++) {
+        const a = hash(i, 61) * Math.PI * 2;
+        const r = Math.sqrt(hash(i, 62)) * 0.9;
+        const at = { x: heart.x + Math.cos(a) * 560 * r, y: heart.y + Math.sin(a) * 200 * r };
+        const w = (10 + hash(i, 63) * 16) * S;
+        g.lineStyle(1.3 * S, 0xf2fffc, 0.34);
+        g.beginPath();
+        g.moveTo(at.x - w / 2, at.y);
+        g.lineTo(at.x - w / 6, at.y - 2 * S);
+        g.lineTo(at.x + w / 6, at.y);
+        g.lineTo(at.x + w / 2, at.y - 2 * S);
+        g.strokePath();
+      }
+      for (let y = 21.6; y > 18.8; y -= 0.86) {
+        const at = p(20 + (hash(Math.round(y * 10), 64) - 0.5) * 0.3, y);
+        g.fillStyle(0x1f7c99, 0.5);
+        g.fillEllipse(at.x, at.y + 4 * S, 44 * S, 20 * S);
+        g.fillStyle(0xcdb894, 1);
+        g.fillEllipse(at.x, at.y, 40 * S, 18 * S);
+        g.fillStyle(0xf1dfba, 1);
+        g.fillEllipse(at.x - 1 * S, at.y - 2 * S, 36 * S, 14 * S);
+      }
+      arch(g, 17.2, 17.2, 4.2, 125, 0x5f8fb5, theme.accent);
+      for (const [color, width] of [[0xfff6c4, 11], [theme.accent, 6]] as const) {
+        line(g, p(18.2, 17.2, 130), p(21.4, 15.6, 220), color, width);
+        line(g, p(21.4, 15.6, 220), p(20.1, 17.2, 220), color, width);
+        line(g, p(20.1, 17.2, 220), p(23.6, 15.8, 300), color, width);
+      }
+      for (const [x, y, color] of [[11.8, 16.4, 0xff718b], [28.2, 17.6, 0xffb15c], [14.2, 22.8, 0xa983ff], [26.2, 23.0, 0x5fd3b0], [20.4, 24.8, 0xff718b]] as const) coral(g, x, y, color);
+      for (const [x, y] of [[9.8, 24.6], [29.8, 24.4], [11.2, 13.2], [29.2, 13.4]] as const) rock(g, x, y, 36, 0x7c93a0);
+      break;
+    }
+  }
+}
+
+// Each island's leaf colour and the blossom or fruit in it.
+const LEAVES: Readonly<Record<PreviewIslandId, readonly [number, number]>> = {
+  mint: [0x4f9f62, 0xffd27a],
+  signing: [0x8a9c3f, 0xff8a5c],
+  council: [0x5d8f5c, 0xe3c4ff],
+  watchtower: [0x3f6f63, 0xffffff],
+  reef: [0x4ea35c, 0xff8fb0],
+};
+
+/** The island's trees and the lamps along its paths. */
+export function drawIslandDetails(g: G, island: PreviewIslandId): void {
+  greenery(g, island, false);
+}
+
+// Trees and lamps, either those north of the building (`behind`) or the rest.
+function greenery(g: G, island: PreviewIslandId, behind: boolean): void {
+  const theme = ISLAND_THEMES[island];
+  const [leaf, bloom] = LEAVES[island];
+  for (const [x, y, scale] of [[8.2, 18.0, 1.05], [10.6, 26.2, 0.85], [31.8, 23.8, 1.05], [31.0, 14.4, 0.9], [8.8, 13.4, 0.72], [24.8, 10.6, 0.8], [14.8, 10.6, 0.78], [29.2, 26.4, 0.9], [33.2, 22.0, 1.0], [6.8, 20.2, 0.7]] as const) {
+    if (y < NORTH !== behind) continue;
+    if (island === 'watchtower') tree(g, x, y, scale, leaf);
+    else leafy(g, x, y, scale, leaf, bloom);
+  }
+  for (const [x, y] of [[16.6, 26.4], [23.4, 26.4], [13.8, 22.0], [26.2, 22.0], [8.8, 21.8], [31.2, 21.8], [15.2, 11.8], [24.8, 11.8]] as const) if (y < NORTH === behind) lamp(g, x, y, theme.accent);
 }
 /** The kinds of things that stand on and around an island. */
 export type IslandPropKind =
   | 'palm' | 'pine' | 'cypress' | 'rock' | 'boulder' | 'crates' | 'flowers' | 'starfish' | 'buoy' | 'rowboat' | 'stack' | 'coral'
-  | 'lighthouse' | 'kiosk' | 'fountain' | 'quill' | 'statue' | 'bell' | 'telescope' | 'semaphore' | 'umbrella' | 'hut';
+  | 'lighthouse' | 'kiosk' | 'fountain' | 'quill' | 'statue' | 'bell' | 'telescope' | 'semaphore' | 'umbrella' | 'hut' | 'gate';
 
 /** One prop: what it is, where it stands in world tiles, and its colour, seed or size where it has one. */
 export interface IslandProp {
@@ -450,6 +804,7 @@ export interface IslandProp {
   readonly x: number;
   readonly y: number;
   readonly color?: number;
+  readonly accent?: number;
   readonly seed?: number;
   readonly size?: number;
 }
@@ -477,10 +832,11 @@ const harbour = (accent: number): IslandProp[] => [
 
 const PROPS: Readonly<Record<PreviewIslandId, readonly IslandProp[]>> = {
   mint: [
-    ...palms([15, 40, 140, 165, 200, 255, 290, 335], 3),
+    ...palms([12, 40, 140, 165, 200, 255, 290, 346], 3),
     at('lighthouse', ring(318, 0.955), { color: 0x5fd3b0 }),
     at('kiosk', { x: 13, y: 28.8 }, { color: 0x3fbf98 }),
-    at('fountain', { x: 25, y: 27.6 }, { color: 0xffd27a }),
+    at('gate', { x: 20, y: 29.2 }, { color: 0xf3d9b1 }),
+    at('fountain', { x: 26.4, y: 27.6 }, { color: 0xffd27a }),
     at('flowers', { x: 22.6, y: 29.8 }, { color: 0xffd27a }),
     at('flowers', { x: 16.2, y: 25 }, { color: 0xff9ab8 }),
     at('starfish', ring(55, 0.975), { color: 0xff8a5c }),
@@ -492,7 +848,7 @@ const PROPS: Readonly<Record<PreviewIslandId, readonly IslandProp[]>> = {
   signing: [
     ...palms([25, 150, 195, 245, 300, 340], 41),
     at('kiosk', { x: 13, y: 28.8 }, { color: 0xd8473f }),
-    at('quill', { x: 25, y: 27.8 }, { color: 0xd8473f }),
+    at('quill', { x: 26.4, y: 27.6 }, { color: 0xd8473f }),
     at('flowers', { x: 16.4, y: 25.2 }, { color: 0xff5a6e }),
     at('flowers', { x: 23, y: 29.9 }, { color: 0xffd27a }),
     at('flowers', { x: 27.6, y: 29.6 }, { color: 0xff5a6e }),
@@ -505,6 +861,7 @@ const PROPS: Readonly<Record<PreviewIslandId, readonly IslandProp[]>> = {
     ...[20, 45, 135, 160, 205, 235, 305, 335].map((d, i) => at('cypress', ring(d), { size: 0.9 + (i % 3) * 0.12 })),
     at('statue', { x: 13, y: 28.8 }, { color: 0xe6deec }),
     at('statue', { x: 24.8, y: 29.4 }, { color: 0xe6deec }),
+    at('gate', { x: 20, y: 26.8 }, { color: 0xcdbfd8, accent: 0x8f6bd0 }),
     at('bell', { x: 28.4, y: 29.2 }, { color: 0xffd27a }),
     at('flowers', { x: 13.4, y: 26.2 }, { color: 0xd2b2ff }),
     at('flowers', { x: 26.6, y: 26.4 }, { color: 0xffd27a }),
@@ -518,7 +875,7 @@ const PROPS: Readonly<Record<PreviewIslandId, readonly IslandProp[]>> = {
     at('stack', ring(158, 1.22), { size: 0.85 }),
     at('lighthouse', ring(212, 0.955), { color: 0xff8b68 }),
     at('telescope', { x: 13, y: 28.8 }),
-    at('semaphore', { x: 24.6, y: 28.4 }, { color: 0xff8b68 }),
+    at('semaphore', { x: 26, y: 28.2 }, { color: 0xff8b68 }),
     ...harbour(0xff8b68),
   ],
   reef: [
@@ -938,6 +1295,7 @@ export function drawIslandProp(g: G, prop: IslandProp): void {
     case 'semaphore': semaphore(g, x, y, color); break;
     case 'umbrella': umbrella(g, x, y, color); break;
     case 'hut': stiltHut(g, x, y); break;
+    case 'gate': arch(g, x, y, 3, 70, color, prop.accent ?? 0xffd27a); break;
   }
 }
 
@@ -958,6 +1316,8 @@ export function buildIslandCoast(scene: Phaser.Scene, island: PreviewIslandId): 
   drawIslandGround(g, island);
   drawShoreFoam(g);
   for (const prop of props) if (!inSea(prop) && propAtBack(prop)) drawIslandProp(g, prop);
+  drawIslandBack(g, island);
+  drawIslandBuilding(g, island);
   drawIslandLandmark(g, island);
   drawIslandDetails(g, island);
   drawPierDeck(g, ISLAND_PIER);

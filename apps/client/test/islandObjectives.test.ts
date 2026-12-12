@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ISLAND_JETTY, ISLAND_OBJECTIVES, PREVIEW_ISLAND, atIslandFerry, islandObjectiveProgress, nearbyObjectivePoint, onIslandJetty, onPreviewIsland, walkableOnIsland } from '../src/explore/islandObjectives.js';
+import { ISLAND_JETTY, ISLAND_OBJECTIVES, ISLAND_WALLS, PREVIEW_ISLAND, atIslandFerry, behindBuilding, islandObjectiveProgress, nearbyObjectivePoint, onIslandJetty, onPreviewIsland, walkableOnIsland, type PreviewIslandId } from '../src/explore/islandObjectives.js';
+import { ISLAND_FINDS } from '../src/explore/islandFinds.js';
 
 describe('island objectives', () => {
   it('gives every preview island a completable objective with unique walkable points', () => {
@@ -59,5 +60,31 @@ describe('island ferry jetty', () => {
   it('keeps every objective point and the spawn on the island itself', () => {
     expect(onPreviewIsland(PREVIEW_ISLAND.spawn)).toBe(true);
     for (const objective of Object.values(ISLAND_OBJECTIVES)) for (const point of objective.points) expect(onIslandJetty(point)).toBe(false);
+  });
+});
+
+describe('island walls', () => {
+  const islands = Object.keys(ISLAND_OBJECTIVES) as PreviewIslandId[];
+
+  it('keeps guardians out of every building', () => {
+    for (const island of islands) for (const [x0, y0, x1, y1] of ISLAND_WALLS[island]) expect(walkableOnIsland({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, island), island).toBe(false);
+  });
+
+  it('leaves the arrival spots, every objective and every find in the open', () => {
+    for (const island of islands) {
+      const finds = ISLAND_FINDS.filter((f) => f.island === island).map((f) => f.at);
+      for (const spot of [PREVIEW_ISLAND.spawn, ISLAND_JETTY.arrive, ...finds]) expect(walkableOnIsland(spot, island), island).toBe(true);
+      for (const point of ISLAND_OBJECTIVES[island].points) {
+        const reachable = [0, 0.6, 1.2].some((r) => [0, 1, 2, 3].some((q) => walkableOnIsland({ x: point.x + r * Math.cos((q * Math.PI) / 2), y: point.y + r * Math.sin((q * Math.PI) / 2) }, island)));
+        expect(reachable, `${island}:${point.id}`).toBe(true);
+      }
+    }
+  });
+
+  it('only counts a guardian north or west of the building as behind it', () => {
+    expect(behindBuilding('mint', { x: 20, y: 11.4 })).toBe(true);
+    expect(behindBuilding('mint', { x: 20, y: 20 })).toBe(false);
+    expect(behindBuilding('mint', { x: 27, y: 14 })).toBe(false);
+    expect(behindBuilding('council', { x: 20, y: 11.4 })).toBe(false);
   });
 });

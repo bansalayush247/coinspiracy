@@ -19,6 +19,8 @@ import {
   ISLAND_THEMES,
   drawIslandDetails,
   drawIslandGround,
+  drawIslandBack,
+  drawIslandBuilding,
   drawIslandLandmark,
   drawIslandProp,
   drawSeaGlow,
@@ -35,6 +37,7 @@ import {
   atIslandFerry,
   islandObjectiveProgress,
   nearbyObjectivePoint,
+  behindBuilding,
   walkableOnIsland,
   type InteractionPoint,
   type IslandObjective,
@@ -82,6 +85,7 @@ export class IslandScene extends Phaser.Scene {
   #soft!: Phaser.GameObjects.Image;
   #body!: Phaser.GameObjects.Graphics;
   #entities!: Phaser.GameObjects.Layer;
+  #building!: Phaser.GameObjects.Graphics;
   #physics!: PhysicsFx;
   #effects!: Effects;
   #position: { x: number; y: number } = { x: SPAWN.x, y: SPAWN.y };
@@ -138,6 +142,9 @@ export class IslandScene extends Phaser.Scene {
     drawIslandGround(this.add.graphics().setDepth(0), this.#island);
     const landBack = this.add.graphics().setDepth(9);
     const props = this.add.graphics().setDepth(10);
+    drawIslandBack(landBack, this.#island);
+    this.#building = this.add.graphics().setDepth(9.5);
+    drawIslandBuilding(this.#building, this.#island);
     drawIslandLandmark(props, this.#island);
     drawIslandDetails(props, this.#island);
     this.#markers = this.add.graphics().setDepth(14);
@@ -232,9 +239,9 @@ export class IslandScene extends Phaser.Scene {
       const beforeY = this.#position.y;
       const step = dt * 4.6;
       const next = { x: beforeX + direction.x * step, y: beforeY + direction.y * step };
-      if (walkableOnIsland(next)) this.#position = next;
-      else if (walkableOnIsland({ x: next.x, y: beforeY })) this.#position.x = next.x;
-      else if (walkableOnIsland({ x: beforeX, y: next.y })) this.#position.y = next.y;
+      if (walkableOnIsland(next, this.#island)) this.#position = next;
+      else if (walkableOnIsland({ x: next.x, y: beforeY }, this.#island)) this.#position.x = next.x;
+      else if (walkableOnIsland({ x: beforeX, y: next.y }, this.#island)) this.#position.y = next.y;
       const walked = Math.hypot(this.#position.x - beforeX, this.#position.y - beforeY);
       moving = walked > 1e-4;
       if (moving && this.#hopper.hop === 0) {
@@ -364,6 +371,10 @@ export class IslandScene extends Phaser.Scene {
   }
 
   #placeAvatar(time: number, moving: boolean): void {
+    const behind = behindBuilding(this.#island, this.#position);
+    const alpha = behind ? 0.5 : 1;
+    const eased = this.#reduced ? alpha : this.#building.alpha + (alpha - this.#building.alpha) * 0.18;
+    this.#building.setDepth(behind ? 21 : 9.5).setAlpha(Math.abs(alpha - eased) < 0.01 ? alpha : eased);
     const at = p(this.#position.x, this.#position.y);
     const bob = moving && !this.#reduced ? Math.sin(time / 90) * 1.6 * ART_SCALE : 0;
     const shadow = shadowScale(this.#hopper.hop);

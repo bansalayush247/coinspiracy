@@ -56,9 +56,29 @@ export function onIslandJetty(point: Readonly<{ x: number; y: number }>): boolea
   return point.x >= left + 0.16 && point.x <= left + width - 0.16 && point.y >= top && point.y <= top + height - 0.22;
 }
 
-/** True when a guardian may stand at a world position on an explorer island: on the island or out on its jetty. */
-export function walkableOnIsland(point: Readonly<{ x: number; y: number }>): boolean {
-  return onPreviewIsland(point) || onIslandJetty(point);
+/** A solid footprint in world tiles: west, north, east and south edges. */
+export type Footprint = readonly [number, number, number, number];
+
+/** Each island's walls and other things a guardian walks around; the first is its main building, where it has one. */
+export const ISLAND_WALLS: Readonly<Record<PreviewIslandId, readonly Footprint[]>> = {
+  mint: [[15.9, 11.9, 24.1, 17.1], [14.6, 15.3, 16.6, 17.3], [23.4, 15.3, 25.4, 17.3]],
+  signing: [[13.2, 12.3, 26.8, 17.5], [17.1, 18.5, 22.9, 20.1]],
+  council: [],
+  watchtower: [[17.9, 13.3, 22.1, 17.5]],
+  reef: [],
+};
+
+/** True when a guardian may stand at a world position: on the island or its jetty, and outside `island`'s walls if given. */
+export function walkableOnIsland(point: Readonly<{ x: number; y: number }>, island?: PreviewIslandId): boolean {
+  if (!onPreviewIsland(point) && !onIslandJetty(point)) return false;
+  if (island === undefined) return true;
+  return !ISLAND_WALLS[island].some(([x0, y0, x1, y1]) => point.x > x0 && point.x < x1 && point.y > y0 && point.y < y1);
+}
+
+/** True when a guardian is close behind the island's main building, where its walls would hide them. */
+export function behindBuilding(island: PreviewIslandId, point: Readonly<{ x: number; y: number }>): boolean {
+  const [main] = ISLAND_WALLS[island];
+  return main !== undefined && point.x < main[2] && point.y < main[3] && (point.x <= main[0] || point.y <= main[1]) && point.x > main[0] - 4 && point.y > main[1] - 4;
 }
 
 /** True when a guardian stands close enough to the jetty's ferry to board it. */
