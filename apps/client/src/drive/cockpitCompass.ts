@@ -1,7 +1,7 @@
 // The compass in the roof console: a tape of bearings sliding past a gold pointer, with the landmarks hanging from it
 // where they lie.
 import type { CockpitLayout } from './cockpitLayout.js';
-import { css, fillShape, linear, TRIM, type CabinLight, type Ctx } from './cockpitPaint.js';
+import { css, fillShape, linear, TRIM, type Cabin, type Ctx } from './cockpitPaint.js';
 import { drawBadge, LANDMARKS } from './cockpitMarks.js';
 
 const POINTS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'] as const;
@@ -12,11 +12,11 @@ const REACH = 1.3;
 const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Draws the tape for a car at `x`, `y` with this heading. */
-export function drawCompass(ctx: Ctx, l: CockpitLayout, light: CabinLight, font: string, x: number, y: number, heading: number): void {
+export function drawCompass(ctx: Ctx, l: CockpitLayout, cab: Cabin, font: string, x: number, y: number, heading: number): void {
   const { u, compass: c } = l;
   const mid = c.x + c.w / 2;
   const at = (off: number): number => mid + (off / REACH) * (c.w / 2);
-  const ink = light.night > 0.6 ? 0xffd9a0 : TRIM.cream;
+  const ink = cab.night > 0.6 ? 0xffd9a0 : TRIM.cream;
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(c.x, c.y, c.w, c.h, 5.5 * u);

@@ -19,7 +19,6 @@ const SPAWN_CLEAR = 4;
 // Cars fade in and out over this many tiles at the ends of their lane, where roads meet the sea.
 const FADE = 1.5;
 const YIELD = COLLISION_TUNING.traffic;
-export const CAR_COLORS = [0xd9534f, 0x4f8fd9, 0xf0c05a, 0x5fb87a, 0xe9e2d6, 0x8a5fd9, 0x3b3f4a, 0xf08a4b];
 // Ambient traffic cycles through these bodies, so a street shows a mix and now and then a bus.
 const TRAFFIC_STYLES: readonly CarStyle[] = ['sedan', 'hatch', 'suv', 'sedan', 'van', 'taxi', 'pickup', 'hatch', 'bus', 'suv', 'sedan', 'van'];
 

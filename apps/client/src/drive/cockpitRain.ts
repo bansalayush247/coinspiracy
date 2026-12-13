@@ -1,6 +1,6 @@
 // Rain on the windscreen and the two wipers that clear it. The drops are the same every time, so pictures repeat.
 import { cowlAt, type CockpitLayout, type Round } from './cockpitLayout.js';
-import { css, linear, smooth, TRIM, type CabinLight, type Ctx } from './cockpitPaint.js';
+import { css, linear, smooth, TRIM, type Cabin, type Ctx } from './cockpitPaint.js';
 
 interface Drop {
   x: number;
@@ -109,8 +109,8 @@ export class Rain {
   }
 
   /** Draws the wipers, lying along the foot of the glass or sweeping over it. */
-  drawWipers(ctx: Ctx, l: CockpitLayout, light: CabinLight): void {
-    for (const p of wipers(l)) wiper(ctx, p, l.u, light, Math.PI + REST_ANGLE + this.sweep * SWING);
+  drawWipers(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
+    for (const p of wipers(l)) wiper(ctx, p, l.u, cab, Math.PI + REST_ANGLE + this.sweep * SWING);
   }
 
   #land(l: CockpitLayout, wait: number): Drop {
@@ -143,7 +143,7 @@ function wiped(d: Drop, p: Round, before: number, after: number): boolean {
   return t >= Math.min(before, after) - 0.02 && t <= Math.max(before, after) + 0.02;
 }
 
-function wiper(ctx: Ctx, p: Round, u: number, light: CabinLight, a: number): void {
+function wiper(ctx: Ctx, p: Round, u: number, cab: Cabin, a: number): void {
   const c = Math.cos(a);
   const s = Math.sin(a);
   const at = (along: number, side: number): readonly [number, number] => [p.x + c * along * p.r - s * side * u, p.y + s * along * p.r + c * side * u];
@@ -156,12 +156,12 @@ function wiper(ctx: Ctx, p: Round, u: number, light: CabinLight, a: number): voi
     ctx.stroke();
   };
   ctx.lineCap = 'round';
-  line(at(0.2, 2.6), at(1, 2.6), 4.4, css(light.tone(0x0d0a11)));
-  line(at(0.21, 1.2), at(0.99, 1.2), 1.1, css(light.sky, 0.42 * light.shine + 0.06));
-  line(at(0, 0), at(0.58, 0), 5.4, css(light.tone(TRIM.rubber)));
-  line(at(0.02, -1.4), at(0.56, -1.4), 1.2, css(light.sky, 0.3 * light.shine + 0.05));
+  line(at(0.2, 2.6), at(1, 2.6), 4.4, css(cab.tone(0x0d0a11)));
+  line(at(0.21, 1.2), at(0.99, 1.2), 1.1, css(cab.sky, 0.42 * cab.shine + 0.06));
+  line(at(0, 0), at(0.58, 0), 5.4, css(cab.tone(TRIM.rubber)));
+  line(at(0.02, -1.4), at(0.56, -1.4), 1.2, css(cab.sky, 0.3 * cab.shine + 0.05));
   ctx.lineCap = 'butt';
-  ctx.fillStyle = css(light.tone(0x2b2433));
+  ctx.fillStyle = css(cab.tone(0x2b2433));
   ctx.beginPath();
   ctx.arc(...at(0.58, 1), 4.2 * u, 0, Math.PI * 2);
   ctx.fill();

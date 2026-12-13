@@ -49,6 +49,8 @@ export interface CockpitLayout {
   readonly compass: Rect;
   /** The radio, where the dashboard has room for one. */
   readonly radio: Rect | null;
+  /** Room on top of the dashboard for something to stand, left of the map. */
+  readonly shelf: Rect | null;
   /** Round air vents in the dashboard. */
   readonly vents: readonly Round[];
   /** The mirrors' glass: the middle one first, then left and right where the page has room for them. */
@@ -96,6 +98,7 @@ function wide(w: number, h: number, clear: number): CockpitLayout {
     gps: { x: mid - 218 * u, y: cowl - 15 * u, w: 236 * u, h: 140 * u },
     compass: { x: mid - 150 * u, y: 8 * u, w: 300 * u, h: 28 * u },
     radio: { x: mid - 432 * u, y: cowl + 66 * u, w: 182 * u, h: 52 * u },
+    shelf: { x: mid - 412 * u, y: cowl - 46 * u, w: 172 * u, h: 76 * u },
     vents: [{ x: mid - 486 * u, y: cowl + 92 * u, r: 30 * u }, { x: mid + 520 * u, y: cowl + 92 * u, r: 30 * u }],
     mirrors: [
       { x: mid - 404 * u, y: 34 * u, w: 226 * u, h: 64 * u },
@@ -127,6 +130,7 @@ function short(w: number, h: number, clear: number): CockpitLayout {
     gps: { x: mid - 118 * k, y: cowl - 22 * k, w: 136 * k, h: 82 * k },
     compass: { x: mid - 98 * k, y: 3 * k, w: 196 * k, h: 19 * k },
     radio: null,
+    shelf: { x: mid - 222 * k, y: cowl - 27 * k, w: 93 * k, h: 41 * k },
     vents: [{ x: mid - 186 * k, y: cowl + 44 * k, r: 15 * k }, { x: mid + 300 * k, y: cowl + 44 * k, r: 15 * k }],
     mirrors: [
       { x: mid - 262 * k, y: 17 * k, w: 124 * k, h: 35 * k },
@@ -155,6 +159,7 @@ function tall(w: number, h: number, clear: number): CockpitLayout {
     gps: { x: 8 * k, y: cowl + 4 * k, w: 140 * k, h: 104 * k },
     compass: { x: w / 2 - 92 * k, y: 4 * k, w: 184 * k, h: 20 * k },
     radio: null,
+    shelf: null,
     vents: [],
     mirrors: [{ x: 16 * k, y: 52 * k, w: 118 * k, h: 37 * k }],
   };

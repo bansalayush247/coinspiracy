@@ -1,5 +1,6 @@
 // Drawing helpers and the light inside the cabin, shared by every part of the cockpit.
 import { mix } from '../game/palette.js';
+import type { CabinLook, Trim } from './cockpitLooks.js';
 import type { Daylight } from './types.js';
 
 export type Ctx = CanvasRenderingContext2D;
@@ -7,21 +8,13 @@ export type Ctx = CanvasRenderingContext2D;
 export type Pt = readonly [x: number, y: number];
 type Stop = readonly [at: number, color: string];
 
-/** The cabin's own colours: aubergine leather, walnut, brass and gold thread, the council's wax red. */
+/** Colours every cabin shares: shadows, rubber seals, lettering, and the gold and reds of the council. */
 export const TRIM = {
   ink: 0x170f20,
-  leather: 0x3a2a49,
-  leatherLit: 0x6d5680,
-  leatherDark: 0x1f1529,
-  lining: 0x57465f,
-  liningLit: 0x7d6a7e,
-  walnut: 0x87492a,
-  walnutLit: 0xbd7443,
   walnutDark: 0x4a2416,
   brass: 0xd9a548,
   brassLit: 0xffe6a6,
   brassDark: 0x7b5218,
-  thread: 0xe9b95f,
   cream: 0xfff1de,
   ivory: 0xfaf0da,
   gold: 0xffd27a,
@@ -40,8 +33,12 @@ function tinted(color: number, r: number, g: number, b: number): number {
   return (ch((color >> 16) & 255, r) << 16) | (ch((color >> 8) & 255, g) << 8) | ch(color & 255, b);
 }
 
-/** How the cabin is lit: what comes in through the glass, and how far the dials glow on their own. */
-export interface CabinLight {
+/** The cabin being drawn: which car's it is, what comes in through the glass, and how far the dials glow on their own. */
+export interface Cabin {
+  readonly look: CabinLook;
+  readonly trim: Trim;
+  /** The car's own paint, where metal shows bare inside. */
+  readonly paint: number;
   /** 0 by day to 1 after dark. */
   readonly night: number;
   /** The colour of the light through the windscreen. */
@@ -58,12 +55,15 @@ const LIGHTS: Readonly<Record<Daylight, { readonly night: number; readonly sky: 
   dusk: { night: 1, sky: 0x8f9ad6, shine: 0.42, by: [0.5, 0.48, 0.64] },
 };
 
-/** The light in the cabin at this time of day and in this weather. */
-export function cabinLight(daylight: Daylight, raining: boolean): CabinLight {
+/** A car's cabin at this time of day and in this weather. */
+export function cabinOf(look: CabinLook, paint: number, daylight: Daylight, raining: boolean): Cabin {
   const { night, sky, shine, by } = LIGHTS[daylight];
   const dim = raining ? 0.86 : 1;
   const [r, g, b] = by;
   return {
+    look,
+    trim: look.trim,
+    paint,
     night,
     sky: raining ? mix(sky, 0xb9c6d8, 0.6) : sky,
     shine: raining ? shine * 0.6 : shine,
@@ -131,13 +131,13 @@ export function band(ctx: Ctx, fill: string | CanvasGradient, from: number, to: 
   fillShape(ctx, fill, [...along(from, to, top), ...along(to, from, bottom)]);
 }
 
-/** A brass strip's gradient across its height. */
-export function brass(ctx: Ctx, light: CabinLight, x0: number, y0: number, x1: number, y1: number): CanvasGradient {
+/** A polished metal strip's gradient across its height. */
+export function metal(ctx: Ctx, cab: Cabin, x0: number, y0: number, x1: number, y1: number): CanvasGradient {
   return linear(ctx, x0, y0, x1, y1, [
-    [0, css(light.tone(TRIM.brassLit))],
-    [0.35, css(light.tone(TRIM.brass))],
-    [0.75, css(light.tone(TRIM.brassDark))],
-    [1, css(light.tone(TRIM.brass))],
+    [0, css(cab.tone(cab.trim.metalLit))],
+    [0.35, css(cab.tone(cab.trim.metal))],
+    [0.75, css(cab.tone(cab.trim.metalDark))],
+    [1, css(cab.tone(cab.trim.metal))],
   ]);
 }
 

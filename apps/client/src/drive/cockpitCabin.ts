@@ -1,30 +1,31 @@
 // The parts of the cabin that never move: roof lining, visors, pillars, doors and the housings of the mirrors, round
-// the dashboard. Painted once per window size and time of day.
+// the dashboard. Painted once per window size, time of day and car.
 import { mix } from '../game/palette.js';
-import { dashEdges, paintDash, paintWalnut, stitch, strokeLine, WALNUT } from './cockpitDash.js';
+import { dashEdges, paintDash, stitch, strokeLine } from './cockpitDash.js';
 import { pillarAt, type CockpitLayout, type Side } from './cockpitLayout.js';
-import { along, brass, css, fillShape, linear, TRIM, type CabinLight, type Ctx } from './cockpitPaint.js';
+import { along, metal, css, fillShape, linear, radial, TRIM, type Cabin, type Ctx } from './cockpitPaint.js';
+import { PANEL, paintPanel } from './cockpitPanel.js';
 import type { Rect } from './types.js';
 
 /** Paints everything in the cabin that stays put. */
-export function paintCabin(ctx: Ctx, l: CockpitLayout, carColor: number, light: CabinLight): void {
-  paintGlass(ctx, l, light);
+export function paintCabin(ctx: Ctx, l: CockpitLayout, carColor: number, cab: Cabin): void {
+  paintGlass(ctx, l, cab);
   for (const side of [-1, 1] as const) {
-    if (l.shape !== 'tall') paintDoor(ctx, l, side, light);
-    paintPillar(ctx, l, side, light);
+    if (l.shape !== 'tall') paintDoor(ctx, l, side, cab);
+    paintPillar(ctx, l, side, cab);
   }
-  paintRoof(ctx, l, light);
+  paintRoof(ctx, l, cab);
   const [, left, right] = l.mirrors;
-  if (left !== undefined) paintSideMirror(ctx, l, left, -1, carColor, light);
-  if (right !== undefined) paintSideMirror(ctx, l, right, 1, carColor, light);
-  paintDash(ctx, l, light);
+  if (left !== undefined) paintSideMirror(ctx, l, left, -1, carColor, cab);
+  if (right !== undefined) paintSideMirror(ctx, l, right, 1, carColor, cab);
+  paintDash(ctx, l, cab);
   const [middle] = l.mirrors;
-  if (middle !== undefined) paintMirror(ctx, l, middle, light);
-  paintConsole(ctx, l, light);
+  if (middle !== undefined) paintMirror(ctx, l, middle, cab);
+  paintConsole(ctx, l, cab);
 }
 
 // The windscreen itself: tinted along the top, with a black printed edge fading into dots.
-function paintGlass(ctx: Ctx, l: CockpitLayout, light: CabinLight): void {
+function paintGlass(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
   const { w, u, roof, cowl } = l;
   ctx.fillStyle = linear(ctx, 0, roof, 0, roof + 58 * u, [[0, css(0x24505e, 0.34)], [0.5, css(0x24505e, 0.12)], [1, css(0x24505e, 0)]]);
   ctx.fillRect(0, roof - 2, w, 60 * u);
@@ -40,11 +41,11 @@ function paintGlass(ctx: Ctx, l: CockpitLayout, light: CabinLight): void {
     ctx.fill();
   }
   // The dashboard's own reflection, low in the glass.
-  ctx.fillStyle = linear(ctx, 0, cowl - 40 * u, 0, cowl, [[0, css(light.tone(TRIM.leatherLit), 0)], [1, css(light.tone(TRIM.leatherLit), 0.16)]]);
+  ctx.fillStyle = linear(ctx, 0, cowl - 40 * u, 0, cowl, [[0, css(cab.tone(cab.trim.coverLit), 0)], [1, css(cab.tone(cab.trim.coverLit), 0.16)]]);
   ctx.fillRect(0, cowl - 40 * u, w, 50 * u);
 }
 
-function paintPillar(ctx: Ctx, l: CockpitLayout, side: Side, light: CabinLight): void {
+function paintPillar(ctx: Ctx, l: CockpitLayout, side: Side, cab: Cabin): void {
   const { u } = l;
   const top = pillarAt(l, side, -4);
   const foot = pillarAt(l, side, l.cowl + 30 * u);
@@ -66,17 +67,17 @@ function paintPillar(ctx: Ctx, l: CockpitLayout, side: Side, light: CabinLight):
   const ny = -slope / len;
   const width = (m.inner - m.outer) * nx;
   strip(0, 1, linear(ctx, m.outer, midY, m.outer + nx * width, midY + ny * width, [
-    [0, css(light.tone(mix(TRIM.lining, TRIM.ink, 0.5)))],
-    [0.4, css(light.tone(TRIM.lining))],
-    [0.82, css(light.tone(TRIM.liningLit))],
-    [1, css(light.tone(mix(TRIM.lining, TRIM.ink, 0.35)))],
+    [0, css(cab.tone(mix(cab.trim.lining, TRIM.ink, 0.5)))],
+    [0.4, css(cab.tone(cab.trim.lining))],
+    [0.82, css(cab.tone(cab.trim.liningLit))],
+    [1, css(cab.tone(mix(cab.trim.lining, TRIM.ink, 0.35)))],
   ]));
   strip(0, 0.07, css(TRIM.rubber, 0.9));
   strip(0.9, 1, css(TRIM.rubber, 0.92));
-  strip(0.86, 0.9, css(mix(light.sky, 0xffffff, 0.2), 0.5 * light.shine));
+  strip(0.86, 0.9, css(mix(cab.sky, 0xffffff, 0.2), 0.5 * cab.shine));
 }
 
-function paintRoof(ctx: Ctx, l: CockpitLayout, light: CabinLight): void {
+function paintRoof(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
   const { w, u, roof } = l;
   // The lining rounds down into each pillar instead of meeting it at a corner.
   const bend = 34 * u;
@@ -84,7 +85,7 @@ function paintRoof(ctx: Ctx, l: CockpitLayout, light: CabinLight): void {
     const a = pillarAt(l, side, roof);
     const b = pillarAt(l, side, roof + bend);
     const s = -side;
-    ctx.fillStyle = css(light.tone(mix(TRIM.lining, TRIM.ink, 0.35)));
+    ctx.fillStyle = css(cab.tone(mix(cab.trim.lining, TRIM.ink, 0.35)));
     ctx.beginPath();
     ctx.moveTo(a.inner - s * 6 * u, roof - 2);
     ctx.lineTo(a.inner + s * bend * 1.2, roof - 2);
@@ -92,21 +93,49 @@ function paintRoof(ctx: Ctx, l: CockpitLayout, light: CabinLight): void {
     ctx.closePath();
     ctx.fill();
   }
-  ctx.fillStyle = linear(ctx, 0, 0, 0, roof, [[0, css(light.tone(mix(TRIM.lining, TRIM.ink, 0.5)))], [0.7, css(light.tone(TRIM.lining))], [1, css(light.tone(TRIM.liningLit))]]);
+  ctx.fillStyle = linear(ctx, 0, 0, 0, roof, [[0, css(cab.tone(mix(cab.trim.lining, TRIM.ink, 0.5)))], [0.7, css(cab.tone(cab.trim.lining))], [1, css(cab.tone(cab.trim.liningLit))]]);
   ctx.fillRect(0, 0, w, roof);
   ctx.fillStyle = css(TRIM.rubber);
   ctx.fillRect(0, roof - 2.5 * u, w, 3.5 * u);
-  ctx.fillStyle = css(mix(light.sky, 0xffffff, 0.2), 0.4 * light.shine);
+  ctx.fillStyle = css(mix(cab.sky, 0xffffff, 0.2), 0.4 * cab.shine);
   ctx.fillRect(0, roof - 3.6 * u, w, 1.1 * u);
+  if (cab.look.lamps) paintLamps(ctx, l, cab);
   if (l.shape === 'tall') return;
   const k = l.shape === 'wide' ? u : u * 1.1;
   const mid = w / 2;
-  paintVisor(ctx, mid + 196 * k, 318 * k, l, light);
-  paintVisor(ctx, Math.max(pillarAt(l, -1, roof).inner + 26 * u, mid - 640 * k), 198 * k, l, light);
+  paintVisor(ctx, mid + 196 * k, 318 * k, l, cab);
+  paintVisor(ctx, Math.max(pillarAt(l, -1, roof).inner + 26 * u, mid - 640 * k), 198 * k, l, cab);
+}
+
+// A string of little lamps looped along the top of the windscreen, glowing once it is dark outside.
+function paintLamps(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
+  const { u, roof } = l;
+  const x0 = pillarAt(l, -1, roof).inner + 8 * u;
+  const x1 = pillarAt(l, 1, roof).inner - 8 * u;
+  const loops = Math.max(3, Math.round((x1 - x0) / (190 * u)));
+  const hang = (x: number): number => roof + (3 + 15 * Math.abs(Math.sin(((x - x0) / (x1 - x0)) * Math.PI * loops))) * u;
+  ctx.strokeStyle = css(cab.tone(0x3f5f52));
+  ctx.lineWidth = 1.5 * u;
+  strokeLine(ctx, along(x0, x1, hang, 160));
+  const step = 26 * u;
+  for (let i = 0; x0 + (i + 0.5) * step < x1; i++) {
+    const x = x0 + (i + 0.5) * step;
+    const y = hang(x) + 5 * u;
+    const color = [0xffd98a, 0xff9d7a, 0x9fe0c4][i % 3] ?? 0xffd98a;
+    const reach = (9 + cab.night * 9) * u;
+    ctx.fillStyle = radial(ctx, x, y, reach, [[0, css(color, 0.22 + cab.night * 0.4)], [1, css(color, 0)]]);
+    ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+    ctx.fillStyle = css(cab.tone(0x3f5f52));
+    ctx.fillRect(x - 1.8 * u, y - 5.4 * u, 3.6 * u, 3.4 * u);
+    ctx.fillStyle = css(mix(color, 0xffffff, 0.3));
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2.9 * u, 3.9 * u, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 // A sun visor folded up against the lining.
-function paintVisor(ctx: Ctx, x: number, width: number, l: CockpitLayout, light: CabinLight): void {
+function paintVisor(ctx: Ctx, x: number, width: number, l: CockpitLayout, cab: Cabin): void {
   const { u, roof } = l;
   const bottom = roof + 9 * u;
   const r = 9 * u;
@@ -114,13 +143,13 @@ function paintVisor(ctx: Ctx, x: number, width: number, l: CockpitLayout, light:
   ctx.shadowColor = css(TRIM.ink, 0.5);
   ctx.shadowBlur = 8 * u;
   ctx.shadowOffsetY = 2 * u;
-  ctx.fillStyle = linear(ctx, 0, 0, 0, bottom, [[0, css(light.tone(TRIM.lining))], [0.75, css(light.tone(mix(TRIM.liningLit, TRIM.cream, 0.12)))], [1, css(light.tone(TRIM.lining))]]);
+  ctx.fillStyle = linear(ctx, 0, 0, 0, bottom, [[0, css(cab.tone(cab.trim.lining))], [0.75, css(cab.tone(mix(cab.trim.liningLit, TRIM.cream, 0.12)))], [1, css(cab.tone(cab.trim.lining))]]);
   ctx.beginPath();
   ctx.roundRect(x, -r, width, bottom + r, r);
   ctx.fill();
   ctx.restore();
   ctx.setLineDash([4 * u, 3 * u]);
-  ctx.strokeStyle = css(light.tone(TRIM.cream), 0.34);
+  ctx.strokeStyle = css(cab.tone(TRIM.cream), 0.34);
   ctx.lineWidth = 1.1 * u;
   ctx.beginPath();
   ctx.roundRect(x + 4 * u, -r, width - 8 * u, bottom + r - 4.5 * u, r * 0.6);
@@ -129,7 +158,7 @@ function paintVisor(ctx: Ctx, x: number, width: number, l: CockpitLayout, light:
 }
 
 // The small console in the roof that holds the compass.
-function paintConsole(ctx: Ctx, l: CockpitLayout, light: CabinLight): void {
+function paintConsole(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
   const { u, compass: c } = l;
   const bottom = c.y + c.h + 7 * u;
   const path = new Path2D();
@@ -145,17 +174,17 @@ function paintConsole(ctx: Ctx, l: CockpitLayout, light: CabinLight): void {
   ctx.shadowColor = css(TRIM.ink, 0.5);
   ctx.shadowBlur = 10 * u;
   ctx.shadowOffsetY = 3 * u;
-  ctx.fillStyle = linear(ctx, 0, 0, 0, bottom, [[0, css(light.tone(TRIM.leather))], [1, css(light.tone(TRIM.leatherDark))]]);
+  ctx.fillStyle = linear(ctx, 0, 0, 0, bottom, [[0, css(cab.tone(cab.trim.cover))], [1, css(cab.tone(cab.trim.coverDark))]]);
   ctx.fill(path);
   ctx.restore();
-  ctx.strokeStyle = css(light.tone(TRIM.leatherLit), 0.8);
+  ctx.strokeStyle = css(cab.tone(cab.trim.coverLit), 0.8);
   ctx.lineWidth = 1 * u;
   ctx.stroke(path);
-  ctx.fillStyle = brass(ctx, light, 0, c.y - 2 * u, 0, c.y + c.h + 2 * u);
+  ctx.fillStyle = metal(ctx, cab, 0, c.y - 2 * u, 0, c.y + c.h + 2 * u);
   ctx.beginPath();
   ctx.roundRect(c.x - 1.8 * u, c.y - 1.8 * u, c.w + 3.6 * u, c.h + 3.6 * u, 7 * u);
   ctx.fill();
-  ctx.fillStyle = css(light.tone(0x120c1a));
+  ctx.fillStyle = css(cab.tone(0x120c1a));
   ctx.beginPath();
   ctx.roundRect(c.x, c.y, c.w, c.h, 5.5 * u);
   ctx.fill();
@@ -170,8 +199,8 @@ function frameAround(m: Rect, reach: number, corner: number, shape?: Path2D): Pa
   return path;
 }
 
-// A soft light over a mirror's glass: a darker top edge, two slanting glints and a hairline of brass.
-function paintMirrorGlass(ctx: Ctx, m: Rect, corner: number, light: CabinLight, u: number): void {
+// A soft light over a mirror's glass: a darker top edge, two slanting glints and a hairline of metal.
+function paintMirrorGlass(ctx: Ctx, m: Rect, corner: number, cab: Cabin, u: number): void {
   const glass = new Path2D();
   glass.roundRect(m.x, m.y, m.w, m.h, corner);
   ctx.save();
@@ -182,20 +211,20 @@ function paintMirrorGlass(ctx: Ctx, m: Rect, corner: number, light: CabinLight, 
   ctx.fillRect(m.x, m.y, m.w, 12 * u);
   for (const [from, width, alpha] of [[0.16, 0.13, 0.1], [0.34, 0.045, 0.08]] as const) {
     const x = m.x + m.w * from;
-    fillShape(ctx, css(0xffffff, alpha * light.shine), [[x + m.h * 0.5, m.y], [x + m.h * 0.5 + m.w * width, m.y], [x + m.w * width, m.y + m.h], [x, m.y + m.h]]);
+    fillShape(ctx, css(0xffffff, alpha * cab.shine), [[x + m.h * 0.5, m.y], [x + m.h * 0.5 + m.w * width, m.y], [x + m.w * width, m.y + m.h], [x, m.y + m.h]]);
   }
   ctx.restore();
-  ctx.strokeStyle = css(light.tone(TRIM.brassLit), 0.55);
+  ctx.strokeStyle = css(cab.tone(cab.trim.metalLit), 0.55);
   ctx.lineWidth = 1.1 * u;
   ctx.stroke(glass);
 }
 
-function paintMirror(ctx: Ctx, l: CockpitLayout, m: Rect, light: CabinLight): void {
+function paintMirror(ctx: Ctx, l: CockpitLayout, m: Rect, cab: Cabin): void {
   const { u, roof } = l;
   const reach = 6.5 * u;
   const corner = Math.min(16 * u, m.h * 0.3);
   const x = m.x + m.w * 0.5;
-  fillShape(ctx, linear(ctx, x - 14 * u, 0, x + 14 * u, 0, [[0, css(light.tone(TRIM.leatherDark))], [0.4, css(light.tone(TRIM.leatherLit))], [1, css(light.tone(TRIM.leatherDark))]]), [
+  fillShape(ctx, linear(ctx, x - 14 * u, 0, x + 14 * u, 0, [[0, css(cab.tone(cab.trim.coverDark))], [0.4, css(cab.tone(cab.trim.coverLit))], [1, css(cab.tone(cab.trim.coverDark))]]), [
     [x - 17 * u, roof - 4 * u], [x + 17 * u, roof - 4 * u], [x + 9 * u, m.y - reach + 3 * u], [x - 9 * u, m.y - reach + 3 * u],
   ]);
   const frame = frameAround(m, reach, corner);
@@ -205,25 +234,25 @@ function paintMirror(ctx: Ctx, l: CockpitLayout, m: Rect, light: CabinLight): vo
   ctx.shadowBlur = 9 * u;
   ctx.shadowOffsetY = 3 * u;
   ctx.fillStyle = linear(ctx, 0, m.y - reach, 0, m.y + m.h + reach, [
-    [0, css(light.tone(TRIM.leatherLit))], [0.12, css(light.tone(TRIM.leather))], [0.85, css(light.tone(TRIM.leatherDark))], [1, css(light.tone(mix(TRIM.leather, TRIM.ink, 0.4)))],
+    [0, css(cab.tone(cab.trim.coverLit))], [0.12, css(cab.tone(cab.trim.cover))], [0.85, css(cab.tone(cab.trim.coverDark))], [1, css(cab.tone(mix(cab.trim.cover, TRIM.ink, 0.4)))],
   ]);
   ctx.fill(frame, 'evenodd');
   ctx.restore();
   // The night lever under the glass.
-  ctx.fillStyle = css(light.tone(TRIM.leatherDark));
+  ctx.fillStyle = css(cab.tone(cab.trim.coverDark));
   ctx.beginPath();
   ctx.roundRect(x - 13 * u, m.y + m.h + reach - 3 * u, 26 * u, 7 * u, 3 * u);
   ctx.fill();
-  paintMirrorGlass(ctx, m, corner, light, u);
+  paintMirrorGlass(ctx, m, corner, cab, u);
 }
 
-function paintSideMirror(ctx: Ctx, l: CockpitLayout, m: Rect, side: Side, carColor: number, light: CabinLight): void {
+function paintSideMirror(ctx: Ctx, l: CockpitLayout, m: Rect, side: Side, carColor: number, cab: Cabin): void {
   const { u } = l;
-  const body = light.tone(carColor);
+  const body = cab.tone(carColor);
   const inward = -side;
   const innerX = side < 0 ? m.x + m.w : m.x;
   const outerX = side < 0 ? m.x : m.x + m.w;
-  paintMirrorArm(ctx, l, side, innerX, m.y + m.h + 6 * u, light);
+  paintMirrorArm(ctx, l, side, innerX, m.y + m.h + 6 * u, cab);
   const reach = 7 * u;
   const shell = new Path2D();
   const top = m.y - reach - 2 * u;
@@ -246,7 +275,7 @@ function paintSideMirror(ctx: Ctx, l: CockpitLayout, m: Rect, side: Side, carCol
   ctx.shadowBlur = 6 * u;
   ctx.shadowOffsetY = 2 * u;
   ctx.fillStyle = linear(ctx, 0, top, 0, bottom, [
-    [0, css(mix(body, light.tone(0xffffff), 0.55))], [0.1, css(mix(body, light.tone(0xffffff), 0.15))], [0.7, css(body)], [1, css(mix(body, TRIM.ink, 0.55))],
+    [0, css(mix(body, cab.tone(0xffffff), 0.55))], [0.1, css(mix(body, cab.tone(0xffffff), 0.15))], [0.7, css(body)], [1, css(mix(body, TRIM.ink, 0.55))],
   ]);
   ctx.fill(frameAround(m, 0, corner, shell), 'evenodd');
   ctx.restore();
@@ -256,16 +285,16 @@ function paintSideMirror(ctx: Ctx, l: CockpitLayout, m: Rect, side: Side, carCol
   ctx.beginPath();
   ctx.roundRect(m.x - 1.4 * u, m.y - 1.4 * u, m.w + 2.8 * u, m.h + 2.8 * u, corner + u);
   ctx.stroke();
-  paintMirrorGlass(ctx, m, corner, light, u);
+  paintMirrorGlass(ctx, m, corner, cab, u);
 }
 
 // The stalk that carries a side mirror, standing on the top of the door.
-function paintMirrorArm(ctx: Ctx, l: CockpitLayout, side: Side, innerX: number, bottom: number, light: CabinLight): void {
+function paintMirrorArm(ctx: Ctx, l: CockpitLayout, side: Side, innerX: number, bottom: number, cab: Cabin): void {
   const { u } = l;
   const x = innerX + side * 36 * u;
   const foot = x - side * 6 * u;
   const low = doorTop(l, side)(foot) + 3 * u;
-  ctx.fillStyle = linear(ctx, x - 24 * u, 0, x + 24 * u, 0, [[0, css(light.tone(0x1c1722))], [0.4, css(light.tone(0x4a4053))], [0.62, css(light.tone(0x2b2431))], [1, css(light.tone(TRIM.rubber))]]);
+  ctx.fillStyle = linear(ctx, x - 24 * u, 0, x + 24 * u, 0, [[0, css(cab.tone(0x1c1722))], [0.4, css(cab.tone(0x4a4053))], [0.62, css(cab.tone(0x2b2431))], [1, css(cab.tone(TRIM.rubber))]]);
   ctx.beginPath();
   ctx.moveTo(x - 13 * u, bottom - 5 * u);
   ctx.bezierCurveTo(x - 11 * u, bottom + 20 * u, foot - 13 * u, low - 14 * u, foot - 27 * u, low);
@@ -282,28 +311,28 @@ function doorTop(l: CockpitLayout, side: Side): (x: number) => number {
   return (x) => l.cowl + (14 + 24 * Math.max(0, Math.abs(x - inner) / Math.max(1, reach)) ** 1.4) * l.u;
 }
 
-function paintDoor(ctx: Ctx, l: CockpitLayout, side: Side, light: CabinLight): void {
+function paintDoor(ctx: Ctx, l: CockpitLayout, side: Side, cab: Cabin): void {
   const { u, w, h, cowl } = l;
   const foot = pillarAt(l, side, cowl + 10 * u);
   const edgeX = side < 0 ? -4 : w + 4;
   const sill = doorTop(l, side);
   const line = along(foot.inner, edgeX, sill, 12);
   fillShape(ctx, linear(ctx, 0, cowl + 12 * u, 0, cowl + 130 * u, [
-    [0, css(light.tone(mix(TRIM.leather, light.sky, 0.28 * light.shine)))], [0.14, css(light.tone(TRIM.leather))], [0.6, css(light.tone(mix(TRIM.leather, TRIM.ink, 0.45)))], [1, css(light.tone(TRIM.leatherDark))],
+    [0, css(cab.tone(mix(cab.trim.cover, cab.sky, 0.28 * cab.shine)))], [0.14, css(cab.tone(cab.trim.cover))], [0.6, css(cab.tone(mix(cab.trim.cover, TRIM.ink, 0.45)))], [1, css(cab.tone(cab.trim.coverDark))],
   ]), [...line, [edgeX, h + 2], [foot.inner, h + 2]]);
   // Window seal, the rolled top of the door and its stitching.
   fillShape(ctx, css(TRIM.rubber), [...line.map(([x, y]) => [x, y - 2 * u] as const), ...line.map(([x, y]) => [x, y + 2.5 * u] as const).reverse()]);
-  ctx.strokeStyle = css(light.sky, 0.35 * light.shine);
+  ctx.strokeStyle = css(cab.sky, 0.35 * cab.shine);
   ctx.lineWidth = 1.4 * u;
   strokeLine(ctx, line.map(([x, y]) => [x, y + 4.5 * u]));
-  stitch(ctx, line.map(([x, y]) => [x, y + 15 * u]), light, u);
-  // The walnut runs on from the dashboard, coming nearer.
+  stitch(ctx, line.map(([x, y]) => [x, y + 15 * u]), cab, u);
+  // The strip runs on from the dashboard, coming nearer.
   const { x0, x1, lip } = dashEdges(l);
   const start = side < 0 ? x0 : x1;
-  const depth = WALNUT[l.shape];
+  const depth = PANEL[l.shape];
   const near = (x: number): number => Math.max(0, Math.abs(x - start) / Math.max(1, Math.abs(edgeX - start)));
   const high = (x: number): number => lip(start) + (10 + near(x) ** 1.2 * 30) * u;
-  paintWalnut(ctx, l, light, Math.min(start, edgeX), Math.max(start, edgeX), high, (x) => high(x) + (depth + near(x) * 16) * u);
+  paintPanel(ctx, l, cab, Math.min(start, edgeX), Math.max(start, edgeX), high, (x) => high(x) + (depth + near(x) * 16) * u);
   // The gap where the door shuts against the dashboard.
   ctx.fillStyle = linear(ctx, start, 0, start + side * 16 * u, 0, [[0, css(TRIM.ink, 0.85)], [0.35, css(TRIM.ink, 0.35)], [1, css(TRIM.ink, 0)]]);
   ctx.fillRect(Math.min(start, start + side * 16 * u), sill(start) + 2 * u, 16 * u, h);

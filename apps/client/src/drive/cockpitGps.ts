@@ -5,7 +5,8 @@ import { CITY_BUILDINGS, CITY_MAP, districtAt } from '@byzantine-council/shared/
 import { citySandAt } from '../city/cityBeach.js';
 import { coastEdge, coastTileCorners, coastWater } from '../city/cityCoast.js';
 import { isSeafrontDeck, seafrontBetween, seafrontColumn } from '../city/citySeafront.js';
-import { css, fillShape, linear, outline, radial, TRIM, type CabinLight, type Ctx, type Pt } from './cockpitPaint.js';
+import { mix } from '../game/palette.js';
+import { css, fillShape, linear, outline, radial, TRIM, type Cabin, type Ctx, type Pt } from './cockpitPaint.js';
 import { drawBadge, LANDMARKS } from './cockpitMarks.js';
 import type { CockpitState, Rect } from './types.js';
 
@@ -178,9 +179,9 @@ export class Gps {
   #night = false;
 
   /** Draws the map round the car, with other cars, landmarks and the district it is in and heading for. */
-  draw(ctx: Ctx, screen: Rect, u: number, state: CockpitState, light: CabinLight, font: string, pixelRatio: number): void {
+  draw(ctx: Ctx, screen: Rect, u: number, state: CockpitState, cab: Cabin, font: string, pixelRatio: number): void {
     const { x, y, w, h } = screen;
-    const night = light.night > 0.6;
+    const night = cab.night > 0.6;
     const zoom = Math.max(4.4, w / 34);
     this.#prepare(Math.ceil(zoom * pixelRatio), night);
     const cx = x + w / 2;
@@ -237,7 +238,7 @@ export class Gps {
     banner(ctx, screen, u, state, font);
     north(ctx, x + 15 * u, y + h - 15 * u, Math.max(6.5, 9.5 * u), turn, font);
     // A window's reflection slants over the glass.
-    fillShape(ctx, css(light.sky, 0.11 * light.shine), [[x + w * 0.5, y], [x + w * 0.74, y], [x + w * 0.42, y + h], [x + w * 0.18, y + h]]);
+    fillShape(ctx, css(cab.sky, 0.11 * cab.shine), [[x + w * 0.5, y], [x + w * 0.74, y], [x + w * 0.42, y + h], [x + w * 0.18, y + h]]);
     ctx.restore();
   }
 
@@ -348,19 +349,19 @@ function north(ctx: Ctx, x: number, y: number, r: number, turn: number, font: st
 }
 
 /** Paints the map screen's case, standing on the dashboard. */
-export function paintGpsCase(ctx: Ctx, screen: Rect, u: number, light: CabinLight): void {
+export function paintGpsCase(ctx: Ctx, screen: Rect, u: number, cab: Cabin): void {
   const { x, y, w, h } = screen;
   const rim = 6 * u;
   ctx.save();
   ctx.shadowColor = css(TRIM.ink, 0.65);
   ctx.shadowBlur = 18 * u;
   ctx.shadowOffsetY = 7 * u;
-  ctx.fillStyle = linear(ctx, 0, y - rim, 0, y + h + rim, [[0, css(light.tone(0x52455e))], [0.06, css(light.tone(0x2b2233))], [1, css(light.tone(0x15101b))]]);
+  ctx.fillStyle = linear(ctx, 0, y - rim, 0, y + h + rim, [[0, css(cab.tone(mix(cab.trim.coverLit, 0x2b2233, 0.3)))], [0.06, css(cab.tone(mix(cab.trim.cover, 0x1c1722, 0.45)))], [1, css(cab.tone(mix(cab.trim.coverDark, 0x100c14, 0.5)))]]);
   ctx.beginPath();
   ctx.roundRect(x - rim, y - rim, w + rim * 2, h + rim * 2, 12 * u);
   ctx.fill();
   ctx.restore();
-  ctx.strokeStyle = css(light.tone(TRIM.brass), 0.85);
+  ctx.strokeStyle = css(cab.tone(cab.trim.metal), 0.85);
   ctx.lineWidth = 1.3 * u;
   ctx.beginPath();
   ctx.roundRect(x - 2 * u, y - 2 * u, w + 4 * u, h + 4 * u, 8.5 * u);

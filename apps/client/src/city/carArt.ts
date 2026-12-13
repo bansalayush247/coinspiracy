@@ -24,6 +24,9 @@ export const CAR_PAINTS = [
   0x2c4f7a, 0x8e3a30, 0x6f8a6a, 0xd8c8a8, 0x2f7a7a, 0xc84a7a, 0x5a5a62, 0xf2efe8,
 ] as const;
 
+/** The paints of the cars anyone can drive, by the number the server gives each. */
+export const CAR_COLORS = [0xd9534f, 0x4f8fd9, 0xf0c05a, 0x5fb87a, 0xe9e2d6, 0x8a5fd9, 0x3b3f4a, 0xf08a4b] as const;
+
 const GLASS = 0x1a2631;
 const SKY = 0xb4d2e2;
 const GLASS_LIT = 0x5d7c92;

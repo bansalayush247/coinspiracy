@@ -515,10 +515,30 @@ async function main(): Promise<void> {
       const drove = Math.hypot(walker.x - from.x, walker.y - from.y);
       check(drove > 3, `holding the gas drives the car down the street (${drove.toFixed(1)} tiles)`);
       await rook.waitForTimeout(1200);
+      // The colour the dashboard is covered in, read off the cabin below the map.
+      const cover = (): Promise<number[]> => rook.evaluate(() => {
+        const canvas = document.getElementById('city-cabin-canvas') as HTMLCanvasElement;
+        return [...(canvas.getContext('2d')?.getImageData(Math.round(canvas.width * 0.38), Math.round(canvas.height * 0.985), 1, 1).data ?? [])];
+      });
+      const first = await cover();
       await rook.keyboard.press('e');
       await rook.waitForTimeout(400);
       check(walker.car === '', 'pressing E again gets out');
       check(await seat.isHidden(), 'and leaves the driver’s seat behind');
+      const paint = (id: string): number | undefined => harbourRoom?.state.cars.get(id)?.color;
+      const other = harbourRoom?.carList().find((car) => paint(car.id) !== paint(parked.id));
+      const door = other === undefined ? undefined : [Math.PI / 2, -Math.PI / 2].map((a) => ({ x: other.x + Math.cos(other.heading + a), y: other.y + Math.sin(other.heading + a) })).find((p) => canStand(CITY_MAP, p));
+      if (other !== undefined && door !== undefined) {
+        walker.x = door.x;
+        walker.y = door.y;
+        await rook.locator('#city-ride').waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined);
+        await rook.keyboard.press('e');
+        check(await opens(), 'a car of another colour opens from the driver’s seat too');
+        const second = await cover();
+        check(first.some((v, i) => Math.abs(v - (second[i] ?? 0)) > 12), `and has a cabin of its own (${first.slice(0, 3).join(' ')} and ${second.slice(0, 3).join(' ')})`);
+        await rook.keyboard.press('e');
+        await rook.waitForTimeout(400);
+      }
       walker.x = 61.5;
       walker.y = 96.5;
       await rook.waitForTimeout(1200);

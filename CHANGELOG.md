@@ -2,6 +2,19 @@
 
 ## 13 December 2026
 
+### Every car has an interior of its own
+- The eight cars of Port Concord no longer share one cabin. Each has its own colours, dashboard, dials, steering wheel,
+  vents and radio, with something different hanging from the mirror and standing beside the map.
+- **Red hatchback**: carbon and red stitching, a flat-bottomed wheel, lights that tell you when to change up, three
+  small gauges and a pair of dice. **Blue saloon**: pale cloth, a glass screen instead of dials, a squared-off wheel, a
+  cactus and a paper crane.
+- **Taxi**: pleated red vinyl, a beaded wheel, marigolds, and a meter that counts the fare in sats as you drive (nobody
+  has to pay it). **Green off-roader**: rubber and bolts, with a compass and a horizon that leans with the car.
+- **Van**: mint green and birch, one big dial, a plant, a parcel and a string of lamps. **Purple saloon**: the council's
+  car, still in walnut, brass and wax.
+- **Pickup**: saddle leather over bare steel, square dials, a laced wheel, a horseshoe and somebody's good hat. **Orange
+  hatchback**: cream and stripes from the seventies, a strip speedometer, a mirror ball and a nodding dog.
+
 ### Everything you buy or do indoors is acted out
 - Paying no longer ends in a line of text. Your notes go over the counter, the change comes back, the shopkeeper
   fetches what you bought, and you eat it, put it on or hold it up. Coffee comes steaming out of the machine and is
