@@ -7,13 +7,15 @@ import { audio } from '../audio/engine.js';
 import { drawDock } from '../ferry/ferryDock.js';
 import { Effects } from '../game/effects.js';
 import { poseOf } from '../game/facing.js';
-import { drawGuardian, drawShadow } from '../game/guardianArt.js';
+import { NO_WEAR, drawGuardian, drawShadow } from '../game/guardianArt.js';
 import { fairZoom, sceneDpr, viewSize } from '../game/hidpi.js';
 import { ART_SCALE, isoDepth } from '../game/iso.js';
 import { shadowScale, startJump, stepHop } from '../game/jump.js';
-import { mix, seatColors } from '../game/palette.js';
+import { mix } from '../game/palette.js';
 import { PhysicsFx, makeFxTextures } from '../game/physics.js';
 import { quality } from '../game/quality.js';
+import { robeColors } from '../game/wear.js';
+import type { FerryLook } from '../ferry/FerryScene.js';
 import {
   ISLAND_PIER,
   ISLAND_THEMES,
@@ -98,6 +100,7 @@ export class IslandScene extends Phaser.Scene {
   #reduced = false;
   #facing: 1 | -1 = 1;
   #back = false;
+  #look: FerryLook = { seat: 0, wear: NO_WEAR };
   #objective: IslandObjective = ISLAND_OBJECTIVES.mint;
   #markers!: Phaser.GameObjects.Graphics;
   #arrows!: Phaser.GameObjects.Graphics;
@@ -118,9 +121,10 @@ export class IslandScene extends Phaser.Scene {
     super({ key: ISLAND_SCENE_KEY, active: false });
   }
 
-  init(data: { island?: PreviewIslandId; rank?: number; byFerry?: boolean }): void {
+  init(data: { island?: PreviewIslandId; rank?: number; byFerry?: boolean; look?: FerryLook }): void {
     this.#island = data.island ?? 'mint';
     this.#rank = data.rank ?? 1;
+    this.#look = data.look ?? { seat: 0, wear: NO_WEAR };
     this.#objective = ISLAND_OBJECTIVES[this.#island];
     const start = data.byFerry === true ? ISLAND_JETTY.arrive : SPAWN;
     this.#position = { x: start.x, y: start.y };
@@ -179,7 +183,7 @@ export class IslandScene extends Phaser.Scene {
     const shadow = new Phaser.GameObjects.Graphics(this);
     drawShadow(shadow, true);
     this.#body = new Phaser.GameObjects.Graphics(this);
-    drawGuardian(this.#body, seatColors(1), this.#facing, { hat: '', shades: '', outfit: '' }, this.#back);
+    this.#dress();
     this.#avatar = new Phaser.GameObjects.Container(this, 0, 0, [this.#soft, shadow, this.#body]);
     this.#entities.add(this.#avatar);
     this.#placeAvatar(0, false);
@@ -259,7 +263,7 @@ export class IslandScene extends Phaser.Scene {
       if (pose.facing !== this.#facing || pose.back !== this.#back) {
         this.#facing = pose.facing;
         this.#back = pose.back;
-        drawGuardian(this.#body, seatColors(1), pose.facing, { hat: '', shades: '', outfit: '' }, pose.back);
+        this.#dress();
       }
       this.#updateFind();
       this.#updateFerry(false);
@@ -282,6 +286,11 @@ export class IslandScene extends Phaser.Scene {
         this.#spawnAmbient();
       }
     }
+  }
+
+  #dress(): void {
+    const { seat, wear } = this.#look;
+    drawGuardian(this.#body, robeColors(seat, wear), this.#facing, wear, this.#back);
   }
 
   #nearbyPoint(): InteractionPoint | null {

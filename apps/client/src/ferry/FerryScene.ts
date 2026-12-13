@@ -34,7 +34,6 @@ export interface FerryTrip {
   readonly look: FerryLook | null;
 }
 
-const SHIP_SEED = 11;
 // The guardian on deck, relative to the ship, about as big beside its doors as a passenger is.
 const GUARDIAN_SCALE = 0.3;
 // Where a passenger stands on the open deck, by whether the bow or the stern faces the camera.
@@ -191,7 +190,7 @@ export class FerryScene extends Phaser.Scene {
 
   #buildShip(heading: ShipHeading): Phaser.GameObjects.Container {
     const hull = this.add.graphics();
-    drawShip(hull, 'ferry', heading, SHIP_SEED, false);
+    drawShip(hull, 'ferry', heading, FERRY_TUNING.paint, false);
     const look = this.#trip.look;
     const body = this.add.graphics().setScale(GUARDIAN_SCALE);
     drawGuardian(body, robeColors(look?.seat ?? 0, look?.wear ?? NO_WEAR), -1, look?.wear ?? NO_WEAR);

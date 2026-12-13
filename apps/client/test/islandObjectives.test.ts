@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ISLAND_JETTY, ISLAND_OBJECTIVES, ISLAND_WALLS, PREVIEW_ISLAND, atIslandFerry, behindBuilding, islandObjectiveProgress, nearbyObjectivePoint, onIslandJetty, onPreviewIsland, walkableOnIsland, type PreviewIslandId } from '../src/explore/islandObjectives.js';
 import { FIND_REACH, ISLAND_FINDS } from '../src/explore/islandFinds.js';
-import { beyondBuilding, clearOnIsland, gatePiers, islandProps, islandSolids, stepOnIsland, type Spot } from '../src/explore/islandLayout.js';
+import { beyondBuilding, clearOnIsland, gatePiers, islandProps, inDeepLagoon, islandSolids, lagoonStones, stepOnIsland, type Spot } from '../src/explore/islandLayout.js';
 
 describe('island objectives', () => {
   it('gives every preview island a completable objective with unique walkable points', () => {
@@ -159,6 +159,20 @@ describe('solid things on the islands', () => {
       expect(near(ISLAND_JETTY.at, 0.5), `${island} ferry`).toBe(true);
       for (const point of ISLAND_OBJECTIVES[island].points) expect(near(point, 1.2), `${island} ${point.id}`).toBe(true);
       for (const find of ISLAND_FINDS.filter((f) => f.island === island)) expect(near(find.at, FIND_REACH - 0.3), `${island} ${find.id}`).toBe(true);
+    }
+  });
+
+  it('keeps guardians out of the reef lagoon, except across its stepping stones', () => {
+    const lagoon = { x: 22.5, y: 18.2 };
+    expect(inDeepLagoon(lagoon)).toBe(true);
+    expect(clearOnIsland(lagoon, 'reef')).toBe(false);
+    expect(clearOnIsland(lagoon, 'council')).toBe(true);
+    for (const stone of lagoonStones()) expect(clearOnIsland(stone, 'reef'), `stone ${stone.y.toFixed(1)}`).toBe(true);
+    expect(walk({ x: 20, y: 25 }, { x: 0, y: -0.08 }, 170, 'reef').at(-1)?.y).toBeLessThan(13);
+    const strayed = walk({ x: 20, y: 18.2 }, { x: 0.08, y: 0 }, 40, 'reef');
+    for (const [i, at] of strayed.entries()) {
+      expect(inDeepLagoon(at)).toBe(false);
+      expect(Math.hypot(at.x - (strayed[i - 1] ?? at).x, at.y - (strayed[i - 1] ?? at).y)).toBeLessThan(0.2);
     }
   });
 

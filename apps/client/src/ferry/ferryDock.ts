@@ -29,7 +29,7 @@ export interface PierSpec {
 /** Where a stop's pieces stand: the boarding spot, the moored ferry, the departures board and, if built, its pier. */
 export interface DockSite {
   readonly at: Vec2;
-  readonly ship: { readonly x: number; readonly y: number; readonly heading: 'n' | 's' | 'e' | 'w'; readonly seed: number };
+  readonly ship: { readonly x: number; readonly y: number; readonly heading: 'n' | 's' | 'e' | 'w' };
   readonly sign: Vec2;
   readonly pier?: PierSpec;
 }
@@ -49,7 +49,7 @@ export function drawDock(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, s
   const along = site.ship.heading === 'e' || site.ship.heading === 'w';
   const back = { x: site.ship.x - (along ? FERRY_TUNING.hull.length : FERRY_TUNING.hull.beam) / 2, y: site.ship.y - (along ? FERRY_TUNING.hull.beam : FERRY_TUNING.hull.length) / 2 };
   const ship = scene.add.graphics().setPosition(at.x, at.y).setDepth(depthOf(back.x, back.y));
-  drawShip(ship, 'ferry', site.ship.heading, site.ship.seed, false);
+  drawShip(ship, 'ferry', site.ship.heading, FERRY_TUNING.paint, false);
   layer.add(ship);
   if (!reduced) scene.tweens.add({ targets: ship, y: at.y + 1.6 * ART_SCALE, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   if (site.pier !== undefined) {

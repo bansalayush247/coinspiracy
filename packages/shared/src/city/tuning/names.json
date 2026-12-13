@@ -16,6 +16,7 @@
     "shop:hats": ["{surname} Hatters", "The {adj} Brim", "{surname}'s Hat Box", "Caps & Crowns {surname}"],
     "shop:surf": ["{surname} Surf Co.", "The {adj} Wave", "{surname} Boardworks", "Breakline {surname}"],
     "shop:cafe": ["Café {surname}", "The {adj} Kettle", "{surname}'s Corner Café", "The {adj} Cup"],
+    "shop:gullmoor": ["Gullmoor Salvage"],
     "house": ["{n} {street}"],
     "mansion": ["{surname} House", "The {adj} House", "{surname} Villa"],
     "office": ["{surname} Shipping Co.", "{surname} & {surname2}, Notaries", "{adj} Gate Couriers", "{surname} Ledger House", "{surname} Insurance", "{surname} & {surname2} Trading"],

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { type Browser, type Page } from 'playwright-core';
 import { createGameServer } from '../apps/server/src/app.js';
 import type { CityRoom } from '../apps/server/src/city/CityRoom.js';
-import { BUILDING_DOORS, CITY_MAP, DOOR_TUNING, HOMES_TUNING, LOCKED_DOORS, buildingName, friendOf, PUNCH_COOLDOWN_MS, ROUGH_STREETS, VAULT_DOOR, districtAt, layoutFor, shopTradeOf, toWorld } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, CITY_MAP, DOOR_TUNING, HOMES_TUNING, LOCKED_DOORS, buildingName, friendOf, PUNCH_COOLDOWN_MS, ROUGH_STREETS, SALVAGE_SHOP, VAULT_DOOR, districtAt, layoutFor, shopTradeOf, toWorld } from '@byzantine-council/shared/city';
 import { canStand } from '@byzantine-council/shared/pathfinding';
 import { MemoryProfileStore, type ProfileData } from '../apps/server/src/profile/store.js';
 import { profileIdFromCookieHeader } from '../apps/server/src/profile/session.js';
@@ -113,6 +113,7 @@ async function main(): Promise<void> {
         ['shop', 'shop', shops[0]],
         ['shop', 'shop-cafe', shops.find((d) => shopTradeOf(d.building.seed) === 'cafe')],
         ['shop', 'shop-barber', shops.find((d) => shopTradeOf(d.building.seed) === 'barber')],
+        ['shop', 'gullmoor-salvage', shops.find((d) => d.building.seed === SALVAGE_SHOP.seed)],
         ['electronics', 'electronics', BUILDING_DOORS.find((d) => d.room === 'electronics')],
         ['mintHall', 'mint-hall', BUILDING_DOORS.find((d) => d.room === 'mintHall')],
         ['exchange', 'exchange', BUILDING_DOORS.find((d) => d.room === 'exchange')],

@@ -18,8 +18,11 @@ import {
   paintCoastalWaterTile,
   seabedRipple,
 } from '../game/shorePaint.js';
+import { drawSalvageShed } from './scrapyardArt.js';
 import { drawHospital, drawOffice, drawResidence, drawShopAwning, drawStorefront } from './streetArchitecture.js';
 import { CITY_SAND, CITY_WET_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach, shallowsShoreDistance } from './cityBeach.js';
+import { drawGatehouse } from './gatehouseArt.js';
+import { paintTipDetail, paintTipGround, paintTipTile, tipGroundAt, tipGroundColor } from './gullmoorGround.js';
 import { coastEdge, coastTileCorners, coastTileOutline, coastWater as isWater, type CoastCorner } from './cityCoast.js';
 import {
   FERRY_LANDING,
@@ -56,11 +59,11 @@ const PAVEMENT: Readonly<Record<DistrictId, number>> = {
   shallows: 0xead8a8,
 };
 const ASPHALT = 0x524d5a;
-const DIRT = 0x9a8060;
 const PLANKS = 0xb98555;
 const GRASS_COLOR = 0x84ae5d;
+// Gullmoor has no lawns: its odd green tile is paving the moor has crept over.
 const parkGround = (t: string, c: number, r: number): boolean =>
-  t === ',' || (t === 'T' && [at(c - 1, r), at(c + 1, r), at(c, r - 1), at(c, r + 1)].includes(','));
+  districtAt({ x: c, y: r })?.id !== 'gullmoor' && (t === ',' || (t === 'T' && [at(c - 1, r), at(c + 1, r), at(c, r - 1), at(c, r + 1)].includes(',')));
 const pavementColor = (c: number, r: number): number =>
   PAVEMENT[districtAt({ x: c + 0.5, y: r + 0.5 })?.id ?? 'saltmarket'];
 
@@ -68,8 +71,7 @@ export function cityGroundColor(t: string, c: number, r: number): number {
   if (citySandAt(c, r, t)) return CITY_SAND;
   if (t === '=') return PLANKS;
   if (t === ':') return ASPHALT;
-  if (t === 'd' || t === 'M') return DIRT;
-  return parkGround(t, c, r) ? GRASS_COLOR : pavementColor(c, r);
+  return tipGroundColor(c, r) ?? (parkGround(t, c, r) ? GRASS_COLOR : pavementColor(c, r));
 }
 
 // Screen rectangle of a chunk's ground, in world pixels.
@@ -106,8 +108,9 @@ export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: 
   ctx.clip();
   seaUnderWater(ctx, sea, c0, r0);
   for (let r = r0 - 1; r <= r0 + CHUNK; r++) {
-    for (let c = c0 - 1; c <= c0 + CHUNK; c++) paintTile(ctx, c, r);
+    for (let c = c0 - 1; c <= c0 + CHUNK; c++) if (tipGroundAt(c, r) !== 'floor' || isWater(at(c, r))) paintTile(ctx, c, r);
   }
+  paintTipGround(ctx, c0, r0);
   for (let r = r0 - 1; r <= r0 + CHUNK; r++) {
     for (let c = c0 - 1; c <= c0 + CHUNK; c++) {
       for (const corner of coastTileCorners(c, r)) paintCoastCorner(ctx, sea, corner);
@@ -120,6 +123,7 @@ export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: 
   paintWaterfrontSand(ctx, c0 - 1, r0 - 1, CHUNK + 2);
   paintHarborTimber(ctx, c0 - 1, r0 - 1, CHUNK + 2);
   paintBridgesPass(ctx, c0, r0);
+  paintTipDetail(ctx, c0, r0);
   if (quality.current !== 'low') {
     ctx.save();
     ctx.beginPath();
@@ -563,35 +567,8 @@ function paintSurface(ctx: Ctx, t: string, c: number, r: number, sand: boolean):
     paintGrass(ctx, c, r, rand);
     return;
   }
-  if (t === 'd' || t === 'M') {
-    tile(jitter(DIRT, rand, 0.06));
-    // Soft compacted gravel patches and pebbles.
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(72,56,42,0.14)' : 'rgba(218,200,172,0.14)';
-      ctx.beginPath();
-      ctx.ellipse(c + 0.15 + rand() * 0.7, r + 0.15 + rand() * 0.7, 0.14 + rand() * 0.14, 0.08 + rand() * 0.08, rand() * Math.PI, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (let i = 0; i < 12; i++) {
-      ctx.fillStyle = rand() > 0.45 ? 'rgba(65,50,38,0.3)' : 'rgba(226,208,176,0.24)';
-      ctx.beginPath();
-      ctx.arc(c + rand(), r + rand(), 0.018 + rand() * 0.014, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Subtle worn wheel ruts across the yard.
-    if ((c + r) % 4 === 0) {
-      ctx.strokeStyle = 'rgba(64,48,34,0.15)';
-      ctx.lineWidth = 0.055;
-      ctx.beginPath();
-      ctx.moveTo(c, r + 0.34);
-      ctx.quadraticCurveTo(c + 0.5, r + 0.31, c + 1, r + 0.34);
-      ctx.moveTo(c, r + 0.66);
-      ctx.quadraticCurveTo(c + 0.5, r + 0.63, c + 1, r + 0.66);
-      ctx.stroke();
-    }
-    return;
-  }
-  paintPavement(ctx, c, r, rand, pavementColor(c, r));
+  if (tipGroundAt(c, r) === 'floor' || t === 'd') paintTipTile(ctx, c, r);
+  else paintPavement(ctx, c, r, rand, pavementColor(c, r));
 }
 
 function paintCitySand(ctx: Ctx, c: number, r: number, rand: () => number): void {
@@ -634,7 +611,7 @@ function paintPavement(ctx: Ctx, c: number, r: number, rand: () => number, base:
 function isPavement(c: number, r: number): boolean {
   if (seafrontColumn(c)?.deck === r || (isShallowsBeach(c, r) && at(c, r) !== '=')) return false;
   const t = surfaceAt(c, r);
-  return !isWater(t) && !citySandAt(c, r, t) && t !== '=' && t !== ':' && t !== 'd' && t !== 'M' && !parkGround(t, c, r);
+  return !isWater(t) && !citySandAt(c, r, t) && t !== '=' && t !== ':' && tipGroundAt(c, r) !== 'floor' && !parkGround(t, c, r);
 }
 
 
@@ -945,6 +922,8 @@ function paintShadows(ctx: Ctx, c0: number, r0: number): void {
   const reach = SHADOW.maxTiles + 1;
   for (const bld of CITY_BUILDINGS) {
     const { box } = bld;
+    // The gatehouse is a fenced lot of small things, which throw their own.
+    if (bld.kind === 'gatehouse') continue;
     if (box.c1 < c0 - reach || box.c0 > c0 + CHUNK || box.r1 < r0 - reach || box.r0 > r0 + CHUNK) continue;
     const len = Math.min(SHADOW.maxTiles, bld.height * SHADOW.perHeight);
     const dx = SHADOW.dirX * len;
@@ -1362,46 +1341,15 @@ export function drawBuilding(g: G, b: CityBuilding): void {
       drawResidence(g, b, { x0: x0 + 0.1, y0: y0 + 0.1, x1: x1 - 0.1, y1: y1 - 0.1 }, wall, roof);
       drawFacadeDoor(g, b);
       return;
-    case 'gatehouse': {
-      const gx0 = x0 + 0.9;
-      const gy0 = y0 + 0.9;
-      const gx1 = x0 + 3.1;
-      const gy1 = y0 + 3.1;
-      // Stone plinth & warm brick watchman cabin.
-      prism(g, gx0 - 0.06, gy0 - 0.06, gx1 + 0.06, gy1 + 0.06, 0, 10, 0x746d66);
-      prism(g, gx0, gy0, gx1, gy1, 10, b.height, 0x9b8c7a);
-      // Warm-lit watchman window and timber cabin door.
-      fan(g, 0x4d3b31, [P(gx0 + 0.35, gy1 + 0.02, 10), P(gx0 + 0.95, gy1 + 0.02, 10), P(gx0 + 0.95, gy1 + 0.02, 54), P(gx0 + 0.35, gy1 + 0.02, 54)]);
-      fan(g, 0x6b503e, [P(gx0 + 0.42, gy1 + 0.03, 12), P(gx0 + 0.88, gy1 + 0.03, 12), P(gx0 + 0.88, gy1 + 0.03, 51), P(gx0 + 0.42, gy1 + 0.03, 51)]);
-      fan(g, 0x434d59, [P(gx0 + 1.2, gy1 + 0.02, 24), P(gx0 + 1.88, gy1 + 0.02, 24), P(gx0 + 1.88, gy1 + 0.02, 50), P(gx0 + 1.2, gy1 + 0.02, 50)]);
-      fan(g, 0xffd27a, [P(gx0 + 1.26, gy1 + 0.03, 27), P(gx0 + 1.82, gy1 + 0.03, 27), P(gx0 + 1.82, gy1 + 0.03, 47), P(gx0 + 1.26, gy1 + 0.03, 47)], 0.92);
-      // Pitched corrugated metal roof with overhanging eaves.
-      const gcy = (gy0 + gy1) / 2;
-      const gr = 24;
-      fan(g, shade(0x5d676f, 0.22), [P(gx0 - 0.16, gy0 - 0.16, b.height), P(gx1 + 0.16, gy0 - 0.16, b.height), P(gx1 + 0.16, gcy, b.height + gr), P(gx0 - 0.16, gcy, b.height + gr)]);
-      fan(g, 0x877868, [P(gx1, gy0, b.height), P(gx1, gy1, b.height), P(gx1, gcy, b.height + gr)]);
-      fan(g, lit(0x5d676f, 0.12), [P(gx0 - 0.16, gy1 + 0.16, b.height), P(gx1 + 0.16, gy1 + 0.16, b.height), P(gx1 + 0.16, gcy, b.height + gr), P(gx0 - 0.16, gcy, b.height + gr)]);
-      // Weighbridge barrier post & striped arm at the yard edge.
-      prism(g, gx1 + 0.15, gy1 - 0.15, gx1 + 0.32, gy1 + 0.02, 0, 30, 0xd8a33a);
-      const b0 = P(gx1 + 0.24, gy1 - 0.06, 26);
-      const b1 = P(gx1 + 1.35, gy1 - 0.06, 26);
-      g.lineStyle(4 * ART_SCALE, 0xd64b3a, 1);
-      g.lineBetween(b0.x, b0.y, b1.x, b1.y);
-      g.lineStyle(4 * ART_SCALE, 0xf6f0e4, 1);
-      g.lineBetween((b0.x + b1.x) * 0.5, (b0.y + b1.y) * 0.5, b1.x, b1.y);
-      // Timber-framed Gullmoor signboard on two posts.
-      const sx = x1 - 0.35;
-      const sy = (y0 + y1) / 2;
-      prism(g, sx - 0.32, sy - 0.04, sx - 0.24, sy + 0.04, 0, 52, 0x5c3e2c);
-      prism(g, sx + 0.24, sy - 0.04, sx + 0.32, sy + 0.04, 0, 52, 0x5c3e2c);
-      const s = P(sx, sy, 48);
-      g.fillStyle(0x4a3224, 1);
-      g.fillRoundedRect(s.x - 40 * ART_SCALE, s.y - 12 * ART_SCALE, 80 * ART_SCALE, 20 * ART_SCALE, 3 * ART_SCALE);
-      g.fillStyle(0xe2b857, 1);
-      g.fillRoundedRect(s.x - 37 * ART_SCALE, s.y - 9 * ART_SCALE, 74 * ART_SCALE, 14 * ART_SCALE, 2 * ART_SCALE);
+    case 'gatehouse':
+      drawGatehouse(g, box);
       return;
-    }
     case 'shop':
+      if (b.district === 'gullmoor') {
+        drawSalvageShed(g, b, x0, y0, x1, y1);
+        drawFacadeDoor(g, b);
+        return;
+      }
       drawStorefront(g, b, { x0, y0, x1, y1 }, wall, roof);
       drawFacadeDoor(g, b);
       drawShopAwning(g, b, { x0, y0, x1, y1 });
@@ -2265,49 +2213,6 @@ export function drawContainer(g: G, c: number, r: number, seed: number): void {
     const a = P(c + 0.05 + i * 0.15, r + 0.9, 2);
     const e = P(c + 0.05 + i * 0.15, r + 0.9, 34);
     g.lineBetween(a.x, a.y, e.x, e.y);
-  }
-}
-
-// A heap of rubbish bags, weathered crates, and scrap at the tip.
-export function drawMound(g: G, c: number, r: number, seed: number): void {
-  const rand = rng(seed);
-  const foot = P(c + 0.5, r + 0.62);
-  // Grounded contact shadow.
-  g.fillStyle(0x28211b, 0.28);
-  g.fillEllipse(foot.x, foot.y + 4 * ART_SCALE, 68 * ART_SCALE, 28 * ART_SCALE);
-  // Base earth & scrap heap.
-  const baseTone = [0x6a5b4a, 0x5c5045, 0x736352][seed % 3] ?? 0x6a5b4a;
-  g.fillStyle(baseTone, 1);
-  g.fillEllipse(foot.x, foot.y - 4 * ART_SCALE, 58 * ART_SCALE, 26 * ART_SCALE);
-  // Tied bin bags with subtle highlight folds.
-  const bags = [0x343840, 0x2b3e36, 0x453d4a, 0x3b444e];
-  for (let i = 0; i < 6; i++) {
-    const bx = foot.x + (rand() - 0.5) * 40 * ART_SCALE;
-    const by = foot.y - (6 + rand() * 22) * ART_SCALE;
-    const rw = (14 + rand() * 10) * ART_SCALE;
-    const rh = (10 + rand() * 7) * ART_SCALE;
-    const col = bags[Math.floor(rand() * bags.length)] ?? 0x343840;
-    g.fillStyle(col, 1);
-    g.fillEllipse(bx, by, rw, rh);
-    g.fillStyle(lit(col, 0.25), 0.55);
-    g.fillEllipse(bx - rw * 0.16, by - rh * 0.2, rw * 0.42, rh * 0.3);
-  }
-  // Weathered wooden crate / scrap plank accent.
-  const cx = foot.x + (seed % 2 === 0 ? -12 : 10) * ART_SCALE;
-  const cy = foot.y - 10 * ART_SCALE;
-  g.fillStyle(0x8a6442, 1);
-  g.fillRect(cx - 8 * ART_SCALE, cy - 7 * ART_SCALE, 16 * ART_SCALE, 11 * ART_SCALE);
-  g.lineStyle(1 * ART_SCALE, 0x573d26, 0.85);
-  g.strokeRect(cx - 8 * ART_SCALE, cy - 7 * ART_SCALE, 16 * ART_SCALE, 11 * ART_SCALE);
-  // Crisp white sack and perched seagull.
-  g.fillStyle(0xf2ede2, 1);
-  g.fillEllipse(foot.x + 8 * ART_SCALE, foot.y - 22 * ART_SCALE, 15 * ART_SCALE, 10 * ART_SCALE);
-  if (seed % 3 === 0) {
-    g.fillStyle(0xffffff, 1);
-    g.fillEllipse(foot.x - 6 * ART_SCALE, foot.y - 36 * ART_SCALE, 10 * ART_SCALE, 6 * ART_SCALE);
-    g.fillCircle(foot.x - 10 * ART_SCALE, foot.y - 39 * ART_SCALE, 3.2 * ART_SCALE);
-    g.fillStyle(0xf09c42, 1);
-    g.fillTriangle(foot.x - 13 * ART_SCALE, foot.y - 39 * ART_SCALE, foot.x - 18 * ART_SCALE, foot.y - 38 * ART_SCALE, foot.x - 13 * ART_SCALE, foot.y - 37 * ART_SCALE);
   }
 }
 

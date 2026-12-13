@@ -2,6 +2,7 @@
 // folding off its sides, spray at the bow, smoke from the funnel, and the gulls that follow it.
 import type Phaser from 'phaser';
 import type { Vec2 } from '@byzantine-council/shared';
+import { drawFlyingGull } from '../game/gullArt.js';
 import { P } from '../beach/beachArt.js';
 import { SHIP_HULLS, type ShipHeading } from '../city/shipArt.js';
 import { ART_SCALE } from '../game/iso.js';
@@ -308,7 +309,7 @@ export class ShipMotion {
       const a = t * (0.34 + i * 0.07) + i * 2.3;
       const at = this.#spot(pose, -this.#length * 0.5 + Math.cos(a) * (2.6 + i * 0.8), Math.sin(a) * (2.3 + i * 0.7), 96 + i * 20 + Math.sin(t * 0.9 + i) * 8);
       const beat = Math.sin(t * 0.7 + i * 1.9) > 0.1 ? Math.sin(t * 11 + i) * 0.75 : 0.28;
-      drawGull(this.#over, at.x, at.y, (11 - i) * S, beat, -Math.sin(a) >= 0 ? 1 : -1);
+      drawFlyingGull(this.#over, at.x, at.y, (11 - i) * S, beat, -Math.sin(a) >= 0 ? 1 : -1);
     }
   }
 }
@@ -327,23 +328,4 @@ function blade(g: G, a: { x: number; y: number }, b: { x: number; y: number }, t
     const q = rim[i + 1];
     if (p !== undefined && q !== undefined) g.fillTriangle(a.x, a.y, p.x, p.y, q.x, q.y);
   }
-}
-
-// One gull with wings `span` pixels long each, raised by `beat` (-1 down, 1 up), facing `dir`.
-function drawGull(g: G, x: number, y: number, span: number, beat: number, dir: number): void {
-  for (const side of [-1, 1]) {
-    const elbow = { x: x + side * span * 0.46, y: y - span * (0.16 + beat * 0.34) };
-    const tip = { x: x + side * span, y: y - span * (0.02 + beat * 0.5) };
-    const root = span * 0.15;
-    g.fillStyle(side === dir ? 0xf6f4ee : 0xdde3e8, 1);
-    g.fillTriangle(x, y - root, elbow.x, elbow.y - root * 0.5, elbow.x, elbow.y + root);
-    g.fillTriangle(x, y - root, elbow.x, elbow.y + root, x, y + root);
-    g.fillTriangle(elbow.x, elbow.y - root * 0.5, tip.x, tip.y, elbow.x, elbow.y + root);
-    g.fillStyle(0x4b5560, 1);
-    g.fillTriangle(tip.x, tip.y, tip.x - side * span * 0.17, tip.y - span * 0.03 + beat * span * 0.08, tip.x - side * span * 0.17, tip.y + span * 0.06 + beat * span * 0.08);
-  }
-  g.fillStyle(0xfaf8f2, 1);
-  g.fillEllipse(x + dir * span * 0.06, y, span * 0.5, span * 0.2, 12);
-  g.fillStyle(0xf0a640, 1);
-  g.fillTriangle(x + dir * span * 0.3, y - span * 0.04, x + dir * span * 0.3, y + span * 0.05, x + dir * span * 0.42, y + span * 0.02);
 }

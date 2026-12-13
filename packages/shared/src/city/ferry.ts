@@ -20,7 +20,7 @@ const Point = z.strictObject({ x: z.number(), y: z.number() });
 const StopSchema = z.strictObject({
   at: Point,
   arrive: Point,
-  ship: z.strictObject({ x: z.number(), y: z.number(), heading: z.enum(['n', 's', 'e', 'w']), seed: z.int().min(0).max(1_000_000) }),
+  ship: z.strictObject({ x: z.number(), y: z.number(), heading: z.enum(['n', 's', 'e', 'w']) }),
   sign: Point,
 });
 
@@ -32,6 +32,7 @@ export const FerryTuningSchema = z.strictObject({
   reducedMs: z.int().min(300).max(6_000),
   landMs: z.int().min(0).max(3_000),
   sail: z.strictObject({ legTiles: z.number().min(4).max(20), shipScale: z.number().min(1).max(4), mistShare: z.number().min(0.02).max(0.2) }),
+  paint: z.int().min(0).max(1_000_000),
   hull: z.strictObject({ length: z.number().positive().max(8), beam: z.number().positive().max(4) }),
   stops: z.strictObject({ city: StopSchema, beach: StopSchema }),
 });

@@ -98,7 +98,8 @@ export function seafrontBeachDistance(x: number, y: number): number {
   let best = 99;
   const shoreY = seafrontShoreY(x);
   if (shoreY !== undefined) {
-    best = Math.min(best, Math.max(0, y - shoreY));
+    // Only the sea off this shore counts: the same columns also meet the sea at the city's far north edge.
+    if (y > shoreY - 10) best = Math.min(best, Math.max(0, y - shoreY));
   }
   if (x <= START + 3 && y >= 88 && y <= 100) {
     for (let i = 0; i < WEST_HEADLAND_EDGE.length - 1; i++) {

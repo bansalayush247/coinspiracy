@@ -41,7 +41,7 @@ export const ISLAND_JETTY = Object.freeze({
   pier: Object.freeze({ left: 19.35, top: 31.4, width: 1.3, height: 4.9 }),
   at: Object.freeze({ x: 20, y: 35.4 }),
   arrive: Object.freeze({ x: 20, y: 33.2 }),
-  ship: Object.freeze({ x: 21.25, y: 35.3, heading: 's' as const, seed: 7 }),
+  ship: Object.freeze({ x: 21.25, y: 35.3, heading: 's' as const }),
   sign: Object.freeze({ x: 18.7, y: 31.9 }),
 });
 

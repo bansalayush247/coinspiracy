@@ -5,7 +5,7 @@ import { PLAYER_RADIUS, TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-counc
 import { canStand } from '@byzantine-council/shared/pathfinding';
 import { BUILDING_DOORS, INTERIOR_ORIGIN, LOCKED_DOORS, doorBySeed, frontDoorBySeed, layoutFor, roomMap, type RoomSpot } from '@byzantine-council/shared/city';
 import { carBlockedByMap, carsBlockCar, pushClear, touchesCar, type CarBody, type CarPose, type CrowdBody } from '@byzantine-council/shared/city';
-import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, MAX_HEALTH, VAULT_DOOR, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
+import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, MAX_HEALTH, SCRAP, VAULT_DOOR, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
 import type { Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
 import { TalkBubble } from '../game/bubbles.js';
@@ -31,7 +31,10 @@ import { CAR_COLORS, Traffic } from './traffic.js';
 import { drawFerryDock } from '../ferry/ferryDock.js';
 import { addBridgePropsForTile } from '../game/bridgeArt.js';
 import { Surf } from './surf.js';
-import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawFlowerBed, drawMound, drawStreetLamp, drawStreetMarkings, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
+import { tipOwns, tipPieces } from './gullmoorArt.js';
+import { drawShoreRocks, drawTipVerge } from './gullmoorGround.js';
+import { TipLife } from './gullmoorLife.js';
+import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawFlowerBed, drawStreetLamp, drawStreetMarkings, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
 import { addOcean, fitOcean } from '../game/ocean.js';
 import { shadowScale, startJump, stepHop } from '../game/jump.js';
@@ -157,31 +160,34 @@ const CULL_MARGIN = 320;
 
 const CORNER = 1.5;
 
-// Buildings by every chunk they touch (indexed cy * CHUNK_COLS + cx), for depth checks near the player.
+// Buildings and Gullmoor's larger scrap by every chunk they touch (indexed cy * CHUNK_COLS + cx), for depth checks near the player.
 const CHUNK_COLS = Math.ceil((CITY_WIDTH + 6) / CHUNK);
-const BUILDINGS_BY_CHUNK: CityBuilding[][] = [];
-for (const b of CITY_BUILDINGS) {
-  for (let cy = Math.floor(Math.max(0, b.box.r0 - CORNER) / CHUNK); cy <= Math.floor((b.box.r1 + 5) / CHUNK); cy++) {
-    for (let cx = Math.floor(Math.max(0, b.box.c0 - CORNER) / CHUNK); cx <= Math.floor((b.box.c1 + 5) / CHUNK); cx++) {
-      (BUILDINGS_BY_CHUNK[cy * CHUNK_COLS + cx] ??= []).push(b);
+const SOLIDS_BY_CHUNK: CityBuilding['box'][][] = [];
+for (const box of [...CITY_BUILDINGS.map((b) => b.box), ...SCRAP.map((s) => s.box).filter((b) => b.c1 > b.c0 || b.r1 > b.r0)]) {
+  for (let cy = Math.floor(Math.max(0, box.r0 - CORNER) / CHUNK); cy <= Math.floor((box.r1 + 5) / CHUNK); cy++) {
+    for (let cx = Math.floor(Math.max(0, box.c0 - CORNER) / CHUNK); cx <= Math.floor((box.c1 + 5) / CHUNK); cx++) {
+      (SOLIDS_BY_CHUNK[cy * CHUNK_COLS + cx] ??= []).push(box);
     }
   }
 }
-const NO_BUILDINGS: readonly CityBuilding[] = [];
+const NO_SOLIDS: readonly CityBuilding['box'][] = [];
+// Keeps the order of things lifted over the same wall, without lifting any of them past what stands in front of it.
+const KEEP_ORDER = 1e-4;
 
 // Depth that keeps something standing in front of a big building drawn over it: the plain painter's order
 // only compares one point per footprint, which a wide building gets wrong along its front faces.
 export function sortDepth(x: number, y: number): number {
-  let d = isoDepth(x, y);
+  const plain = isoDepth(x, y);
+  let d = plain;
   const cx = Math.floor(x / CHUNK);
   const cy = Math.floor(y / CHUNK);
-  const list = cx >= 0 && cy >= 0 && cx < CHUNK_COLS ? (BUILDINGS_BY_CHUNK[cy * CHUNK_COLS + cx] ?? NO_BUILDINGS) : NO_BUILDINGS;
-  for (const b of list) {
-    const { c0, r0, c1, r1 } = b.box;
+  const list = cx >= 0 && cy >= 0 && cx < CHUNK_COLS ? (SOLIDS_BY_CHUNK[cy * CHUNK_COLS + cx] ?? NO_SOLIDS) : NO_SOLIDS;
+  for (const box of list) {
+    const { c0, r0, c1, r1 } = box;
     // A margin past each front corner, so someone walking round it is not cut in half by the wall.
     const southOf = x >= c0 - CORNER && x <= c1 + 1 && y >= r1 + 1 && y <= r1 + 5;
     const eastOf = y >= r0 - CORNER && y <= r1 + 1 && x >= c1 + 1 && x <= c1 + 5;
-    if (southOf || eastOf) d = Math.max(d, buildingFront(b.box) * (TILE_H / 2) + 1);
+    if (southOf || eastOf) d = Math.max(d, buildingFront(box) * (TILE_H / 2) + 1 + plain * KEEP_ORDER);
   }
   return d;
 }
@@ -217,6 +223,7 @@ export class CityScene extends Phaser.Scene {
   #townsfolk: Townsfolk | null = null;
   #mission: MissionView | null = null;
   #traffic: Traffic | null = null;
+  #tip: TipLife | null = null;
   #reduced = false;
   #myId: string | null = null;
   // This client's own look while a change is shown before the server has it, and the last look the server sent.
@@ -272,6 +279,7 @@ export class CityScene extends Phaser.Scene {
     this.#vaultMark();
     this.#mission = data?.mission === true ? new MissionView(this, this.#entities, this.#names, sortDepth, this.#reduced) : null;
     this.#traffic = new Traffic(this, this.#entities, sortDepth, this.#reduced, this.#mission === null ? 44 : 12);
+    this.#tip = new TipLife(this, this.#entities, sortDepth, this.#reduced, this.#mission !== null);
     if (this.#mission === null) drawFerryDock(this, this.#entities, 'city', sortDepth, this.#reduced);
     // A few townsfolk wander between the city's squares and stalls; on a story night the streets are empty.
     const spots = [
@@ -297,6 +305,8 @@ export class CityScene extends Phaser.Scene {
       this.#mission = null;
       this.#traffic?.destroy();
       this.#traffic = null;
+      this.#tip?.destroy();
+      this.#tip = null;
     });
   }
 
@@ -765,6 +775,7 @@ export class CityScene extends Phaser.Scene {
     cars.length = 0;
     for (const c of this.#cars.values()) cars.push({ x: c.pos.x, y: c.pos.y, heading: c.heading });
     this.#traffic?.update(time, delta, people, sees, cars);
+    if (this.#inside === 0) this.#tip?.update(time, delta, people, this.cameras.main.worldView);
     this.#mission?.update(time, delta, (this.#myId === null ? undefined : this.#avatars.get(this.#myId))?.pos ?? eye);
     this.#updateSigns(time, eye);
     const k = lerpFactor(0.12, delta);
@@ -902,7 +913,7 @@ export class CityScene extends Phaser.Scene {
     };
     // A building belongs to the chunk holding its front corner, so it is drawn exactly once.
     for (const b of CITY_BUILDINGS) {
-      if (Math.floor(b.box.c1 / CHUNK) !== cx || Math.floor(b.box.r1 / CHUNK) !== cy) continue;
+      if (Math.floor(b.box.c1 / CHUNK) !== cx || Math.floor(b.box.r1 / CHUNK) !== cy || b.kind === 'gatehouse') continue;
       const depth = buildingFront(b.box) * (TILE_H / 2);
       const g = add(depth, (gr) => {
         drawBuilding(gr, b);
@@ -933,6 +944,7 @@ export class CityScene extends Phaser.Scene {
     for (let r = cy * CHUNK; r < (cy + 1) * CHUNK; r++) {
       for (let c = cx * CHUNK; c < (cx + 1) * CHUNK; c++) {
         const t = tileAt(CITY_MAP, c, r);
+        if (tipOwns(c, r)) continue;
         const depth = sortDepth(c + 0.5, r + 0.5);
         const seed = c * 31 + r * 17;
         const foot = worldToScreen(c + 0.5, r + 0.5);
@@ -955,10 +967,6 @@ export class CityScene extends Phaser.Scene {
           prop(add(depth, (g) => {
             drawContainer(g, c, r, seed);
           }), 34, 90);
-        } else if (t === 'M') {
-          prop(add(depth, (g) => {
-            drawMound(g, c, r, seed);
-          }), 42, 56);
         } else if (t === '=' && (!isSeafrontDeck(c, r) || seafrontColumn(c)?.bridge === true)) {
           addBridgePropsForTile(
             this,
@@ -978,6 +986,15 @@ export class CityScene extends Phaser.Scene {
           );
         }
       }
+    }
+    for (const piece of tipPieces(cx, cy, sortDepth)) {
+      const g = add(piece.depth, piece.draw);
+      const { left, right, top, bottom, depth, faded } = piece;
+      boxes.push({ g, left, right, top, bottom });
+      if (faded === null) continue;
+      const wall: Wall = { g, left, right, top, bottom, depth, faded };
+      walls.push(wall);
+      this.#walls.add(wall);
     }
     // Kerbs and road paint lie on the ground, under everything that stands on it.
     const street = new Phaser.GameObjects.Graphics(this);
@@ -1000,6 +1017,14 @@ export class CityScene extends Phaser.Scene {
       this.#entities.add(beds);
       props.push(beds);
     } else beds.destroy();
+    for (const [draw, depth] of [[drawShoreRocks, -1.4], [drawTipVerge, -1.2]] as const) {
+      const g = new Phaser.GameObjects.Graphics(this);
+      if (draw(g, cx, cy)) {
+        g.setDepth(depth);
+        this.#entities.add(g);
+        props.push(g);
+      } else g.destroy();
+    }
     this.#chunks.set(key, { ground, walls, key: painted.key, props, boxes });
   }
 

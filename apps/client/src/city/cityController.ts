@@ -1,6 +1,8 @@
 // Runs a visit to Port Concord: the city room, the HUD, the minimap and district arrivals.
 import { Callbacks } from '@colyseus/sdk';
+import { cssColor, shade } from '../game/palette.js';
 import { renderDriverView } from './driverView.js';
+import { tipGroundColor } from './gullmoorGround.js';
 import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
@@ -88,7 +90,7 @@ const ZONE_LABELS: Readonly<Record<Zone, readonly [PlainKey, PlainKey | null]>> 
 };
 
 const MAP_COLORS: Readonly<Record<string, string>> = {
-  '~': '#2b6a8a', '#': '#1d4a66', ':': '#5a5462', '=': '#b8845a', ',': '#8fb86a', d: '#9a8060', M: '#6a5a48',
+  '~': '#2b6a8a', '#': '#1d4a66', ':': '#5a5462', '=': '#b8845a', ',': '#8fb86a',
   B: '#e9d9c4', T: '#4f8a4e', L: '#d2c8bc', C: '#c0503a', '.': '#cfc4b6',
 };
 
@@ -168,6 +170,8 @@ export class CityController {
   onToast: (text: string) => void = () => undefined;
   onProfile: (p: ProfileSummary) => void = () => undefined;
   onFerry: () => void = () => undefined;
+  /** Told how this guardian looked as they leave. */
+  onLook: (look: FerryLook) => void = () => undefined;
   onWardrobe: () => void = () => undefined;
   /** Opens the Chronicle; false if there is no chapter to read yet. */
   onChronicle: () => boolean = () => false;
@@ -404,6 +408,8 @@ export class CityController {
 
   #exit(): void {
     if (this.#room === null) return;
+    const look = this.ferryLook();
+    if (look !== null) this.onLook(look);
     this.#room = null;
     window.clearInterval(this.#poll);
     this.#rough = null;
@@ -1083,7 +1089,8 @@ export function paintMinimap(canvas: HTMLCanvasElement): void {
   for (let r = 0; r < CITY_HEIGHT; r++) {
     const row = CITY_MAP.rows[r] ?? '';
     for (let c = 0; c < CITY_WIDTH; c++) {
-      ctx.fillStyle = MAP_COLORS[row[c] ?? '#'] ?? '#cfc4b6';
+      const tip = row[c] === '~' || row[c] === 'B' ? null : tipGroundColor(c, r);
+      ctx.fillStyle = tip === null ? (MAP_COLORS[row[c] ?? '#'] ?? '#cfc4b6') : cssColor('MSC'.includes(row[c] ?? '') ? shade(tip, 0.3) : tip);
       ctx.fillRect(mapX(c, r) - 1, mapY(c, r), 2, 1);
       if (CITY_WALKABLE.includes(row[c] ?? '#') && isRough({ x: c + 0.5, y: r + 0.5 })) {
         ctx.fillStyle = 'rgba(255, 90, 60, 0.35)';

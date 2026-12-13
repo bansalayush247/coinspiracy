@@ -1,5 +1,6 @@
 // What stands where on the explorer islands, and which of it is solid. Data only, so the art, the walking and the tests
 // all read the same layout.
+import { TILE_H, TILE_W } from '../game/iso.js';
 import { ISLAND_JETTY, ISLAND_WALLS, PREVIEW_ISLAND, walkableOnIsland, type PreviewIslandId } from './islandObjectives.js';
 
 /** A position in world tiles. */
@@ -39,6 +40,9 @@ const { center: CENTER, drawRadius: DRAW_RADIUS } = PREVIEW_ISLAND;
 export const GATE_PIER = 0.18;
 const PIER_SOLID = 0.4;
 const SIGN_POST = { reach: 0.42, solid: 0.28 };
+/** The reef's lagoon: its middle in tiles, and the half width and height of its deep water on screen, in pixels. */
+export const REEF_LAGOON = { x: 20, y: 18.2, halfWidth: 505, halfHeight: 175 };
+const STONES = { north: 13.3, south: 23.1, gap: 0.89, reach: 0.4 };
 const SEA_KINDS: ReadonlySet<IslandPropKind> = new Set(['buoy', 'rowboat', 'stack', 'coral', 'hut']);
 
 // How close a guardian may come to the middle of each kind; kinds left out are flat or have a footprint of their own.
@@ -157,7 +161,7 @@ const PROPS: Readonly<Record<PreviewIslandId, readonly IslandProp[]>> = {
   reef: [
     ...greenery('tree', 0x4ea35c, 0xff8fb0, 0xffe36a),
     ...palms([15, 40, 140, 165, 200, 235, 300, 335], 77),
-    at('gate', { x: 17.2, y: 17.2 }, { color: 0x5f8fb5, accent: 0xffe36a, width: 4.2, height: 125, bolt: true }),
+    at('gate', { x: 20, y: 17.2 }, { color: 0x5f8fb5, accent: 0xffe36a, width: 4.2, height: 125, bolt: true }),
     ...([[11.8, 16.4, 0xff718b], [28.2, 17.6, 0xffb15c], [14.2, 22.8, 0xa983ff], [26.2, 23.0, 0x5fd3b0], [20.4, 24.8, 0xff718b]] as const).map(([x, y, color]) => at('coralFan', { x, y }, { color })),
     ...([[9.8, 24.6], [29.8, 24.4], [11.2, 13.2], [29.2, 13.4]] as const).map(([x, y]) => at('rock', { x, y }, { size: 36, color: 0x7c93a0 })),
     at('umbrella', { x: 13, y: 28.8 }, { color: 0xff718b }),
@@ -204,14 +208,38 @@ export function islandSolids(island: PreviewIslandId): readonly Solid[] {
   return SOLIDS[island];
 }
 
-/** True when a guardian may stand at a position: on the island or its jetty, clear of every wall and solid thing. */
+/** True when a guardian may stand at a position: on the island or its jetty, clear of every wall, solid thing and deep water. */
 export function clearOnIsland(point: Spot, island: PreviewIslandId): boolean {
-  return walkableOnIsland(point, island) && SOLIDS[island].every((s) => Math.hypot(point.x - s.x, point.y - s.y) >= s.r - 1e-6);
+  return walkableOnIsland(point, island) && !(island === 'reef' && inDeepLagoon(point)) && SOLIDS[island].every((s) => Math.hypot(point.x - s.x, point.y - s.y) >= s.r - 1e-6);
 }
 
-// Moves a point that lies inside a solid thing straight out to its edge.
+/** The stepping stones that cross the reef's lagoon from shore to shore, south to north. */
+export function lagoonStones(): Spot[] {
+  const stones: Spot[] = [];
+  for (let y = STONES.south; y >= STONES.north; y -= STONES.gap) stones.push({ x: REEF_LAGOON.x, y });
+  return stones;
+}
+
+// How far out from the lagoon's middle a point lies, where 1 is the edge of the deep water.
+function lagoonReach(point: Spot): number {
+  const x = (point.x - point.y - REEF_LAGOON.x + REEF_LAGOON.y) * (TILE_W / 2);
+  const y = (point.x + point.y - REEF_LAGOON.x - REEF_LAGOON.y) * (TILE_H / 2);
+  return Math.hypot(x / REEF_LAGOON.halfWidth, y / REEF_LAGOON.halfHeight);
+}
+
+/** True where the reef's lagoon is too deep to wade and no stepping stone crosses it. */
+export function inDeepLagoon(point: Spot): boolean {
+  return Math.abs(point.x - REEF_LAGOON.x) > STONES.reach && lagoonReach(point) < 1 - 1e-6;
+}
+
+// Moves a point that lies inside a solid thing or in deep water straight out to its edge.
 function pushedOut(point: Spot, island: PreviewIslandId): Spot {
   let { x, y } = point;
+  if (island === 'reef' && inDeepLagoon(point)) {
+    const out = lagoonReach(point);
+    x = REEF_LAGOON.x + (x - REEF_LAGOON.x) / out;
+    y = REEF_LAGOON.y + (y - REEF_LAGOON.y) / out;
+  }
   for (let pass = 0; pass < 2; pass++) {
     for (const s of SOLIDS[island]) {
       const dx = x - s.x;
@@ -230,7 +258,8 @@ export function stepOnIsland(from: Spot, step: Spot, island: PreviewIslandId): S
   for (const [dx, dy] of [[step.x, step.y], [step.x, 0], [0, step.y]] as const) {
     if (dx === 0 && dy === 0) continue;
     const next = pushedOut({ x: from.x + dx, y: from.y + dy }, island);
-    if (clearOnIsland(next, island)) return next;
+    const moved = Math.hypot(next.x - from.x, next.y - from.y);
+    if (moved <= Math.hypot(dx, dy) * 1.5 && clearOnIsland(next, island)) return next;
   }
   return from;
 }

@@ -7,7 +7,7 @@ const at = (c: number, r: number): string => tileAt(CITY_MAP, c, r);
 export const coastWater = (t: string): boolean => t === '~' || t === '#';
 
 const directions = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
-const openGround = new Set(['.', '=', ',', 'd', ':', 'T', 'L']);
+const openGround = new Set(['.', '=', ',', 'd', 'M', 'S', ':', 'T', 'L']);
 const stride = CITY_MAP.width + 1;
 
 interface Quadrant {

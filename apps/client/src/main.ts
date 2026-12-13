@@ -45,6 +45,7 @@ import { Hud, type LobbyInfo, type RosterEntry } from './ui/hud.js';
 import { Menu, type MenuAction } from './ui/menu.js';
 import { bindLanguagePicker, getLocale, initLocale, onLocaleChange, t, type PlainKey } from './i18n/index.js';
 import { preloadStory } from './i18n/story.js';
+import { NO_WEAR } from './game/guardianArt.js';
 import { lookWear } from './game/wear.js';
 import { feedbackWhere } from '@byzantine-council/shared';
 import { FeedbackForm } from './ui/feedback.js';
@@ -507,11 +508,17 @@ class Controller {
     preview.events.once(Phaser.Scenes.Events.CREATE, () => {
       preview.attach(this.#input);
     });
-    this.scene.scene.launch(ISLAND_SCENE_KEY, { island: islandId, rank, byFerry });
+    this.scene.scene.launch(ISLAND_SCENE_KEY, { island: islandId, rank, byFerry, look: this.#myLook() });
     this.scene.scene.sleep();
     audio.setMood(island.mood);
     audio.setSurf(true);
     return true;
+  }
+
+  // The guardian's colours from their last town, wearing what their profile has now.
+  #myLook(): FerryLook {
+    const worn = this.#lastProfile?.look;
+    return { seat: this.#lastLook?.seat ?? 0, wear: worn === undefined ? (this.#lastLook?.wear ?? NO_WEAR) : lookWear(worn) };
   }
 
   // The jetty's "Ferry terminal" button, shown while the guardian stands at the island's ferry.
@@ -604,6 +611,9 @@ class Controller {
       controller.onFerry = () => {
         this.#openTerminal('city');
       };
+      controller.onLook = (look) => {
+        this.#lastLook = look;
+      };
       controller.onWardrobe = () => {
         this.#wardrobe.seat = controller.mySeat();
         this.#wardrobe.open();
@@ -685,6 +695,9 @@ class Controller {
       controller.onFerry = () => {
         this.#openTerminal('beach');
       };
+      controller.onLook = (look) => {
+        this.#lastLook = look;
+      };
       this.#beach = controller;
     }
     this.#beach.setProfile(this.#lastProfile);
@@ -744,9 +757,7 @@ class Controller {
   // Leaves the port the ferry is sailing from, without going back to the map.
   async #leavePort(port: FerryPort): Promise<void> {
     if (port === 'city' || port === 'beach') {
-      const leaving = port === 'city' ? this.#city : this.#beach;
-      this.#lastLook = leaving?.ferryLook() ?? this.#lastLook;
-      await leaving?.leave();
+      await (port === 'city' ? this.#city : this.#beach)?.leave();
       return;
     }
     this.scene.scene.stop(ISLAND_SCENE_KEY);
@@ -762,7 +773,7 @@ class Controller {
     this.#sailing = true;
     document.documentElement.dataset['ferry'] = 'sailing';
     const key = to === 'city' ? CITY_SCENE_KEY : to === 'beach' ? BEACH_SCENE_KEY : ISLAND_SCENE_KEY;
-    const look = isTown(from) ? ((from === 'city' ? this.#city : this.#beach)?.ferryLook() ?? this.#lastLook) : this.#lastLook;
+    const look = (isTown(from) ? (from === 'city' ? this.#city : this.#beach)?.ferryLook() : null) ?? this.#myLook();
     const done = (): void => {
       this.scene.scene.stop(FERRY_SCENE_KEY);
       delete document.documentElement.dataset['ferry'];

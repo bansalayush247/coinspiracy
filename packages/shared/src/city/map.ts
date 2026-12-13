@@ -2,12 +2,13 @@
 // grid, a river, the harbour basin and the Shallows islets. The server and every client build the same map.
 import type { Box } from '../isletMap.js';
 import type { CitadelMap, Vec2 } from '../map.js';
+import { SALVAGE_SHOP, SCRAP, TIP_GROUND } from './gullmoor.js';
 
 export const CITY_WIDTH = 128;
 export const CITY_HEIGHT = 128;
 
 // Legend: # void edge, ~ sea or river, . pavement, : road, , park grass, d dirt, = bridge or pier (all walkable);
-// B building, T tree, L street lamp, C container or crates, M rubbish mound (all blocking).
+// B building, T tree, L street lamp, C container or crates, M rubbish mound, S big scrap (all blocking).
 export const CITY_WALKABLE = Object.freeze(['.', ':', ',', 'd', '=']);
 
 export const DISTRICT_IDS = ['gullmoor', 'mint', 'heights', 'docks', 'council', 'signet', 'saltmarket', 'lowtide', 'shallows'] as const;
@@ -260,6 +261,11 @@ function build(): CityLayout {
       if ((district === 'heights' || district === 'mint' || district === 'shallows') && at(c, r) === '.' && (at(c + 1, r) === ':' || at(c - 1, r) === ':' || at(c, r + 1) === ':' || at(c, r - 1) === ':')) set(c, r, 'T');
     }
   }
+  // Gullmoor's breaker's yard is laid out by hand. Its shop joins last, so every other building keeps its number.
+  fill(TIP_GROUND.yard, 'd');
+  for (const { box } of SCRAP) fill(box, 'S');
+  fill(SALVAGE_SHOP.box, 'B');
+  buildings.push(Object.freeze({ kind: 'shop', district: 'gullmoor', box: SALVAGE_SHOP.box, height: SALVAGE_SHOP.height, seed: SALVAGE_SHOP.seed }));
   // Palms and crates on the Shallows islets.
   for (const b of CITY_SHALLOWS_ISLETS) for (let r = b.r0; r <= b.r1; r += 3) for (let c = b.c0; c <= b.c1; c += 4) if (at(c, r) === '.' && (c * 7 + r) % 3 === 0) set(c, r, 'T');
   // The void rim.

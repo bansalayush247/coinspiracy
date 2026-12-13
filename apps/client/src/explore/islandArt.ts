@@ -5,7 +5,7 @@ import { drawPalm, drawPalmShadow } from '../beach/beachArt.js';
 import { boardLabel, drawDepartureBoard, drawPierDeck, drawPierKit, type PierSpec } from '../ferry/ferryDock.js';
 import { ART_SCALE, TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { mix } from '../game/palette.js';
-import { COUNCIL_CIRCLE, GATE_PIER, beyondBuilding, coastScale, gatePiers, inSea, islandProps, islandSpot, type IslandProp, type Spot } from './islandLayout.js';
+import { COUNCIL_CIRCLE, GATE_PIER, beyondBuilding, coastScale, gatePiers, inSea, islandProps, islandSpot, lagoonStones, type IslandProp, type Spot } from './islandLayout.js';
 import { ISLAND_JETTY, PREVIEW_ISLAND, type PreviewIslandId } from './islandObjectives.js';
 
 type G = Phaser.GameObjects.Graphics;
@@ -440,12 +440,18 @@ function gateBeam(g: G, gate: IslandProp, height: number, color: number, accent:
   prism(g, x - half - 0.1, y - 0.24, x + half + 0.1, y + 0.24, height - 12, 12, color);
   prism(g, x - half - 0.18, y - 0.3, x + half + 0.18, y + 0.3, height, 5, accent);
   fan(g, accent, [p(x - 0.16, y + 0.25, height - 14), p(x + 0.16, y + 0.25, height - 14), p(x + 0.24, y + 0.25, height), p(x - 0.24, y + 0.25, height)]);
-  if (gate.bolt !== true) return;
-  for (const [shade, width] of [[0xfff6c4, 11], [accent, 6]] as const) {
-    line(g, p(x + 1, y, height + 5), p(x + 4.2, y - 1.6, height + 95), shade, width);
-    line(g, p(x + 4.2, y - 1.6, height + 95), p(x + 2.9, y, height + 95), shade, width);
-    line(g, p(x + 2.9, y, height + 95), p(x + 6.4, y - 1.4, height + 175), shade, width);
-  }
+  if (gate.bolt === true) bolt(g, x, y, height + 5, accent);
+}
+
+// A Lightning bolt standing upright on a gate's beam, its side in shade so it reads as a solid sign.
+const BOLT = [[0.12, 1], [-0.5, 0.42], [-0.06, 0.42], [-0.24, 0], [0.52, 0.6], [0.08, 0.6], [0.42, 1]] as const;
+
+function bolt(g: G, x: number, y: number, z: number, color: number): void {
+  const shape = (grow: number, shift: number): Point[] => BOLT.map(([u, v]) => p(x + (u + shift) * grow, y - shift, z + 8 + (v - 0.5) * 78 * grow + 39));
+  prism(g, x - 0.34, y - 0.2, x + 0.34, y + 0.2, z, 9, mix(color, DUSK, 0.3));
+  poly(g, shape(1.14, 0), mix(color, DUSK, 0.62));
+  poly(g, shape(1, 0), color);
+  line(g, p(x + 0.12, y, z + 86), p(x - 0.42, y, z + 43), mix(color, 0xffffff, 0.6), 2);
 }
 
 // The signing hall's long table: the shared threshold papers on a red cloth.
@@ -714,8 +720,8 @@ export function drawIslandLandmark(g: G, island: PreviewIslandId): void {
         g.lineTo(at.x + w / 2, at.y - 2 * S);
         g.strokePath();
       }
-      for (let y = 21.6; y > 18.8; y -= 0.86) {
-        const at = p(20 + (hash(Math.round(y * 10), 64) - 0.5) * 0.3, y);
+      for (const [i, stone] of lagoonStones().entries()) {
+        const at = p(stone.x + (hash(i, 64) - 0.5) * 0.24, stone.y);
         g.fillStyle(0x1f7c99, 0.5);
         g.fillEllipse(at.x, at.y + 4 * S, 44 * S, 20 * S);
         g.fillStyle(0xcdb894, 1);

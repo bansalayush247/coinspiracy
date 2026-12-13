@@ -362,6 +362,12 @@ interface Cell {
  * is in. `style` picks the body; left out, the colour decides it, as for the server's parked cars.
  */
 export function drawModernCar(g: G, heading: number, color: number, occupied = false, style: CarStyle = styleForColor(color)): void {
+  g.clear();
+  addModernCar(g, heading, color, occupied, style);
+}
+
+/** Draws a car like `drawModernCar`, on top of whatever `g` already holds. */
+export function addModernCar(g: G, heading: number, color: number, occupied = false, style: CarStyle = styleForColor(color)): void {
   const c = Math.cos(heading);
   const s = Math.sin(heading);
   const at = (u: number, v: number, z: number): Pt => P(u * c - v * s, u * s + v * c, z);
@@ -418,7 +424,6 @@ export function drawModernCar(g: G, heading: number, color: number, occupied = f
     return mix(base, 0xffffff, Math.max(0, dot(n, HALFWAY)) ** 30 * 0.4);
   };
   const facingOf = (local: V3): number => dot(world(local), CAM);
-  g.clear();
 
   const roofTop = Math.max(...st.map((t) => t.zc));
   const shift = 0.12 * (roofTop / 18);

@@ -1,6 +1,9 @@
 import { tileAt, type Vec2 } from '@byzantine-council/shared';
 import { CITY_BUILDINGS, CITY_HEIGHT, CITY_MAP, CITY_WIDTH, districtAt, type BuildingKind } from '@byzantine-council/shared/city';
 import { quality } from '../game/quality.js';
+import { cabinBox } from './gatehouseArt.js';
+import { tipStanding } from './gullmoorDrive.js';
+import { tipGroundColor, tipGroundRgb } from './gullmoorGround.js';
 
 export interface DriverOtherCar {
   readonly x: number;
@@ -75,14 +78,14 @@ function getNavMapCanvas(): HTMLCanvasElement {
       const row = CITY_MAP.rows[r] ?? '';
       for (let col = 0; col < CITY_WIDTH; col++) {
         const ch = row[col] ?? '#';
+        const tip = ch === '~' || ch === 'B' ? null : tipGroundColor(col, r);
         nctx.fillStyle =
-          ch === ':' ? '#4a5264'
+          tip !== null ? hexColor(tip, 0.62) : ch === ':' ? '#4a5264'
             : ch === '=' ? '#a37b52'
               : ch === '~' || ch === '#' ? '#1d4463'
                 : ch === ',' || ch === 'T' ? '#365838'
                   : ch === 'B' ? '#7a7268'
-                    : ch === 'd' || ch === 'M' ? '#5e4f3f'
-                      : '#68625b';
+                    : '#68625b';
         nctx.fillRect(col, r, 1, 1);
       }
     }
@@ -149,7 +152,8 @@ function sampleGroundRgb(t: string, wx: number, wy: number, dist: number, timeSe
     const patch = Math.sin(wx * 1.8 + wy * 2.1) * 8;
     return [108 + patch, 154 + patch, 78 + patch];
   }
-  if (t === 'd' || t === 'M') return [142, 118, 90];
+  const tip = tipGroundRgb(wx, wy);
+  if (tip !== null) return tip;
   // Pavement with subtle tile grid.
   const grid = fx < 0.04 || fy < 0.04 ? -12 : 0;
   return [206 + grid, 194 + grid, 176 + grid];
@@ -324,13 +328,15 @@ function drawWorldObjects(
   const items: ProjectedItem[] = [];
 
   for (const b of CITY_BUILDINGS) {
-    const cx = (b.box.c0 + b.box.c1 + 1) * 0.5;
-    const cy = (b.box.r0 + b.box.r1 + 1) * 0.5;
+    // The gatehouse fills a whole fenced lot, but only its cabin blocks the view.
+    const box = b.kind === 'gatehouse' ? cabinBox(b.box) : b.box;
+    const cx = (box.c0 + box.c1 + 1) * 0.5;
+    const cy = (box.r0 + box.r1 + 1) * 0.5;
     const dist = Math.hypot(cx - state.x, cy - state.y);
     if (dist > MAX_DIST + 4) continue;
     const proj = projectPoint({ x: cx, y: cy }, state.x, state.y, cosH, sinH, w);
     if (proj === null) continue;
-    const span = Math.max(b.box.c1 - b.box.c0 + 1, b.box.r1 - b.box.r0 + 1);
+    const span = Math.max(box.c1 - box.c0 + 1, box.r1 - box.r0 + 1);
     const boxW = Math.min(w * 1.4, (span * (w * 0.34)) / proj.dist);
     const boxH = Math.min(h * 1.1, ((b.height / 28) * (h * 0.45)) / proj.dist);
     if (proj.sx + boxW * 0.7 < 0 || proj.sx - boxW * 0.7 > w) continue;
@@ -439,6 +445,26 @@ function drawWorldObjects(
           ctx.textBaseline = 'middle';
           ctx.fillText(text, proj.sx, tagY);
         }
+        ctx.restore();
+      },
+    });
+  }
+
+  const seconds = (state.time ?? performance.now()) / 1000;
+  for (const s of tipStanding()) {
+    if (Math.hypot(s.x - state.x, s.y - state.y) > MAX_DIST) continue;
+    const proj = projectPoint(s, state.x, state.y, cosH, sinH, w);
+    if (proj === null || proj.dist < 0.9) continue;
+    const u = (w * 0.32) / proj.dist;
+    if (proj.sx + u * 3 < 0 || proj.sx - u * 3 > w) continue;
+    const baseY = horizonY + (EYE_HEIGHT * h) / Math.max(1, proj.dist);
+    const fog = Math.min(0.6, Math.max(0, (proj.dist - 14) / 18));
+    items.push({
+      dist: proj.dist,
+      draw: () => {
+        ctx.save();
+        ctx.globalAlpha = 1 - fog;
+        s.draw(ctx, proj.sx, baseY, u, (h * 0.5) / proj.dist, seconds);
         ctx.restore();
       },
     });

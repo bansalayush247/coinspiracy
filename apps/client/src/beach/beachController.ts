@@ -60,6 +60,8 @@ export class BeachController {
   onWardrobe: () => void = () => undefined;
   onChronicle: () => void = () => undefined;
   onFerry: () => void = () => undefined;
+  /** Told how this guardian looked as they leave. */
+  onLook: (look: FerryLook) => void = () => undefined;
   // True while the guardian stands on their own hut's porch (and at no shop).
   #home = false;
 
@@ -255,6 +257,8 @@ export class BeachController {
 
   #exit(): void {
     if (this.#room === null) return;
+    const look = this.ferryLook();
+    if (look !== null) this.onLook(look);
     this.#room = null;
     window.clearInterval(this.#poll);
     this.#job = null;

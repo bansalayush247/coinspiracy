@@ -90,7 +90,7 @@ export const SHIP_ROUTES: readonly ShipRoute[] = Object.freeze([
   { kind: 'sailboat', speed: 1, points: [{ x: 60, y: 117 }, { x: 100, y: 117 }, { x: 100, y: 124 }, { x: 60, y: 124 }] },
   { kind: 'fishing', speed: 0.8, points: [{ x: 6, y: 53.5 }, { x: 20, y: 53.5 }, { x: 20, y: 55.5 }, { x: 6, y: 55.5 }] },
   { kind: 'fishing', speed: 0.9, points: [{ x: 3.5, y: 4 }, { x: 3.5, y: 38 }, { x: 6.5, y: 38 }, { x: 6.5, y: 4 }] },
-  { kind: 'sailboat', speed: 1.1, points: [{ x: 12, y: 2.5 }, { x: 120, y: 2.5 }] },
+  { kind: 'sailboat', speed: 1.1, points: [{ x: 12, y: 1.5 }, { x: 120, y: 1.5 }] },
   // A cruise liner steams slowly up and down the outer lane between the ferry and the cargo ships, starting off the beach.
   { kind: 'cruise', speed: 0.5, points: [{ x: 64, y: 111.6 }, { x: 124, y: 111.6 }, { x: 36, y: 111.6 }] },
 ]);
