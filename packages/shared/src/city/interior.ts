@@ -142,6 +142,15 @@ export function roomMap(layout: RoomLayout): CitadelMap {
 /** Where a guardian appears on entering: a step and a half inside the door. */
 export const roomSpawn = (layout: RoomLayout): Vec2 => ({ x: doorColumn(layout) + 0.5, y: layout.d - 2.5 });
 
+// How far to the side each next arrival stands: straight in from the door first, then either side.
+const ARRIVAL_SIDES = [0, -0.4, 0.4] as const;
+
+/** Where the next guardian to enter appears when `crowd` others are already inside; every layout keeps these spots and the first step on clear. */
+export function arrivalSpot(layout: RoomLayout, crowd: number): Vec2 {
+  const spawn = roomSpawn(layout);
+  return { x: spawn.x + (ARRIVAL_SIDES[crowd % ARRIVAL_SIDES.length] ?? 0), y: spawn.y };
+}
+
 /** Every way a layout can be wrong that its shape alone can't catch: furniture outside, a blocked way in, floor nobody can reach. */
 export function layoutProblems(name: string, layout: RoomLayout): string[] {
   const problems: string[] = [];
@@ -150,7 +159,8 @@ export function layoutProblems(name: string, layout: RoomLayout): string[] {
   }
   const map = roomMap(layout);
   const spawn = roomSpawn(layout);
-  if (isBlocked(map, spawn, PLAYER_RADIUS)) problems.push(`${name}: the way in is blocked`);
+  const wayIn = [...ARRIVAL_SIDES.map((_, crowd) => arrivalSpot(layout, crowd)), { x: spawn.x, y: spawn.y - 1 }];
+  if (wayIn.some((p) => isBlocked(map, p, PLAYER_RADIUS))) problems.push(`${name}: the way in is blocked`);
   if (isBlocked(map, { x: doorColumn(layout) + 0.5, y: layout.d - 1.5 }, PLAYER_RADIUS)) problems.push(`${name}: the inside of the door is blocked`);
   const seen = new Set<string>();
   const queue: [number, number][] = [[Math.floor(spawn.x), Math.floor(spawn.y)]];

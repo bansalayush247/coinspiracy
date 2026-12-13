@@ -47,7 +47,9 @@ class Plan {
     readonly seed: number,
   ) {
     const door = doorColumn({ w } as RoomLayout);
-    for (const [c, r] of [[door, d - 2], [door, d - 3], [door - 1, d - 2], [door + 1, d - 2]] as const) this.keepClear(c, r);
+    // Inside the door, where guardians arrive side by side, and the first step on into the room.
+    for (const r of [d - 2, d - 3]) for (const c of [door - 1, door, door + 1]) this.keepClear(c, r);
+    this.keepClear(door, d - 4);
   }
 
   keepClear(c: number, r: number): void {

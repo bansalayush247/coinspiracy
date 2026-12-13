@@ -1,6 +1,7 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_DOORS, CITY_MESSAGES, LOCKED_DOORS, CITY_ROOM, CityState, DOOR_TUNING, DepositResultSchema, DoorResultSchema, MAX_HEALTH, ROUGH_STREETS, RestResultSchema, isIndoors, layoutFor, toWorld, type DepositResult, type DoorResult, type RestResult, type RoomSpot } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, CITY_MESSAGES, LOCKED_DOORS, CITY_ROOM, CityState, DOOR_TUNING, DepositResultSchema, DoorResultSchema, MAX_HEALTH, ROUGH_STREETS, RestResultSchema, isIndoors, layoutFor, roomMap, toLocal, toWorld, type DepositResult, type DoorResult, type RestResult, type RoomSpot } from '@byzantine-council/shared/city';
+import { canStand } from '@byzantine-council/shared/pathfinding';
 import type { CityRoom } from '../src/city/CityRoom.js';
 import { sdk, startServer, waitFor } from './helpers.js';
 
@@ -98,6 +99,22 @@ describe('walk-in buildings', () => {
     await sleep(300);
     expect(c.client.state.players.has(a.client.sessionId)).toBe(false);
     expect(a.client.state.players.has(c.client.sessionId)).toBe(false);
+  });
+
+  it('puts everyone who comes into the chapel on open floor, free to walk on', async () => {
+    const map = roomMap(layoutFor('chapel', chapel?.building.seed ?? 0));
+    const arrived: { g: Awaited<ReturnType<typeof walkIn>>; x: number; y: number }[] = [];
+    for (const name of ['Ana', 'Bo', 'Cy']) {
+      const g = await walkIn(name);
+      g.standAt(chapel);
+      g.client.send('enter');
+      await waitFor(() => g.doors.length === 1, `${name} is in the chapel`);
+      expect(canStand(map, toLocal(g.me))).toBe(true);
+      arrived.push({ g, x: g.me.x, y: g.me.y });
+    }
+    await sleep(DOOR_TUNING.lockMs + 50);
+    for (const { g } of arrived) for (let seq = 1; seq <= 12; seq++) g.client.send('move', { seq, dx: -0.7, dy: -0.7 });
+    await waitFor(() => arrived.every(({ g, x, y }) => Math.hypot(g.me.x - x, g.me.y - y) > 0.5), 'all three walk into the chapel');
   });
 
   it('gives every guardian their own private flat behind the same house door', async () => {

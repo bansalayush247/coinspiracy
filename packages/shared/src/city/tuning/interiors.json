@@ -35,13 +35,13 @@
         "furniture": [
           { "piece": "shelf", "c": 1, "r": 1, "w": 3, "d": 1 },
           { "piece": "shelf", "c": 5, "r": 1, "w": 3, "d": 1 },
-          { "piece": "counter", "c": 2, "r": 3, "w": 3, "d": 1 },
-          { "piece": "rug", "c": 2, "r": 4, "w": 3, "d": 1 },
+          { "piece": "counter", "c": 1, "r": 3, "w": 3, "d": 1 },
+          { "piece": "rug", "c": 1, "r": 4, "w": 3, "d": 1 },
           { "piece": "plant", "c": 7, "r": 5, "w": 1, "d": 1 },
           { "piece": "lamp", "c": 1, "r": 5, "w": 1, "d": 1 },
           { "piece": "table", "c": 6, "r": 3, "w": 1, "d": 1 }
         ],
-        "spots": [{ "kind": "counter", "c": 3, "r": 4 }]
+        "spots": [{ "kind": "counter", "c": 2, "r": 4 }]
       },
       {
         "w": 8, "d": 8, "floor": "tile", "wall": "brick",
@@ -101,9 +101,9 @@
           { "piece": "bed", "c": 1, "r": 1, "w": 2, "d": 2 },
           { "piece": "bookcase", "c": 4, "r": 1, "w": 1, "d": 1 },
           { "piece": "sofa", "c": 5, "r": 1, "w": 2, "d": 1 },
-          { "piece": "rug", "c": 3, "r": 3, "w": 3, "d": 2 },
-          { "piece": "table", "c": 4, "r": 3, "w": 1, "d": 1 },
-          { "piece": "chair", "c": 5, "r": 3, "w": 1, "d": 1 },
+          { "piece": "rug", "c": 4, "r": 3, "w": 3, "d": 2 },
+          { "piece": "table", "c": 5, "r": 3, "w": 1, "d": 1 },
+          { "piece": "chair", "c": 6, "r": 3, "w": 1, "d": 1 },
           { "piece": "plant", "c": 6, "r": 5, "w": 1, "d": 1 },
           { "piece": "lamp", "c": 1, "r": 5, "w": 1, "d": 1 },
           { "piece": "keyDesk", "c": 6, "r": 2, "w": 1, "d": 1 }
@@ -186,7 +186,7 @@
           { "piece": "bookcase", "c": 5, "r": 1, "w": 1, "d": 1 },
           { "piece": "plant", "c": 6, "r": 1, "w": 1, "d": 1 },
           { "piece": "desk", "c": 1, "r": 4, "w": 2, "d": 1 },
-          { "piece": "desk", "c": 5, "r": 4, "w": 2, "d": 1 }
+          { "piece": "desk", "c": 5, "r": 3, "w": 2, "d": 1 }
         ],
         "spots": [{ "kind": "board", "c": 1, "r": 2 }, { "kind": "books", "c": 5, "r": 2 }]
       }
@@ -199,7 +199,7 @@
           { "piece": "cushion", "c": 5, "r": 1, "w": 1, "d": 1 },
           { "piece": "cushion", "c": 7, "r": 1, "w": 1, "d": 1 },
           { "piece": "plant", "c": 8, "r": 1, "w": 1, "d": 1 },
-          { "piece": "pool", "c": 4, "r": 4, "w": 2, "d": 2 },
+          { "piece": "pool", "c": 4, "r": 3, "w": 2, "d": 2 },
           { "piece": "column", "c": 2, "r": 4, "w": 1, "d": 1 },
           { "piece": "column", "c": 7, "r": 4, "w": 1, "d": 1 },
           { "piece": "lamp", "c": 1, "r": 6, "w": 1, "d": 1 }

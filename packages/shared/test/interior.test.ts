@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TICK_SECONDS, stepMovement } from '../src/movement.js';
 import { canStand } from '../src/pathfinding.js';
 import {
   BUILDING_DOORS,
@@ -6,6 +7,7 @@ import {
   CITY_MAP,
   INTERIOR_TUNING,
   ROOM_KINDS,
+  arrivalSpot,
   atExit,
   doorAt,
   doorBySeed,
@@ -47,8 +49,28 @@ describe('walk-in buildings', () => {
     const [shop] = INTERIOR_TUNING.layouts.shop;
     if (shop === undefined) throw new Error('no shop');
     const spawn = roomSpawn(shop);
-    const blocked = { ...INTERIOR_TUNING, layouts: { ...INTERIOR_TUNING.layouts, shop: [{ ...shop, furniture: [...shop.furniture, { piece: 'table' as const, c: Math.floor(spawn.x), r: Math.floor(spawn.y), w: 1, d: 1 }] }] } };
-    expect(interiorTuningProblems(blocked).some((p) => p.includes('way in is blocked'))).toBe(true);
+    for (const [c, r] of [[-1, 0], [0, 0], [1, 0], [0, -1]] as const) {
+      const blocked = { ...INTERIOR_TUNING, layouts: { ...INTERIOR_TUNING.layouts, shop: [{ ...shop, furniture: [...shop.furniture, { piece: 'table' as const, c: Math.floor(spawn.x) + c, r: Math.floor(spawn.y) + r, w: 1, d: 1 }] }] } };
+      expect(interiorTuningProblems(blocked).some((p) => p.includes('way in is blocked'))).toBe(true);
+    }
+  });
+
+  it('lets everyone who comes into any room walk off every way, however many came before', () => {
+    const rooms = [...BUILDING_DOORS.map((d) => layoutFor(d.room, d.building.seed)), ...ROOM_KINDS.flatMap((kind) => INTERIOR_TUNING.layouts[kind])];
+    const keys = [{ x: 0, y: -1 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 0 }];
+    const stick = [{ x: -1, y: -1 }, { x: -1, y: 1 }, { x: 1, y: 1 }, { x: 1, y: -1 }];
+    for (const layout of rooms) {
+      const map = roomMap(layout);
+      for (let crowd = 0; crowd < INTERIOR_TUNING.door.maxOccupants; crowd++) {
+        const from = arrivalSpot(layout, crowd);
+        expect(canStand(map, from)).toBe(true);
+        for (const way of [...keys, ...stick]) {
+          let at = from;
+          for (let i = 0; i < 10; i++) at = stepMovement(at, way, TICK_SECONDS, map);
+          expect(Math.hypot(at.x - from.x, at.y - from.y)).toBeGreaterThan(0.3);
+        }
+      }
+    }
   });
 
   it('enshrines Ram with Vishnu and Krishna beside him in the Ram Mandir, and a Shivling in the Shiv Mandir', () => {

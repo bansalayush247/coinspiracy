@@ -94,13 +94,13 @@ import {
   type SavingsPayload,
   type SavingsReason,
   type SavingsResult,
+  arrivalSpot,
   atExit,
   doorAt,
   doorBySeed,
   lockedDoorAt,
   layoutFor,
   roomMap,
-  roomSpawn,
   spotAt,
   stepIndoors,
   toWorld,
@@ -591,11 +591,11 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       return;
     }
     const layout = layoutFor(door.room, door.building.seed);
-    const spawn = toWorld(roomSpawn(layout));
+    const spot = toWorld(arrivalSpot(layout, crowd));
     sim.inputs.flush();
     me.ack = sim.inputs.ack;
-    me.x = spawn.x + (crowd % 3) * 0.4 - 0.4;
-    me.y = spawn.y;
+    me.x = spot.x;
+    me.y = spot.y;
     me.inside = door.building.seed;
     sim.place = place;
     sim.room = { layout, map: roomMap(layout) };
