@@ -1,6 +1,8 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { BEACH_MESSAGES, BEACH_ROOM, CourierRefusedSchema, EmoteLineSchema, HubState } from '@byzantine-council/shared/hub';
+import { BEACH_MESSAGES, BEACH_ROOM, CourierRefusedSchema, EmoteLineSchema, HubState, shopCounter } from '@byzantine-council/shared/hub';
+import { DeedLineSchema, type DeedLine } from '@byzantine-council/shared/city';
+import type { BeachRoom } from '../src/hub/BeachRoom.js';
 import { CLOSE_CODES } from '@byzantine-council/shared';
 import { DEFAULT_LOOK } from '@byzantine-council/shared/economy';
 import { MemoryProfileStore, type Change, type ChangeOutcome, type ProfileData } from '../src/profile/store.js';
@@ -77,6 +79,30 @@ describe('Beach Town', () => {
     await waitFor(() => seen.length >= 1, 'an emote');
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(seen).toEqual(['wave']);
+  });
+
+  it('shows a purchase to the rest of the town, only at the stall that sells it, and its end once', async () => {
+    const a = await visit('Buyer', await guest());
+    const b = await visit('Watcher', await guest());
+    const seen: DeedLine[] = [];
+    const own: DeedLine[] = [];
+    b.onMessage(BEACH_MESSAGES.DEED, (p: unknown) => seen.push(DeedLineSchema.parse(p)));
+    a.onMessage(BEACH_MESSAGES.DEED, (p: unknown) => own.push(DeedLineSchema.parse(p)));
+    const me = colyseus.getRoomById<BeachRoom>(a.roomId).state.players.get(a.sessionId);
+    if (me === undefined) throw new Error('me');
+    Object.assign(me, shopCounter('cafe'));
+    for (const what of [{ deed: 'done' }, { deed: 'buy', item: 'hat:straw' }, { deed: 'nap' }, { deed: 'haircut', item: 'hair:curls' }]) a.send('deed', what);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(seen).toEqual([]);
+    a.send('deed', { deed: 'buy', item: 'food:coffee' });
+    a.send('deed', { deed: 'buy', item: 'food:coffee' });
+    a.send('deed', { deed: 'done' });
+    a.send('deed', { deed: 'done' });
+    await waitFor(() => seen.length >= 2, 'the coffee and its end');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(seen.map((l) => l.what)).toEqual([{ deed: 'buy', item: 'food:coffee' }, { deed: 'done' }]);
+    expect(seen[0]?.from).toBe(a.sessionId);
+    expect(own).toEqual([]);
   });
 
   it('shows a changed look to the town, even two changes in a row', async () => {

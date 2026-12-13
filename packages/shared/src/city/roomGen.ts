@@ -219,7 +219,7 @@ function host(plan: Plan): boolean {
   });
 }
 
-// A serving counter across the room with a clear place in front of it to be served, and a mat there.
+// A serving counter across the room with whoever keeps it behind, a clear place in front of it to be served, and a mat there.
 function counter(plan: Plan): boolean {
   const { rand, w, d } = plan;
   const long = Math.min(between(rand, 2, 3), w - 4);
@@ -227,6 +227,7 @@ function counter(plan: Plan): boolean {
   const c = between(rand, 1, w - 1 - long);
   if (!plan.put('counter', c, r, long, 1)) return false;
   const spot = { kind: 'counter' as const, c: c + Math.floor(long / 2), r: r + 1 };
+  if (!plan.put('keeper', spot.c, r - 1, 1, 1)) return false;
   plan.keepClear(spot.c, spot.r);
   plan.spots.push(spot);
   plan.rug(c, r + 1, long, 1);

@@ -7,7 +7,7 @@ import { MemoryProfileStore, type ProfileData } from '../src/profile/store.js';
 import { COOKIE_NAME, profileIdFromCookieHeader, type SessionKeys } from '../src/profile/session.js';
 import { ORIGIN, freshIp, sdk, startServer, waitFor } from './helpers.js';
 
-const PORT = 3913;
+const PORT = 3929;
 const BASE = `http://127.0.0.1:${String(PORT)}`;
 const keys: SessionKeys = { current: Buffer.from('s'.repeat(32)), previous: null, secure: false };
 const store = new MemoryProfileStore();

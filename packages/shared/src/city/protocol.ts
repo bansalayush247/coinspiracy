@@ -21,6 +21,7 @@ export const CITY_MESSAGES = Object.freeze({
   SAVINGS: 'savings',
   MARKET: 'market',
   TRADE: 'trade',
+  DEED: 'deed',
 } as const);
 
 export const DOOR_REASONS = ['in', 'out', 'notAtDoor', 'full', 'tooSoon', 'inCar', 'down', 'fighting', 'locked'] as const;

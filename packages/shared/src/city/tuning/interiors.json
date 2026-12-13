@@ -36,6 +36,7 @@
           { "piece": "shelf", "c": 1, "r": 1, "w": 3, "d": 1 },
           { "piece": "shelf", "c": 5, "r": 1, "w": 3, "d": 1 },
           { "piece": "counter", "c": 1, "r": 3, "w": 3, "d": 1 },
+          { "piece": "keeper", "c": 1, "r": 2, "w": 1, "d": 1 },
           { "piece": "rug", "c": 1, "r": 4, "w": 3, "d": 1 },
           { "piece": "plant", "c": 7, "r": 5, "w": 1, "d": 1 },
           { "piece": "lamp", "c": 1, "r": 5, "w": 1, "d": 1 },
@@ -49,6 +50,7 @@
           { "piece": "shelf", "c": 1, "r": 1, "w": 1, "d": 3 },
           { "piece": "shelf", "c": 3, "r": 1, "w": 3, "d": 1 },
           { "piece": "counter", "c": 4, "r": 3, "w": 2, "d": 1 },
+          { "piece": "keeper", "c": 4, "r": 2, "w": 1, "d": 1 },
           { "piece": "plant", "c": 6, "r": 1, "w": 1, "d": 1 },
           { "piece": "rug", "c": 2, "r": 5, "w": 3, "d": 1 },
           { "piece": "chair", "c": 1, "r": 5, "w": 1, "d": 1 },
@@ -67,6 +69,7 @@
           { "piece": "column", "c": 11, "r": 3, "w": 1, "d": 1 },
           { "piece": "column", "c": 11, "r": 7, "w": 1, "d": 1 },
           { "piece": "counter", "c": 5, "r": 3, "w": 5, "d": 1 },
+          { "piece": "keeper", "c": 7, "r": 2, "w": 1, "d": 1 },
           { "piece": "rug", "c": 6, "r": 4, "w": 3, "d": 5 },
           { "piece": "noticeBoard", "c": 1, "r": 4, "w": 1, "d": 2 },
           { "piece": "bench", "c": 1, "r": 8, "w": 2, "d": 1 },
@@ -83,6 +86,7 @@
         "w": 11, "d": 8, "floor": "tile", "wall": "plaster",
         "furniture": [
           { "piece": "desk", "c": 4, "r": 2, "w": 3, "d": 1 },
+          { "piece": "keeper", "c": 4, "r": 1, "w": 1, "d": 1 },
           { "piece": "hospitalBed", "c": 1, "r": 1, "w": 1, "d": 2 },
           { "piece": "hospitalBed", "c": 1, "r": 4, "w": 1, "d": 2 },
           { "piece": "hospitalBed", "c": 9, "r": 1, "w": 1, "d": 2 },
@@ -172,6 +176,7 @@
         "w": 9, "d": 7, "floor": "tile", "wall": "brick",
         "furniture": [
           { "piece": "counter", "c": 3, "r": 2, "w": 3, "d": 1 },
+          { "piece": "keeper", "c": 3, "r": 1, "w": 1, "d": 1 },
           { "piece": "shelf", "c": 1, "r": 1, "w": 2, "d": 1 },
           { "piece": "displayCase", "c": 7, "r": 1, "w": 1, "d": 1 }
         ],
@@ -214,6 +219,7 @@
           { "piece": "displayCase", "c": 1, "r": 1, "w": 2, "d": 1 },
           { "piece": "tv", "c": 7, "r": 1, "w": 1, "d": 2 },
           { "piece": "counter", "c": 3, "r": 2, "w": 2, "d": 1 },
+          { "piece": "keeper", "c": 3, "r": 1, "w": 1, "d": 1 },
           { "piece": "rug", "c": 3, "r": 3, "w": 2, "d": 1 },
           { "piece": "displayCase", "c": 1, "r": 4, "w": 2, "d": 1 },
           { "piece": "displayCase", "c": 6, "r": 4, "w": 2, "d": 1 },

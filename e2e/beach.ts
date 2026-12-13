@@ -89,8 +89,16 @@ async function main(): Promise<void> {
     await page.screenshot({ path: SHOT('beach-pay.png') });
     await page.click('#shop-pay-go');
     await page.waitForFunction(() => !(document.getElementById('beach-wallet')?.textContent ?? '').includes('500'), undefined, { timeout: 8000 });
+    const acts = (going: boolean): Promise<boolean> =>
+      page.waitForFunction((want) => ((window as unknown as { __bcBeachActing?: () => string[] }).__bcBeachActing?.() ?? []).includes('Mara') === want, going, { timeout: 9_000 }).then(() => true).catch(() => false);
+    check((await acts(true)) && (await page.locator('#shop').isHidden()), 'paying closes the shop and the stallkeeper hands it over');
+    await page.waitForTimeout(1_200);
+    await page.screenshot({ path: SHOT('beach-buying.png') });
+    const told = await page.waitForFunction(() => document.querySelector('#toasts .toast') !== null, undefined, { timeout: 9_000 }).then(() => true).catch(() => false);
+    check(told, `the news comes once it is in Mara’s hands (${(await page.locator('#toasts .toast').last().textContent().catch(() => '')) ?? ''})`);
+    check(await acts(false), 'and the guardian is free to go again');
+    await page.waitForTimeout(900);
     check(true, `buying spends notes and updates the wallet (${(await page.textContent('#beach-wallet')) ?? ''})`);
-    await page.click('#shop-close');
 
     // Wear what was bought, right there in town.
     await page.click('#beach-wardrobe');

@@ -10,9 +10,9 @@ import { bridgeKindAt } from '../game/bridgeKind.js';
 import { hex, jitter, paintCliffs, paintPlanks, rng, softPatch, type Ctx } from '../game/groundPaint.js';
 import { ART_SCALE, TILE_H, TILE_W, mapScreenBounds } from '../game/iso.js';
 import { P, fan, prism } from '../game/isoShapes.js';
-import { lit, mix, seatColors, shade } from '../game/palette.js';
+import { lit, mix, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
-import { drawGuardian } from '../game/guardianArt.js';
+import { NO_WEAR, type Wear } from '../game/guardianArt.js';
 import type { Swaying } from '../game/mapArt.js';
 import {
   BEACH_SAND,
@@ -466,10 +466,21 @@ function paintBeachShadows(
 // Booths, palms, umbrellas and rocks, each its own Graphics so guardians sort between them.
 const KEEPER_HATS = ['hat:straw', '', 'hat:bucket', 'hat:cap', '', 'hat:straw', ''];
 
+/** A stall on the boardwalk: who keeps it, where they stand, and where things are put down on its counter. */
+export interface Stall {
+  readonly shop: BeachShopId;
+  readonly keeper: { readonly seat: number; readonly wear: Wear };
+  readonly at: Vec2;
+  /** The way out from behind the counter, round the stall's open side. */
+  readonly out: readonly Vec2[];
+  readonly keeperDepth: number;
+  readonly counter: Vec2 & { readonly z: number };
+  readonly depth: number;
+}
+
 export interface BeachProps {
   readonly swaying: Swaying[];
-  // Shopkeepers, so the scene can let them shift their weight now and then.
-  readonly keepers: Phaser.GameObjects.Graphics[];
+  readonly stalls: readonly Stall[];
   // The pennants on the player's own hut, redrawn as their collection grows.
   readonly hutDecor: Phaser.GameObjects.Graphics;
 }
@@ -481,7 +492,7 @@ export function createBeachProps(
   map: CitadelMap = BEACH_MAP,
 ): BeachProps {
   const swaying: Swaying[] = [];
-  const keepers: Phaser.GameObjects.Graphics[] = [];
+  const stalls: Stall[] = [];
   const add = (depthSum: number, draw: (g: G) => void): void => {
     const g = new Phaser.GameObjects.Graphics(scene);
     draw(g);
@@ -494,13 +505,17 @@ export function createBeachProps(
     add(b.col + b.row + 2, (g) => {
       drawBoothBack(g, b.col, b.row, color);
     });
-    const keeper = new Phaser.GameObjects.Graphics(scene);
-    const foot = P(b.col + 1, b.row + 1.05);
-    drawGuardian(keeper, seatColors(i + 3), i % 2 === 0 ? 1 : -1, { hat: KEEPER_HATS[i % KEEPER_HATS.length] ?? '', shades: '', outfit: '' });
-    keeper.setPosition(foot.x, foot.y).setDepth((b.col + b.row + 3) * (TILE_H / 2));
-    layer.add(keeper);
-    keepers.push(keeper);
-    add(b.col + b.row + 4, (g) => {
+    // Behind the counter and under the awning, but in front of the stall's back wall; whoever is served stands before both.
+    stalls.push({
+      shop: shop.id,
+      keeper: { seat: i + 3, wear: { ...NO_WEAR, hat: KEEPER_HATS[i % KEEPER_HATS.length] ?? '' } },
+      at: { x: b.col + 0.58, y: b.row + 1.12 },
+      out: [{ x: b.col - 0.35, y: b.row + 1.15 }, { x: b.col - 0.35, y: b.row + 2.2 }],
+      keeperDepth: (b.col + b.row + 2.05) * (TILE_H / 2),
+      counter: { x: b.col + 1, y: b.row + 1.68, z: 40 },
+      depth: (b.col + b.row + 2.2) * (TILE_H / 2),
+    });
+    add(b.col + b.row + 2.2, (g) => {
       drawBoothFront(g, b.col, b.row, color, shop.id);
     });
     const sign = P(b.col + 1, b.row + 2, 112);
@@ -571,7 +586,7 @@ export function createBeachProps(
       }
     }
   }
-  return { swaying, keepers, hutDecor };
+  return { swaying, stalls, hutDecor };
 }
 
 type BeachLandmark = (typeof BEACH_LANDMARKS)[number];

@@ -5,6 +5,7 @@ import type { SavingsOp, SavingsResult } from '@byzantine-council/shared/city';
 import { formatNumber, t, type PlainKey } from '../i18n/index.js';
 import { pickPanel, type PickOption } from '../ui/pickPanel.js';
 import { el } from '../ui/dom.js';
+import { RollingNumber, replay } from '../ui/motion.js';
 
 /** A guardian's eSats balance and savings, as last heard from the server. */
 export interface Money {
@@ -23,19 +24,26 @@ const n = (value: number): string => formatNumber(value);
 /** The money a guardian has on the HUD: eSats (spending), and saved sats on the hardware wallet or held at the Mint. */
 export class MoneyHud {
   readonly #root = el('city-money', HTMLElement);
-  readonly #esats = el('city-esats', HTMLElement);
+  readonly #esats = new RollingNumber(el('city-esats', HTMLElement));
   readonly #saved = el('city-saved', HTMLElement);
 
   /** Shows a guardian's money; null hides it, for a guest without a profile. */
   show(money: Money | null): void {
+    const fresh = this.#root.hidden;
     this.#root.hidden = money === null;
-    if (money === null) return;
-    this.#esats.textContent = `${n(money.balance)} / ${n(money.savings.cap)}`;
+    if (money === null) {
+      this.#esats.forget();
+      return;
+    }
+    this.#esats.show(money.balance, (v) => `${n(v)} / ${n(money.savings.cap)}`);
     const lines: string[] = [];
     if (money.savings.hardware) lines.push(t('city.coldLine', { n: n(money.savings.cold) }));
     if (money.savings.held > 0) lines.push(t('city.heldLine', { n: n(money.savings.held) }));
-    this.#saved.textContent = lines.join(' · ');
+    const saved = lines.join(' · ');
+    const moved = !fresh && saved !== '' && saved !== this.#saved.textContent;
+    this.#saved.textContent = saved;
     this.#saved.hidden = lines.length === 0;
+    if (moved) replay(this.#saved, 'went-up');
   }
 }
 

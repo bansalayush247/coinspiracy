@@ -31,6 +31,8 @@ export interface ParticleSpec {
   bounce?: number;
   blend?: 'add' | 'normal';
   fadeIn?: number;
+  // How solid it is at its fullest; 1 unless said otherwise.
+  alpha?: number;
   // Size multiplier at end of life.
   grow?: number;
   spin?: number;
@@ -79,6 +81,7 @@ export class PhysicsFx {
       bounce: 0.35,
       blend: 'normal',
       fadeIn: 0.05,
+      alpha: 1,
       grow: 1,
       spin: 0,
       sky: false,
@@ -124,7 +127,7 @@ export class PhysicsFx {
       const s = worldToScreen(p.x, p.y, this.#tmp);
       p.sprite.setPosition(s.x, s.y - p.z);
       p.sprite.setScale(p.size * (1 + (p.grow - 1) * t));
-      p.sprite.setAlpha(fadeIn * fadeOut);
+      p.sprite.setAlpha(fadeIn * fadeOut * p.alpha);
       if (p.spin !== 0) p.sprite.rotation += p.spin * dt;
       if (!p.sky) p.sprite.setDepth(isoDepth(p.x, p.y) + 1);
     }

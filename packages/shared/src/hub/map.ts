@@ -1,6 +1,6 @@
 // Beach Town: a floating island with a lagoon, a boardwalk, seven shops and room to wander.
 import type { CitadelMap, Vec2 } from '../map.js';
-import { BEACH_SHOP_IDS, type BeachShopId } from '../economy/catalog.js';
+import { BEACH_SHOP_IDS, isBeachShop, shopOf, type BeachShopId, type ItemId } from '../economy/catalog.js';
 
 export const BEACH_WIDTH = 48;
 export const BEACH_HEIGHT = 34;
@@ -91,6 +91,12 @@ export function atShop(pos: Vec2, shop: BeachShopId): boolean {
 // The shop whose counter a position is at, if any.
 export function shopAt(pos: Vec2): BeachShopId | null {
   return BEACH_SHOP_IDS.find((s) => atShop(pos, s)) ?? null;
+}
+
+/** Whether a guardian at `pos` stands at the stall that sells this item. */
+export function atStallFor(item: ItemId, pos: Vec2): boolean {
+  const shop = shopOf(item);
+  return shop !== null && isBeachShop(shop) && atShop(pos, shop);
 }
 
 // The porch in front of the hut door.

@@ -105,6 +105,7 @@ const TV_UNIT_H = 15;
 const CABINET_H = 98;
 const ALTAR_H = 30;
 const TILE_Z = 64;
+const BELL_POST = 100;
 
 const WALL_TOP = 470;
 const FADE_FROM = 10;
@@ -225,6 +226,41 @@ const span = (f: Furniture, fr: Fr): { a0: number; a1: number; b0: number; b1: n
     : fr === 'w'
       ? { a0: f.r, a1: f.r + f.d, b0: f.c, b1: f.c + f.w }
       : { a0: f.r, a1: f.r + f.d, b0: -(f.c + f.w), b1: -f.c };
+/** How high things stand on the pieces things are done at, in art units above the floor. */
+export const TOPS = Object.freeze({ counter: COUNTER_H + 4, fishCounter: COUNTER_H + 3, desk: DESK_H + 3, bed: BED_H + 8, hob: KITCHEN_H + 3.4, altar: ALTAR_H + 2, cushion: 8, barberSeat: BARBER_SEAT + 4.5, shrineStep: 4.5 });
+
+/** A point on a piece, room-local: `along` a share of its length, `out` tiles from the wall it backs onto, `z` art units up. */
+export function onPiece(f: Furniture, layout: RoomLayout, along: number, out: number, z: number): { x: number; y: number; z: number } {
+  const fr = frameOf(f, layout);
+  const s = span(f, fr);
+  const [x, y] = xy(fr, s.a0 + (s.a1 - s.a0) * along, s.b0 + out);
+  return { x, y, z };
+}
+
+// How tall each piece stands in art units, and how far in from its tiles its bulk is, for telling whether it hides anyone.
+const BULK: Readonly<Partial<Record<Piece, readonly [height: number, inset: number]>>> = {
+  counter: [COUNTER_H + 4, 0.04], shelf: [SHELF_H, 0.08], plant: [58, 0.16], lamp: [LAMP_H + 4, 0.3], table: [TABLE_H, 0.1], chair: [CHAIR_BACK, 0.18], sofa: [SOFA_BACK, 0.08], bookcase: [BOOKCASE_H, 0.06],
+  column: [112, 0.12], noticeBoard: [88, 0.1], bench: [BENCH_H, 0.1], desk: [DESK_H, 0.06], keyDesk: [DESK_H + 26, 0.1], hospitalBed: [44, 0.14], rack: [RACK_H, 0.12], mirror: [MIRROR_H, 0.14], displayCase: [CASE_H, 0.06],
+  vaultDoor: [100, 0.1], bed: [BED_H + 8, 0.08], cushion: [14, 0.1], sanctum: [100, 0.1], barberChair: [52, 0.18], hatStand: [HATSTAND_H, 0.3], boardRack: [84, 0.1], kitchen: [FRIDGE_H, 0.06], wardrobe: [WARDROBE_H, 0.06], tv: [56, 0.1], cabinet: [CABINET_H, 0.12], candles: [ALTAR_H + 24, 0.14], bell: [BELL_POST + 10, 0.1], sideShrine: [90, 0.06],
+};
+
+/** The outline a piece fills on the screen, measured from the room's own corner; null for one too low to hide anybody. */
+export function pieceOutline(f: Furniture, kind: RoomKind): readonly { readonly x: number; readonly y: number }[] | null {
+  const bulk = BULK[f.piece];
+  if (bulk === undefined) return null;
+  const [height, inset] = bulk;
+  // Columns reach as high as their room's walls.
+  const h = f.piece === 'column' ? WALL_H[kind] : f.piece === 'bench' && kind === 'chapel' ? 50 : height;
+  const [x0, y0, x1, y1] = [f.c + inset, f.r + inset, f.c + f.w - inset, f.r + f.d - inset];
+  return [P(x0, y1), P(x1, y1), P(x1, y0), P(x1, y0, h), P(x0, y0, h), P(x0, y1, h)];
+}
+
+/** Which way someone looks on screen when they stand in front of a piece and face it. */
+export function lookAtPiece(f: Furniture, layout: RoomLayout): { readonly facing: 1 | -1; readonly back: boolean } {
+  const fr = frameOf(f, layout);
+  return { facing: fr === 'w' ? -1 : 1, back: fr !== 'e' };
+}
+
 const pieceRand = (f: Furniture, seed: number): (() => number) => rng((seed * 7919 + f.c * 131 + f.r * 977 + f.piece.charCodeAt(0) * 31 + f.piece.length) >>> 0);
 
 // ---------- Floors ----------
@@ -2523,7 +2559,9 @@ function column(g: G, f: Furniture, room: RoomKind): void {
   fan(g, band, [P(x - 0.42, y + 0.42, h - 8), P(x + 0.42, y + 0.42, h - 8), P(x + 0.42, y + 0.42, h - 6), P(x - 0.42, y + 0.42, h - 6)], 0.8);
 }
 
-function vaultDoor(g: G, f: Furniture, layout: RoomLayout): void {
+// The vault: a thick round steel door on a hinge at its left, its wheel turned by `turn` radians, standing `open` from
+// 0 to 1 on shelves of coins that light up the floor. Wide open it is seen edge on, so nothing hides what is inside.
+function vaultDoor(g: G, f: Furniture, layout: RoomLayout, open = 0, turn = 0): void {
   const fr = frameOf(f, layout);
   const { a0, a1, b0, b1 } = span(f, fr);
   const uc = (a0 + a1) / 2;
@@ -2532,39 +2570,65 @@ function vaultDoor(g: G, f: Furniture, layout: RoomLayout): void {
   const zc = rz + 10;
   const steel = 0x9aa0aa;
   const plateCol = 0x5a5e66;
+  const pl = b0 + 0.081;
+  const hinge = uc - ru * 1.02;
+  const swing = open * 0.74;
+  // A point of the door itself: across and up its face, and `d` out from it, wherever the door has swung to.
+  const on = (u: number, z: number, d: number): Pt => fp(fr, hinge + (u - hinge) * Math.cos(swing) - d * Math.sin(swing), pl + (u - hinge) * Math.sin(swing) + d * Math.cos(swing), z);
+  const disc = (d: number, r: number, n: number, from = 0, to = Math.PI * 2, closed = true): Pt[] => {
+    const out: Pt[] = [];
+    const steps = closed ? n : n - 1;
+    for (let i = 0; i < n; i++) {
+      const t = from + ((to - from) * i) / steps;
+      out.push(on(uc + Math.cos(t) * r, zc + Math.sin(t) * r * ROUND, d));
+    }
+    return out;
+  };
   fan(g, plateCol, [fp(fr, uc - ru - 0.1, b0 + 0.1, 0.5), fp(fr, uc + ru + 0.1, b0 + 0.1, 0.5), fp(fr, uc + ru + 0.1, b1 - 0.15, 0.5), fp(fr, uc - ru - 0.1, b1 - 0.15, 0.5)]);
   for (let a = uc - ru; a < uc + ru; a += 0.14) line(g, fp(fr, a, b0 + 0.15, 0.5), fp(fr, a + 0.06, b1 - 0.2, 0.5), 1, lit(plateCol, 0.25), 0.6);
+  if (open > 0) for (const [k, alpha] of [[1, 0.16], [0.7, 0.2], [0.4, 0.24]] as const) fan(g, GOLD, [fp(fr, uc - ru * k, b0 + 0.1, 0.6), fp(fr, uc + ru * k, b0 + 0.1, 0.6), fp(fr, uc + ru * k * 1.25, b0 + 0.3 + 1.5 * k, 0.6), fp(fr, uc - ru * k * 1.25, b0 + 0.3 + 1.5 * k, 0.6)], alpha * open);
   box(g, fr, uc - ru - 0.24, b0, uc + ru + 0.24, b0 + 0.08, 0, zc + rz + 14, shade(steel, 0.1), lit(steel, 0.2));
-  const pl = b0 + 0.081;
   fan(g, tone(fr, 0x2a2c34), ring(fr, pl, uc, zc, ru + 0.12, 28));
   fan(g, tone(fr, lit(steel, 0.1)), ring(fr, pl + 0.01, uc, zc, ru + 0.07, 28));
   fan(g, tone(fr, 0x2a2c34), ring(fr, pl + 0.012, uc, zc, ru + 0.01, 28));
-  fan(g, shade(steel, 0.45), ring(fr, pl + 0.04, uc, zc, ru - 0.02, 28));
-  fan(g, tone(fr, steel), ring(fr, pl + 0.08, uc, zc, ru - 0.02, 28));
-  fan(g, tone(fr, shade(steel, 0.18)), ring(fr, pl + 0.081, uc, zc, ru * 0.74, 24));
-  fan(g, tone(fr, lit(steel, 0.08)), ring(fr, pl + 0.082, uc, zc, ru * 0.69, 24));
-  fan(g, WHITE, [...ring(fr, pl + 0.083, uc, zc, ru * 0.95, 8, Math.PI * 0.55, Math.PI * 1.05, false), ...ring(fr, pl + 0.083, uc, zc, ru * 0.82, 8, Math.PI * 1.05, Math.PI * 0.55, false)], 0.25);
-  const face = pl + 0.084;
+  if (open > 0) vaultInside(g, fr, pl + 0.013, uc, zc, ru - 0.02);
+  fan(g, shade(steel, 0.45), disc(0.04, ru - 0.02, 28));
+  if (open > 0) {
+    // The rim of the door, as thick as the bolts in it are long.
+    const back = disc(-0.16, ru - 0.02, 36);
+    const edge = disc(0.08, ru - 0.02, 36);
+    fan(g, shade(steel, 0.5), back);
+    for (let i = 0; i < 36; i++) {
+      const j = (i + 1) % 36;
+      const [a, b, c, d] = [back[i], back[j], edge[j], edge[i]];
+      if (a !== undefined && b !== undefined && c !== undefined && d !== undefined) fan(g, i % 4 === 0 ? 0xdfe3ea : shade(steel, 0.1 + 0.3 * Math.abs(Math.sin((i / 36) * Math.PI))), [a, b, c, d]);
+    }
+  }
+  fan(g, tone(fr, steel), disc(0.08, ru - 0.02, 28));
+  fan(g, tone(fr, shade(steel, 0.18)), disc(0.081, ru * 0.74, 24));
+  fan(g, tone(fr, lit(steel, 0.08)), disc(0.082, ru * 0.69, 24));
+  fan(g, WHITE, [...disc(0.083, ru * 0.95, 8, Math.PI * 0.55, Math.PI * 1.05, false), ...disc(0.083, ru * 0.82, 8, Math.PI * 1.05, Math.PI * 0.55, false)], 0.25);
+  const face = 0.084;
   for (let i = 0; i < 14; i++) {
     const t = (i / 14) * Math.PI * 2;
-    const p = fp(fr, uc + Math.cos(t) * ru * 0.86, face, zc + Math.sin(t) * rz * 0.86);
+    const p = on(uc + Math.cos(t) * ru * 0.86, zc + Math.sin(t) * rz * 0.86, face);
     g.fillStyle(0x4a4e56, 1);
     g.fillCircle(p.x, p.y, 2.6 * S);
     g.fillStyle(0xdfe3ea, 1);
     g.fillCircle(p.x - 0.7 * S, p.y - 0.7 * S, 1.1 * S);
   }
   for (const dz of [rz * 0.5, -rz * 0.5]) {
-    plate(g, fr, face, uc + ru * 0.9, uc + ru * 1.12, zc + dz - 7, zc + dz + 7, tone(fr, 0x6a6e78));
-    plate(g, fr, face, uc + ru * 0.9, uc + ru * 1.12, zc + dz + 5, zc + dz + 7, tone(fr, lit(steel, 0.3)));
+    plate(g, fr, pl + face, uc - ru * 1.12, uc - ru * 0.9, zc + dz - 7, zc + dz + 7, tone(fr, 0x6a6e78));
+    plate(g, fr, pl + face, uc - ru * 1.12, uc - ru * 0.9, zc + dz + 5, zc + dz + 7, tone(fr, lit(steel, 0.3)));
   }
-  const c = fp(fr, uc, face, zc);
+  const c = on(uc, zc, face);
   const wr = ru * 0.36;
-  strokeRing(g, ring(fr, face, uc, zc, wr, 20), 3 * S, 0x5a5e68);
-  strokeRing(g, ring(fr, face, uc, zc, wr, 20), 1.2 * S, 0xe4e8ee, 0.7);
+  strokeRing(g, disc(face, wr, 20), 3 * S, 0x5a5e68);
+  strokeRing(g, disc(face, wr, 20), 1.2 * S, 0xe4e8ee, 0.7);
   for (let i = 0; i < 3; i++) {
-    const t = (i / 3) * Math.PI + 0.3;
-    const p = fp(fr, uc + Math.cos(t) * wr * 1.25, face, zc + Math.sin(t) * wr * 1.25 * ROUND);
-    const q = fp(fr, uc - Math.cos(t) * wr * 1.25, face, zc - Math.sin(t) * wr * 1.25 * ROUND);
+    const t = (i / 3) * Math.PI + 0.3 + turn;
+    const p = on(uc + Math.cos(t) * wr * 1.25, zc + Math.sin(t) * wr * 1.25 * ROUND, face);
+    const q = on(uc - Math.cos(t) * wr * 1.25, zc - Math.sin(t) * wr * 1.25 * ROUND, face);
     line(g, p, q, 2.6 * S, 0x5a5e68);
     for (const k of [p, q]) {
       g.fillStyle(0x3a3e46, 1);
@@ -2577,11 +2641,26 @@ function vaultDoor(g: G, f: Furniture, layout: RoomLayout): void {
   g.fillCircle(c.x - 1 * S, c.y - 1 * S, 3.4 * S);
   const kp = uc - ru - 0.5;
   plate(g, fr, b0 + 0.01, kp, kp + 0.18, 42, 62, tone(fr, 0x3a3e46));
-  plate(g, fr, b0 + 0.012, kp + 0.03, kp + 0.15, 54, 59, tone(fr, 0x7fc8e8));
+  plate(g, fr, b0 + 0.012, kp + 0.03, kp + 0.15, 54, 59, tone(fr, open > 0 || turn !== 0 ? 0x9ff0b8 : 0x7fc8e8));
   for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) plate(g, fr, b0 + 0.012, kp + 0.03 + j * 0.065, kp + 0.08 + j * 0.065, 45 + i * 3, 47 + i * 3, tone(fr, 0xb8bcc4));
   const led = fp(fr, kp + 0.09, b0 + 0.012, 65);
   g.fillStyle(0x7fe07a, 1);
   g.fillCircle(led.x, led.y, 1.4 * S);
+}
+
+// Behind the vault door: a warm, deep room with shelves of coin stacks and bags, seen through the round opening.
+function vaultInside(g: G, fr: Fr, pl: number, uc: number, zc: number, ru: number): void {
+  fan(g, 0x2a1c14, ring(fr, pl, uc, zc, ru, 28));
+  for (const [k, col, alpha] of [[0.92, 0x5a3a1a, 0.7], [0.7, 0xa8742a, 0.5], [0.46, 0xffd27a, 0.45], [0.24, 0xfff0c0, 0.5]] as const) fan(g, col, ring(fr, pl + 0.001, uc, zc, ru * k, 24), alpha);
+  for (const dz of [-0.46, 0.04, 0.5]) {
+    const z = zc + dz * ru * ROUND;
+    const half = ru * Math.sqrt(Math.max(0, 1 - dz * dz)) * 0.94;
+    plate(g, fr, pl + 0.002, uc - half, uc + half, z - 1.4, z, 0x6a4426);
+    for (let u = uc - half + 0.1; u < uc + half - 0.08; u += 0.17) {
+      const n = 2 + (Math.round((u + dz) * 31) % 3);
+      for (let i = 0; i < n; i++) plate(g, fr, pl + 0.003, u, u + 0.11, z + i * 2, z + 1.5 + i * 2, i % 2 === 0 ? GOLD : lit(GOLD, 0.35));
+    }
+  }
 }
 
 function noticeBoard(g: G, f: Furniture, layout: RoomLayout, room: RoomKind, rand: () => number): void {
@@ -3368,23 +3447,43 @@ function boardRack(g: G, f: Furniture, layout: RoomLayout, rand: () => number): 
   if (fr === 'e') rail();
 }
 
-function kitchen(g: G, f: Furniture, layout: RoomLayout, rand: () => number): void {
-  const fr = frameOf(f, layout);
-  const s = span(f, fr);
+// How a run of kitchen units is divided: a fridge if there is room, the hob near the end people cook at, the sink beyond.
+function kitchenPlan(f: Furniture, layout: RoomLayout): { readonly a0: number; readonly a1: number; readonly r0: number; readonly modules: number; readonly mw: number; readonly sinkAt: number; readonly hobAt: number; readonly fridge: boolean } {
+  const s = span(f, frameOf(f, layout));
   const a0 = s.a0 + 0.04;
   const a1 = s.a1 - 0.04;
+  const fridge = a1 - a0 > 3.4;
+  const r0 = fridge ? a0 + 0.68 : a0;
+  const modules = Math.max(2, Math.round((a1 - r0) / 0.5));
+  const hobAt = Math.floor(modules * 0.28);
+  return { a0, a1, r0, modules, mw: (a1 - r0) / modules, hobAt, sinkAt: Math.min(modules - 1, Math.max(hobAt + 2, Math.floor(modules * 0.6))), fridge };
+}
+
+/** Where food is cooked and dished up in a kitchen, as points on its piece: the hob, and the worktop next to it. */
+export function stoveOf(f: Furniture, layout: RoomLayout): { readonly hob: { readonly along: number; readonly out: number }; readonly side: { readonly along: number; readonly out: number } } {
+  const { r0, mw, hobAt } = kitchenPlan(f, layout);
+  const s = span(f, frameOf(f, layout));
+  const share = (a: number): number => (a - s.a0) / (s.a1 - s.a0);
+  return { hob: { along: share(r0 + (hobAt + 0.5) * mw), out: 0.38 }, side: { along: share(r0 + (hobAt + 1.42) * mw), out: 0.44 } };
+}
+
+/** The colour of the quilt on a bed. */
+export function quiltOf(f: Furniture, seed: number): number {
+  const rand = pieceRand(f, seed);
+  rand();
+  return pick(BLANKETS, rand);
+}
+
+function kitchen(g: G, f: Furniture, layout: RoomLayout, rand: () => number, cleared = false): void {
+  const fr = frameOf(f, layout);
+  const s = span(f, fr);
+  const { a0, a1, r0, modules, mw, sinkAt, hobAt, fridge } = kitchenPlan(f, layout);
   const b0 = s.b0 + 0.02;
   const b1 = s.b0 + 0.64;
   const unit = pick([0xeae4d6, 0x7f9a86, 0x3f5a7a, 0xc8a07a, 0xd8d0c4], rand);
   const top = pick([0x3a3640, 0xb88a5a, 0xe8e2d8], rand);
   const tile = pick([0xf2f2ec, 0xc8e0e4, 0xe8d8c0, 0x9fc4b8], rand);
   const steel = 0xb8bcc4;
-  const fridge = a1 - a0 > 3.4;
-  const r0 = fridge ? a0 + 0.68 : a0;
-  const modules = Math.max(2, Math.round((a1 - r0) / 0.5));
-  const mw = (a1 - r0) / modules;
-  const sinkAt = Math.max(0, Math.floor(modules * 0.28));
-  const hobAt = Math.min(modules - 1, Math.max(sinkAt + 2, Math.floor(modules * 0.72)));
   const ma = (i: number): number => r0 + i * mw;
   contact(g, f.c + 0.04, f.r + 0.04, f.c + f.w - 0.04, f.r + f.d - 0.04, 0.2);
   if (fr !== 'e') {
@@ -3454,7 +3553,11 @@ function kitchen(g: G, f: Furniture, layout: RoomLayout, rand: () => number): vo
     g.strokeEllipse(c.x, c.y, 0.16 * RX, 0.16 * RY, 14);
   });
   const [px, py] = rings[2] ?? [hob.x0, hob.y0];
-  if (rand() < 0.5) {
+  if (cleared) {
+    // The same throws as below, so the bowl or board further along stays as it was.
+    rand();
+    rand();
+  } else if (rand() < 0.5) {
     const potCol = pick([steel, 0xc8604a, 0x3f5a7a], rand);
     tube(g, px, py, 0.1, 0.1, zt + 0.4, 7, potCol, lit(potCol, 0.15), 10);
     const lid = P(px, py, zt + 8);
@@ -3493,7 +3596,8 @@ function kitchen(g: G, f: Furniture, layout: RoomLayout, rand: () => number): vo
   }
 }
 
-function wardrobe(g: G, f: Furniture, layout: RoomLayout, rand: () => number): void {
+// A wardrobe whose two doors stand `open` from 0 to 1 on the clothes inside.
+function wardrobe(g: G, f: Furniture, layout: RoomLayout, rand: () => number, open = 0): void {
   const fr = frameOf(f, layout);
   const s = span(f, fr);
   const a0 = s.a0 + 0.08;
@@ -3509,28 +3613,52 @@ function wardrobe(g: G, f: Furniture, layout: RoomLayout, rand: () => number): v
   box(g, fr, a0 - 0.04, b0, a1 + 0.04, b1 + 0.05, WARDROBE_H - 6, 6, lit(wood, 0.06), lit(wood, 0.3));
   const front = b1 + 0.002;
   const glass = rand() < 0.4;
-  for (const [u0, u1] of [[a0 + 0.04, am - 0.012], [am + 0.012, a1 - 0.04]] as const) {
-    plate(g, fr, front, u0, u1, 13, WARDROBE_H - 9, tone(fr, lit(wood, 0.04)));
-    if (glass && u0 > am) {
-      plate(g, fr, front + 0.001, u0 + 0.07, u1 - 0.07, 20, WARDROBE_H - 16, tone(fr, 0xb4c6d2, 0.2));
-      poly(g, fr, front + 0.002, [[u0 + 0.1, 24], [u0 + 0.18, 24], [u0 + 0.34, WARDROBE_H - 20], [u0 + 0.26, WARDROBE_H - 20]], WHITE, 0.25);
-    } else {
-      plate(g, fr, front + 0.001, u0 + 0.07, u1 - 0.07, 20, 46, tone(fr, shade(wood, 0.1)));
-      plate(g, fr, front + 0.001, u0 + 0.07, u1 - 0.07, 52, WARDROBE_H - 16, tone(fr, shade(wood, 0.1)));
-      plate(g, fr, front + 0.0015, u0 + 0.07, u1 - 0.07, 45, 46, tone(fr, lit(wood, 0.3)));
-      plate(g, fr, front + 0.0015, u0 + 0.07, u1 - 0.07, WARDROBE_H - 17, WARDROBE_H - 16, tone(fr, lit(wood, 0.3)));
+  if (open > 0 && fr !== 'e') {
+    plate(g, fr, front, a0 + 0.04, a1 - 0.04, 13, WARDROBE_H - 9, 0x2a1a1e);
+    plate(g, fr, front + 0.0004, a0 + 0.04, a1 - 0.04, WARDROBE_H - 18, WARDROBE_H - 16.6, BRASS);
+    const n = Math.max(6, Math.round((a1 - a0) / 0.17));
+    for (let i = 0; i < n; i++) {
+      const u = a0 + 0.09 + ((a1 - a0 - 0.2) * i) / (n - 1);
+      const col = CLOTH[(i * 5 + f.c + f.r) % CLOTH.length] ?? 0x5a6a8a;
+      const drop = 24 + ((i * 7) % 4) * 5;
+      poly(g, fr, front + 0.0006 + i * 0.00002, [[u - 0.07, drop], [u + 0.07, drop], [u + 0.055, WARDROBE_H - 22], [u, WARDROBE_H - 18], [u - 0.055, WARDROBE_H - 22]], tone(fr, i % 2 === 0 ? col : shade(col, 0.12)));
     }
+    for (const u of [a0 + 0.2, am - 0.1, a1 - 0.34]) plate(g, fr, front + 0.002, u, u + 0.2, 13, 18, tone(fr, 0x6a4030));
   }
-  if (fr !== 'e') {
-    for (const a of [am - 0.04, am + 0.04]) {
-      const k = fp(fr, a, front + 0.003, 50);
+  const swing = open * 1.2;
+  // Seen from outside until a door has swung past the eye; after that its plain inside shows.
+  const leaves = [[a0 + 0.04, am - 0.012, 1], [am + 0.012, a1 - 0.04, -1]] as const;
+  for (const [u0, u1, side] of leaves) {
+    const hinge = side > 0 ? u0 : u1;
+    const on = (u: number, z: number, d: number): Pt => fp(fr, hinge + (u - hinge) * Math.cos(swing) - side * d * Math.sin(swing), front + Math.abs(u - hinge) * Math.sin(swing) + d * Math.cos(swing), z);
+    const panel = (p0: number, p1: number, z0: number, z1: number, col: number, d: number, alpha = 1): void => {
+      if (fr !== 'e') fan(g, col, [on(p0, z0, d), on(p1, z0, d), on(p1, z1, d), on(p0, z1, d)], alpha);
+    };
+    const inside = side > 0 && swing > Math.PI / 4;
+    const turned = (col: number): number => (swing === 0 ? tone(fr, col) : mix(tone(fr, col), side > 0 ? shade(col, 0.34) : shade(col, 0.1), Math.min(1, swing)));
+    panel(u0, u1, 13, WARDROBE_H - 9, turned(lit(wood, 0.04)), 0);
+    if (inside) {
+      panel(u0 + 0.06, u1 - 0.06, 18, WARDROBE_H - 14, turned(shade(wood, 0.06)), 0.001);
+      continue;
+    }
+    if (glass && u0 > am) {
+      panel(u0 + 0.07, u1 - 0.07, 20, WARDROBE_H - 16, tone(fr, 0xb4c6d2, 0.2), 0.001);
+      if (fr !== 'e') fan(g, WHITE, [on(u0 + 0.1, 24, 0.002), on(u0 + 0.18, 24, 0.002), on(u0 + 0.34, WARDROBE_H - 20, 0.002), on(u0 + 0.26, WARDROBE_H - 20, 0.002)], 0.25);
+    } else {
+      panel(u0 + 0.07, u1 - 0.07, 20, 46, turned(shade(wood, 0.1)), 0.001);
+      panel(u0 + 0.07, u1 - 0.07, 52, WARDROBE_H - 16, turned(shade(wood, 0.1)), 0.001);
+      panel(u0 + 0.07, u1 - 0.07, 45, 46, turned(lit(wood, 0.3)), 0.0015);
+      panel(u0 + 0.07, u1 - 0.07, WARDROBE_H - 17, WARDROBE_H - 16, turned(lit(wood, 0.3)), 0.0015);
+    }
+    if (fr !== 'e') {
+      const k = on(side > 0 ? am - 0.04 : am + 0.04, 50, 0.003);
       g.fillStyle(BRASS, 1);
       g.fillCircle(k.x, k.y, 1.8 * S);
     }
   }
 }
 
-function tv(g: G, f: Furniture, layout: RoomLayout, rand: () => number): void {
+function tv(g: G, f: Furniture, layout: RoomLayout, rand: () => number, glow?: number): void {
   const fr = frameOf(f, layout);
   const s = span(f, fr);
   const a0 = s.a0 + 0.1;
@@ -3569,6 +3697,16 @@ function tv(g: G, f: Furniture, layout: RoomLayout, rand: () => number): void {
   const bands = [0x2e5478, 0x3a6a92, 0x4f86ae, 0x6aa2c4];
   bands.forEach((col, i) => { plate(g, fr, pl + 0.0005, am - half + 0.035, am + half - 0.035, zs + 2.5 + i * 4.5, zs + 32 - i * 4.5 - 8, tone(fr, col, 0.1), 0.55); });
   plate(g, fr, pl + 0.0008, am - half + 0.035, am + half - 0.035, zs + 2.5, zs + 9, tone(fr, mix(0x3a7a5a, 0x24405e, 0.3), 0.1), 0.8);
+  // Switched off, flashing on, or showing something: a wash over the picture, and its light on the floor.
+  if (glow !== undefined) {
+    if (glow < 0.5) plate(g, fr, pl + 0.0009, am - half + 0.035, am + half - 0.035, zs + 2.5, zs + 32, 0x10141c, 0.9 - glow);
+    else {
+      const hue = [0x8fc8ff, 0xffd8a0, 0xa8f0d0, 0xffb0c0][Math.floor(glow * 7.3) % 4] ?? GLOW;
+      plate(g, fr, pl + 0.0009, am - half + 0.035, am + half - 0.035, zs + 2.5, zs + 32, hue, Math.min(0.85, 0.16 + (glow - 0.5) * 0.5));
+      plate(g, fr, pl + 0.00095, am - half * 0.5, am + half * 0.1, zs + 8, zs + 8 + 14 * Math.min(1, glow), mix(hue, 0x24405e, 0.45), 0.7);
+      for (const [r, alpha] of [[1.5, 0.05], [1, 0.07], [0.6, 0.08]] as const) floorPool(g, gx, gy, r, hue, alpha * glow, bounds);
+    }
+  }
   poly(g, fr, pl + 0.001, [[am - half + 0.08, zs + 4], [am - half + 0.22, zs + 4], [am - half + 0.44, zs + 30], [am - half + 0.3, zs + 30]], WHITE, 0.1);
   const led = fp(fr, am + half - 0.08, pl, zs + 1.2);
   if (fr !== 'e') {
@@ -3898,7 +4036,7 @@ function fishCounter(g: G, f: Furniture, layout: RoomLayout, rand: () => number)
 
 // An arcade cabinet against a wall: painted sides with a stripe and lit edging, a glowing screen tilted back under a
 // lit marquee, a stick and buttons on the control deck and a coin door; seen from behind it shows its vented back.
-function cabinet(g: G, f: Furniture, layout: RoomLayout, rand: () => number): void {
+function cabinet(g: G, f: Furniture, layout: RoomLayout, rand: () => number, flash = 0): void {
   const fr = frameOf(f, layout);
   const s = span(f, fr);
   const a0 = s.a0 + 0.15;
@@ -3967,6 +4105,10 @@ function cabinet(g: G, f: Furniture, layout: RoomLayout, rand: () => number): vo
       fan(g, 0xff8a3a, [scr(su0, 0.55), scr(su1, 0.55), scr(su1, 0.75), scr(su0 + sw * 0.6, 0.6), scr(su0 + sw * 0.3, 0.72), scr(su0, 0.6)]);
     }
     for (let t = 0.08; t < 1; t += 0.12) cell(su0, t, sw, 0.015, WHITE, 0.07);
+    if (flash > 0) {
+      cell(su0, 0, sw, 1, flash > 0.9 ? WHITE : (NEON[Math.floor(flash * 17) % NEON.length] ?? glow), 0.22 + flash * 0.4);
+      for (const [r, alpha] of [[1.4, 0.08], [0.8, 0.1]] as const) floorPool(g, gx, gy, r, glow, alpha * flash, bounds);
+    }
     fan(g, WHITE, [scr(su0 + 0.02, 0.15), scr(su0 + 0.08, 0.15), scr(su0 + 0.2, 0.95), scr(su0 + 0.14, 0.95)], 0.12);
     const [jp, jz] = deck(0.35);
     const [jx, jy] = xy(fr, a0 + 0.2, jp);
@@ -4011,7 +4153,7 @@ function cabinet(g: G, f: Furniture, layout: RoomLayout, rand: () => number): vo
 }
 
 // A small altar table under a white cloth with a coloured runner, crowded with lit pillar candles and glass votives.
-function candles(g: G, f: Furniture, layout: RoomLayout, rand: () => number): void {
+function candles(g: G, f: Furniture, layout: RoomLayout, rand: () => number, burning = 0): void {
   const fr = frameOf(f, layout);
   const s = span(f, fr);
   const a0 = s.a0 + 0.12;
@@ -4055,13 +4197,15 @@ function candles(g: G, f: Furniture, layout: RoomLayout, rand: () => number): vo
     const [x, y] = xy(fr, a0 + t * (a1 - a0), b1 - 0.04);
     lights.push({ x, y, h: 4, r: 0.035, votive: true });
   }
+  const votives = lights.filter((l) => l.votive);
   lights.sort((p, q) => p.x + p.y - (q.x + q.y));
   const flames: Pt[] = [];
   for (const c of lights) {
     if (c.votive) {
       const glass = pick([0xc8404a, 0xe89a3a, 0xd8b84a], rand);
-      tube(g, c.x, c.y, c.r, c.r * 1.1, zt, c.h, mix(glass, WARM, 0.3), lit(glass, 0.5), 6);
-      flames.push(P(c.x, c.y, zt + c.h + 1));
+      const alight = votives.indexOf(c) < burning;
+      tube(g, c.x, c.y, c.r, c.r * 1.1, zt, c.h, alight ? mix(glass, WARM, 0.3) : shade(glass, 0.3), lit(glass, alight ? 0.5 : 0.1), 6);
+      if (alight) flames.push(P(c.x, c.y, zt + c.h + 1));
       continue;
     }
     tube(g, c.x, c.y, c.r, c.r, zt, c.h, ivory, lit(ivory, 0.35), 8);
@@ -4089,7 +4233,6 @@ function candles(g: G, f: Furniture, layout: RoomLayout, rand: () => number): vo
 const BRONZE = 0xb4823e;
 const PATINA = 0x5f9a86;
 const TEAK = 0x8a5234;
-const BELL_POST = 100;
 const BELL_PROFILE = [[0, 0.3], [3, 0.29], [7, 0.25], [13, 0.215], [21, 0.195], [28, 0.18], [32, 0.14], [34, 0.06]] as const;
 
 // The near half of a level circle at height z, as a screen path: the arc that faces the eye.
@@ -4109,8 +4252,16 @@ function strokePath(g: G, pts: readonly Pt[], width: number, col: number, alpha 
   g.strokePath();
 }
 
+// Whatever is drawn next, until `restore`, hangs from `hook` and has swung by this many radians.
+function swung(g: G, hook: Pt, swing: number): void {
+  g.save();
+  g.translateCanvas(hook.x, hook.y);
+  g.rotateCanvas(swing);
+  g.translateCanvas(-hook.x, -hook.y);
+}
+
 // A plain bronze bell hung in a timber frame on stone footings, its clapper showing and a pull rope hanging to hand height.
-function bell(g: G, f: Furniture, layout: RoomLayout): void {
+function bell(g: G, f: Furniture, layout: RoomLayout, swing = 0, pull = 0): void {
   const fr = frameOf(f, layout);
   const s = span(f, fr);
   const am = (s.a0 + s.a1) / 2;
@@ -4130,6 +4281,7 @@ function bell(g: G, f: Furniture, layout: RoomLayout): void {
   post(pa0);
   box(g, fr, pa0, bm - 0.04, pa1, bm + 0.04, 14, 4, shade(TEAK, 0.1), lit(TEAK, 0.15));
   const hook = P(x, y, BELL_POST);
+  swung(g, hook, swing);
   line(g, hook, P(x, y, BELL_POST - 7), 2 * S, 0x3a3036);
   for (let i = 0; i < BELL_PROFILE.length - 1; i++) {
     const [z0, r0] = BELL_PROFILE[i] ?? [0, 0.3];
@@ -4154,7 +4306,7 @@ function bell(g: G, f: Furniture, layout: RoomLayout): void {
   }
   fan(g, WHITE, [P(x - 0.2, y + 0.13, lip + 6), P(x - 0.15, y + 0.15, lip + 6), P(x - 0.1, y + 0.08, lip + 27), P(x - 0.13, y + 0.06, lip + 27)], 0.22);
   const rope0 = P(x, y, lip - 7);
-  const rope1 = P(x, y, 24);
+  const rope1 = P(x, y, 24 - pull);
   line(g, rope0, rope1, 2.6 * S, 0xd8c49a);
   for (let t = 0.05; t < 0.98; t += 0.07) {
     const p = { x: rope0.x + (rope1.x - rope0.x) * t, y: rope0.y + (rope1.y - rope0.y) * t };
@@ -4164,6 +4316,7 @@ function bell(g: G, f: Furniture, layout: RoomLayout): void {
   g.fillRect(rope1.x - 2.2 * S, rope1.y - 1 * S, 4.4 * S, 3 * S);
   fan(g, 0xb8503a, [{ x: rope1.x - 2 * S, y: rope1.y + 2 * S }, { x: rope1.x + 2 * S, y: rope1.y + 2 * S }, { x: rope1.x + 3.6 * S, y: rope1.y + 11 * S }, { x: rope1.x - 3.6 * S, y: rope1.y + 11 * S }]);
   for (const dx of [-2, 0, 2]) line(g, { x: rope1.x + dx * S, y: rope1.y + 3 * S }, { x: rope1.x + dx * 1.6 * S, y: rope1.y + 10.5 * S }, 1, 0x7a2e22, 0.7);
+  g.restore();
   post(pa1);
   box(g, fr, s.a0 + 0.02, bm - 0.08, s.a1 - 0.02, bm + 0.08, BELL_POST, 7, TEAK, lit(TEAK, 0.22));
   for (const a of [s.a0 + 0.02, s.a1 - 0.1]) box(g, fr, a, bm - 0.08, a + 0.08, bm + 0.08, BELL_POST + 7, 3, TEAK, lit(TEAK, 0.25));
@@ -5250,7 +5403,7 @@ function rangoli(g: G, f: Furniture, rand: () => number): void {
 }
 
 // A brass ghanta on a short chain from a carved teak post with a curling brass bracket, its clapper and red tassel at hand height.
-function ghanta(g: G, f: Furniture, layout: RoomLayout): void {
+function ghanta(g: G, f: Furniture, layout: RoomLayout, swing = 0, pull = 0): void {
   const fr = frameOf(f, layout);
   const s = span(f, fr);
   const am = (s.a0 + s.a1) / 2;
@@ -5284,6 +5437,7 @@ function ghanta(g: G, f: Furniture, layout: RoomLayout): void {
   const tint = (c: number): number => c;
   marigolds(g, swag(fp(fr, am, bp + 0.03, top - 9), fp(fr, am, bp + 0.3, top - 4), 10, 10), 1.9, tint);
   garlandDrop(g, fp(fr, am, bp + 0.03, top - 9), 10, 0.8);
+  swung(g, P(x, y, top - 3), swing);
   for (let z = top - 6; z > lip + 31; z -= 3.6) {
     const p = P(x, y, z);
     g.lineStyle(1.2 * S, shade(BRASS, 0.2), 1);
@@ -5292,7 +5446,7 @@ function ghanta(g: G, f: Furniture, layout: RoomLayout): void {
   }
   const ball = P(x, y, lip - 6);
   line(g, P(x, y, lip + 10), ball, 1.6 * S, shade(BRASS, 0.45));
-  const cord = P(x, y, 38);
+  const cord = P(x, y, 38 - pull);
   line(g, ball, cord, 1.6 * S, KUMKUM);
   g.fillStyle(shade(BRASS, 0.4), 1);
   g.fillCircle(ball.x, ball.y, 3 * S);
@@ -5315,6 +5469,7 @@ function ghanta(g: G, f: Furniture, layout: RoomLayout): void {
   strokePath(g, nearArc(x, y, 0.16, lip + 4.4), 1.2 * S, shade(BRASS, 0.3), 0.7);
   for (const z of [12, 20]) strokePath(g, nearArc(x, y, 0.128, lip + z), 1.4 * S, lit(BRASS, 0.35), 0.8);
   fan(g, WHITE, [P(x - 0.12, y + 0.08, lip + 4), P(x - 0.08, y + 0.1, lip + 4), P(x - 0.06, y + 0.06, lip + 22), P(x - 0.08, y + 0.04, lip + 22)], 0.35);
+  g.restore();
 }
 
 // A carved sandstone pillar: a moulded base, a square shaft with lotus panels, an octagonal drum wound with marigolds,
@@ -5488,7 +5643,27 @@ function deepastambha(g: G, f: Furniture, layout: RoomLayout): void {
 }
 
 /** One piece of furniture, drawn in room-local tile coordinates like the shell; `layout` is the room it stands in, so it can face its wall and keep its light on the floor. */
-export function drawPiece(g: G, f: Furniture, layout: RoomLayout, kind: RoomKind, seed: number): void {
+/** What a deed has moved on a piece; a piece with nothing moved is drawn as it always stands. */
+export interface PieceState {
+  /** How far open the vault or the wardrobe is, from 0 to 1. */
+  readonly open?: number;
+  /** How far the vault's wheel has been turned, in radians. */
+  readonly turn?: number;
+  /** How far a bell has swung, in radians. */
+  readonly swing?: number;
+  /** How far down a bell's rope is pulled, in art units. */
+  readonly pull?: number;
+  /** How many of the three candles at the front of the altar are burning; none until somebody lights them. */
+  readonly lit?: number;
+  /** Whether the stove has been cleared for cooking on. */
+  readonly cleared?: boolean;
+  /** How bright a screen is, 0 for switched off and over 1 for a flash; unset for the way it always glows. */
+  readonly glow?: number;
+}
+const AS_IT_STANDS: PieceState = Object.freeze({});
+
+/** Draws a piece of furniture where the layout puts it, as it stands or as a deed has moved it. */
+export function drawPiece(g: G, f: Furniture, layout: RoomLayout, kind: RoomKind, seed: number, state: PieceState = AS_IT_STANDS): void {
   const room = artRoom(kind);
   const rand = pieceRand(f, seed);
   const trade: Trade = room === 'shop' ? shopTradeOf(seed) : null;
@@ -5527,7 +5702,7 @@ export function drawPiece(g: G, f: Furniture, layout: RoomLayout, kind: RoomKind
       column(g, f, room);
       return;
     case 'vaultDoor':
-      vaultDoor(g, f, layout);
+      vaultDoor(g, f, layout, state.open, state.turn);
       return;
     case 'noticeBoard':
       noticeBoard(g, f, layout, room, rand);
@@ -5561,23 +5736,23 @@ export function drawPiece(g: G, f: Furniture, layout: RoomLayout, kind: RoomKind
       boardRack(g, f, layout, rand);
       return;
     case 'kitchen':
-      kitchen(g, f, layout, rand);
+      kitchen(g, f, layout, rand, state.cleared);
       return;
     case 'wardrobe':
-      wardrobe(g, f, layout, rand);
+      wardrobe(g, f, layout, rand, state.open);
       return;
     case 'tv':
-      tv(g, f, layout, rand);
+      tv(g, f, layout, rand, state.glow);
       return;
     case 'cabinet':
-      cabinet(g, f, layout, rand);
+      cabinet(g, f, layout, rand, state.glow);
       return;
     case 'candles':
-      candles(g, f, layout, rand);
+      candles(g, f, layout, rand, state.lit);
       return;
     case 'bell':
-      if (room === 'mandir') ghanta(g, f, layout);
-      else bell(g, f, layout);
+      if (room === 'mandir') ghanta(g, f, layout, state.swing, state.pull);
+      else bell(g, f, layout, state.swing, state.pull);
       return;
     case 'cushion':
       cushion(g, f, layout, rand);
@@ -5595,6 +5770,7 @@ export function drawPiece(g: G, f: Furniture, layout: RoomLayout, kind: RoomKind
       rangoli(g, f, rand);
       return;
     case 'host':
+    case 'keeper':
       return;
   }
 }

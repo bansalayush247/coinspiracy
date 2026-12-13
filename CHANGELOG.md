@@ -1,5 +1,25 @@
 # Changelog
 
+## 13 December 2026
+
+### Everything you buy or do indoors is acted out
+- Paying no longer ends in a line of text. Your notes go over the counter, the change comes back, the shopkeeper
+  fetches what you bought, and you eat it, put it on or hold it up. Coffee comes steaming out of the machine and is
+  drunk in three sips; a robe winds round you, a hat drops on to your head, a surfboard goes on your back.
+- At the barber's you pay, walk to the chair and sit down. The barber comes round, shakes out the cape and cuts, and
+  your new hair shows as the cape comes off. Beach Town's barber comes out from behind the stall to do it.
+- Shops, the fish hall, the electronics store, the Mint and the hospital each have someone behind the counter who looks
+  up when you come in, gets on with their work, and serves you.
+- At home you climb into bed and sleep, put the kettle on, toast bread in the pan or stir noodles, then eat what you
+  made. The wardrobe's doors open, the TV comes on and stays on, and books come off the shelf.
+- The nurse takes your pulse and bandages you. Candles light one by one, the diya is filled and lit, bells swing when
+  you pull them, and you sit down on the temple's cushions to breathe.
+- At the Mint the vault swings open and your coins fly in or out. At home, sats stream on to your hardware wallet.
+- Everyone in the room sees it. Any key or tap hurries it to its end, and nothing you paid for is lost.
+- Money on screen counts to its new amount, the exchange's chart glides from day to day and marks your position, and
+  the pages of books turn.
+- With "reduce motion" set on your device, the same things happen without the flying, spinning and sparks.
+
 ## 28 November 2026
 
 ### Cars that look like cars, and signs on the shops

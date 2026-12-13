@@ -17,7 +17,8 @@ export interface Wear {
 }
 export const NO_WEAR: Wear = { hat: '', shades: '', outfit: '' };
 
-function palette(id: string): number[] {
+/** A catalogue item's own colours; none for an empty or unknown id. */
+export function palette(id: string): number[] {
   const item = id === '' ? undefined : getItem(id);
   return item === undefined ? [] : item.hints.colors.map((c) => colorNumber(c));
 }
@@ -121,8 +122,15 @@ export interface FaceFrame {
   readonly talk: boolean;
 }
 
+/** Which of the arms hanging at a guardian's sides to leave out, by the side of the screen, because they are raised. */
+export interface RaisedArms {
+  readonly left: boolean;
+  readonly right: boolean;
+}
+const AT_SIDES: RaisedArms = { left: false, right: false };
+
 // facing: 1 looks toward screen right, -1 toward screen left; back shows the guardian from behind, walking away.
-export function drawGuardian(g: G, colors: GuardianColors, facing: 1 | -1, wear: Wear = NO_WEAR, back = false, face?: FaceFrame): void {
+export function drawGuardian(g: G, colors: GuardianColors, facing: 1 | -1, wear: Wear = NO_WEAR, back = false, face?: FaceFrame, raised: RaisedArms = AT_SIDES): void {
   g.clear();
   const hair = hairStyle(wear.hair);
   const board = palette(worn(wear.board, 'board'));
@@ -152,11 +160,11 @@ export function drawGuardian(g: G, colors: GuardianColors, facing: 1 | -1, wear:
   const trim = outfit[2] ?? outfit[0];
   fan(g, trim ?? mix(colors.shadow, 0x000000, 0.35), [[-10.6, -19], [10.6, -19], [10.2, -15.5], [-10.2, -15.5]]);
   // Sleeves and hands, the near arm toward the sun.
-  fan(g, colors.lit, [[-11, -30], [-14, -14], [-9, -13], [-7, -28]]);
-  fan(g, colors.shadow, [[11, -30], [14, -14], [9, -13], [7, -28]]);
+  if (!raised.left) fan(g, colors.lit, [[-11, -30], [-14, -14], [-9, -13], [-7, -28]]);
+  if (!raised.right) fan(g, colors.shadow, [[11, -30], [14, -14], [9, -13], [7, -28]]);
   if (!back) {
-    fan(g, 0xe8c4a8, [[-13.5, -14], [-9.5, -13.2], [-10.8, -10.5]]);
-    fan(g, 0xb8948a, [[13.5, -14], [9.5, -13.2], [10.8, -10.5]]);
+    if (!raised.left) fan(g, 0xe8c4a8, [[-13.5, -14], [-9.5, -13.2], [-10.8, -10.5]]);
+    if (!raised.right) fan(g, 0xb8948a, [[13.5, -14], [9.5, -13.2], [10.8, -10.5]]);
   }
   if (board.length > 0) {
     if (back) drawBoard(g, board, facing);
@@ -326,8 +334,8 @@ function ovalRim(g: G, x: number, y: number, w: number, h: number): void {
 
 const flip = (pts: Poly, f: 1 | -1): Poly => pts.map(([x, y]) => [x * f, y] as const);
 
-// A surfboard slung across the back, nose up behind the far shoulder and tail out past the near hip.
-function drawBoard(g: G, c: readonly number[], f: 1 | -1): void {
+/** A surfboard slung across the back, nose up behind the far shoulder and tail out past the near hip; `c` is its deck and rail. */
+export function drawBoard(g: G, c: readonly number[], f: 1 | -1): void {
   const deck = c[0] ?? 0xb8e45c;
   const rail = c[1] ?? 0xfff1de;
   const [nx, ny, tx, ty] = [-16 * f, -62, 19 * f, -6];
@@ -476,7 +484,8 @@ function drawBeard(g: G, t: HairTones): void {
   polyline(g, t.light, 0.7, [[-3.4, -30.8], [0, -29.6], [3.4, -30.8]], 0.6);
 }
 
-function drawShades(g: G, id: string, facing: 1 | -1): void {
+/** Shades as worn, over the eyes; nothing for an id that names none. */
+export function drawShades(g: G, id: string, facing: 1 | -1): void {
   const c = palette(id);
   if (c.length === 0) return;
   const left = c[0] ?? 0x1a1020;
@@ -489,8 +498,8 @@ function drawShades(g: G, id: string, facing: 1 | -1): void {
   g.lineBetween((-1 + facing) * ART_SCALE, -39 * ART_SCALE, (1 + facing) * ART_SCALE, -39 * ART_SCALE);
 }
 
-// Hats sit on the hood's peak at (0, -56); the brim points the way the guardian faces.
-function drawHat(g: G, id: string, facing: 1 | -1): void {
+/** A hat as worn, on the hood's peak at (0, -56), its brim the way the guardian faces; nothing for an id that names none. */
+export function drawHat(g: G, id: string, facing: 1 | -1): void {
   const c = palette(id);
   if (c.length === 0) return;
   const main = c[0] ?? 0xffd27a;

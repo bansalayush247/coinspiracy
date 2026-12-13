@@ -30,6 +30,7 @@ export const BEACH_MESSAGES = Object.freeze({
   REFUSED: 'courierRefused',
   EMOTE: 'emote',
   JUMP: 'jump',
+  DEED: 'deed',
 } as const);
 
 const JobId = z.string().regex(/^[A-Za-z0-9_-]{8,24}$/);

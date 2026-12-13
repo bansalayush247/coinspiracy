@@ -2,8 +2,8 @@
 // so a city many times the size of a match map costs about the same to draw.
 import Phaser from 'phaser';
 import { PLAYER_RADIUS, TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-council/shared';
-import { canStand } from '@byzantine-council/shared/pathfinding';
-import { BUILDING_DOORS, INTERIOR_ORIGIN, LOCKED_DOORS, doorBySeed, frontDoorBySeed, layoutFor, roomMap, type RoomSpot } from '@byzantine-council/shared/city';
+import { canStand, findPath } from '@byzantine-council/shared/pathfinding';
+import { BUILDING_DOORS, INTERIOR_ORIGIN, LOCKED_DOORS, barberSeats, doorBySeed, frontDoorBySeed, layoutFor, roomMap, scriptOf, spotAt, toLocal, toWorld, type Deed, type RoomSpot } from '@byzantine-council/shared/city';
 import { carBlockedByMap, carsBlockCar, driveControls, pushClear, touchesCar, type CarBody, type CarPose, type CrowdBody } from '@byzantine-council/shared/city';
 import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, FERRY_TUNING, MAX_HEALTH, SCRAP, VAULT_DOOR, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
 import type { Emote } from '@byzantine-council/shared/hub';
@@ -24,6 +24,10 @@ import { Townsfolk } from '../game/townsfolk.js';
 import type { CarSeen, DriveScene, PersonSeen, ShipSeen } from '../drive/around.js';
 import { roomBackdrop } from './interiorArt.js';
 import { InteriorView } from './interiorView.js';
+import { Errand, STEP_UP_MS, endDeed, startDeed } from '../deeds/cast.js';
+import type { DeedPlay, DeedHooks } from '../deeds/play.js';
+import { outdoorAct, roomAct, type BoughtWith } from '../deeds/roomActs.js';
+import { COIN_TEXTURE, type Backdrop } from '../deeds/stage.js';
 import { MissionView } from './missionView.js';
 import { makeSign } from './signArt.js';
 import { drawModernCar, styleForColor } from './carArt.js';
@@ -52,6 +56,9 @@ const BASE_ZOOM = 0.72;
 // Indoors: how far the player may zoom in past a room that fills the view, and the room's wall height kept in view above its floor.
 const ROOM_ZOOM_IN_MAX = 1.6;
 const ROOM_WALL_PX = 120 * ART_SCALE;
+// While this guardian acts something out the camera closes in until they stand this tall on screen, but never by more
+// than this much, over about this long, and leans this share of the way toward what they are busy at.
+const CLOSE_UP = Object.freeze({ height: 168, most: 1.5, ms: 420, lean: 0.4 });
 // Name signs show on buildings within this many tiles of the guardian, refreshed this often.
 // Driving: how fast a correction from the server fades, past how far it snaps instead, how fast other cars swing to
 // their server heading, and how far a car turns before it is redrawn.
@@ -64,7 +71,6 @@ const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const SIGN_RANGE = 9;
 const SIGN_TAG_ALPHA = 0.28;
 const SIGN_EVERY_MS = 250;
-const COIN = 'city-coin';
 const GHOST = { lit: 0xffd27a, shadow: 0xffb347, highlight: 0xfff1c9 };
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 // Chunks are painted within LOAD of the camera and dropped beyond KEEP.
@@ -92,6 +98,8 @@ interface Avatar {
   readonly talk: TalkBubble;
   // The emote they are acting out, if any.
   action: EmoteAction | null;
+  // What they are doing indoors, if anything: buying, sleeping, reading.
+  deed: DeedPlay | null;
   // An outline drawn over everything, shown while a building or prop hides this guardian from the camera.
   readonly ghost: Phaser.GameObjects.Graphics;
   // The pose the x-ray outline was last drawn in (facing, doubled when seen from behind), 0 to redraw.
@@ -276,6 +284,9 @@ export class CityScene extends Phaser.Scene {
   #room: InteriorView | null = null;
   #userZoom = 1;
   #roomZoom = 1;
+  #closeUp = 1;
+  // Where this guardian is walking themself to, to do something there.
+  #errand: Errand | null = null;
   #roomBox: Phaser.Geom.Rectangle | null = null;
   readonly #tmp = { x: 0, y: 0 };
 
@@ -291,7 +302,7 @@ export class CityScene extends Phaser.Scene {
     this.#entities = this.add.layer().setDepth(10);
     this.#names = this.add.layer().setDepth(20);
     makeFxTextures(this);
-    makeCoinTexture(this, COIN);
+    makeCoinTexture(this, COIN_TEXTURE);
     const sky = this.add.layer().setDepth(19);
     this.#physics = new PhysicsFx(this, this.#entities, sky);
     this.#effects = new Effects(this, this.#physics, this.#entities, this.#reduced);
@@ -320,7 +331,7 @@ export class CityScene extends Phaser.Scene {
       { x: 61, y: 97 }, { x: 70, y: 66 }, { x: 95, y: 63 }, { x: 110, y: 33 }, { x: 60, y: 17 }, { x: 40, y: 64 }, { x: 118, y: 90 }, { x: 84, y: 96 },
     ].filter((p) => canStand(CITY_MAP, p));
     this.#townsfolk = this.#mission === null ? new Townsfolk(this, this.#entities, CITY_MAP, spots, 14, sortDepth) : null;
-    if (import.meta.env.VITE_E2E === '1') Object.assign(window, { __bcCityPos: () => this.predictedPosition(), __bcCityChunks: () => this.#chunks.size, __bcTraffic: () => this.#traffic?.snapshot() ?? null });
+    if (import.meta.env.VITE_E2E === '1') Object.assign(window, { __bcCityPos: () => this.predictedPosition(), __bcCityChunks: () => this.#chunks.size, __bcCityActing: () => [...this.#avatars.values()].flatMap((a) => (a.deed === null ? [] : [a.label.text])), __bcTraffic: () => this.#traffic?.snapshot() ?? null });
     const start = this.#mission !== null ? DUMP_START : (CITY_SPAWNS[0] ?? { x: 73, y: 63 });
     const center = worldToScreen(start.x, start.y);
     this.cameras.main.centerOn(center.x, center.y);
@@ -372,6 +383,8 @@ export class CityScene extends Phaser.Scene {
     this.#room?.destroy();
     this.#room = null;
     this.#inside = 0;
+    this.#errand = null;
+    this.#closeUp = 1;
     this.cameras.main.setBackgroundColor('#1d4a66');
     this.cameras.main.stopFollow();
   }
@@ -402,7 +415,7 @@ export class CityScene extends Phaser.Scene {
     const ghost = new Phaser.GameObjects.Graphics(this).setVisible(false).setBlendMode(Phaser.BlendModes.ADD).setDepth(-2);
     this.#names.add(ghost);
     const avatar: Avatar = {
-      root, soft, body, bubble, bar, label, talk: new TalkBubble(this, this.#names, this.#reduced), action: null, ghost, ghostPose: 0, stars: null, health: MAX_HEALTH, down: false, shielded: false, lunge: 0,
+      root, soft, body, bubble, bar, label, talk: new TalkBubble(this, this.#names, this.#reduced), action: null, deed: null, ghost, ghostPose: 0, stars: null, health: MAX_HEALTH, down: false, shielded: false, lunge: 0,
       buffer: new InterpBuffer(), isMe, npc: p.npc, inCar: false, pos: { x: p.x, y: p.y }, server: { x: p.x, y: p.y }, seat: p.seat, wear, facing: 1, back: false, lastScreenX: 0, lastScreenY: 0, hop: 0, hopV: 0,
     };
     this.#setFight(avatar, p);
@@ -652,6 +665,7 @@ export class CityScene extends Phaser.Scene {
     const a = this.#avatars.get(id);
     if (a === undefined) return;
     if (a.isMe) this.cameras.main.stopFollow();
+    this.#endDeed(a);
     a.root.destroy();
     a.label.destroy();
     a.talk.destroy();
@@ -726,7 +740,7 @@ export class CityScene extends Phaser.Scene {
 
   addDrop(id: string, drop: CityDrop): void {
     const g = new Phaser.GameObjects.Graphics(this);
-    const face = new Phaser.GameObjects.Image(this, 0, 0, COIN).setDisplaySize(PILE_FACE.radius * 2 * ART_SCALE, PILE_FACE.radius * 2 * ART_SCALE);
+    const face = new Phaser.GameObjects.Image(this, 0, 0, COIN_TEXTURE).setDisplaySize(PILE_FACE.radius * 2 * ART_SCALE, PILE_FACE.radius * 2 * ART_SCALE);
     const s = worldToScreen(drop.x, drop.y);
     const c = new Phaser.GameObjects.Container(this, s.x, s.y, [g, face]).setDepth(sortDepth(drop.x, drop.y) - 0.5);
     const pile: Pile = { c, g, face, pos: { x: drop.x, y: drop.y }, amount: drop.amount };
@@ -770,7 +784,7 @@ export class CityScene extends Phaser.Scene {
   /** A guardian acts out an emote: a wave, a jump for joy with confetti, a dance, hearts, a laugh or a shaka. */
   emote(id: string, kind: Emote): void {
     const a = this.#avatars.get(id);
-    if (a === undefined || a.down) return;
+    if (a === undefined || a.down || a.deed !== null) return;
     a.action?.end(a.body, true);
     a.action = new EmoteAction(this, a.root, a.body, kind, robeColors(a.seat, a.wear), this.game.loop.time);
     const s = worldToScreen(a.pos.x, a.pos.y);
@@ -794,8 +808,106 @@ export class CityScene extends Phaser.Scene {
   /** A jump: up with real gravity, the shadow shrinking under it, and a puff of dust on landing. */
   jump(id: string): void {
     const a = this.#avatars.get(id);
-    if (a === undefined) return;
+    if (a === undefined || a.deed !== null) return;
     startJump(a);
+  }
+
+  // What every deed in this scene is drawn with.
+  get #backdrop(): Backdrop {
+    return { scene: this, entities: this.#entities, above: this.#names, fx: this.#physics, reduced: this.#reduced, depthOf: sortDepth };
+  }
+
+  /**
+   * A guardian acts out a deed where they stand; a deed already going on is finished first, and `done` ends one. `hooks`
+   * hear how it goes, and `bought` says which notes went over the counter. False if there is nothing to act out here.
+   */
+  deed(id: string, what: Deed, hooks: DeedHooks = {}, bought?: BoughtWith): boolean {
+    const a = this.#avatars.get(id);
+    if (a === undefined || a.down || a.inCar) return false;
+    if (what.deed === 'done') {
+      if (a.deed?.letGo() === false) this.#endDeed(a);
+      return true;
+    }
+    const room = this.#room;
+    const script = scriptOf(what, room !== null && barberSeats(room.layout).length > 0);
+    const extras = { reveal: hooks.reveal, bought };
+    const started = startDeed(a, script, this.#backdrop, (stage, clock) => (room === null ? outdoorAct(what, stage, clock, extras) : roomAct(what, stage, clock, room, extras)), hooks, this.game.loop.time);
+    if (started && a.isMe) room?.watch(spotAt(a.pos, room.layout));
+    return started;
+  }
+
+  /** This client's own guardian acts out a deed. */
+  act(what: Deed, hooks: DeedHooks, bought?: BoughtWith): boolean {
+    return this.#myId !== null && this.deed(this.#myId, what, hooks, bought);
+  }
+
+  /** Where this client's own act has got to; null with none going on, or while it waits for a window. */
+  progress(): { readonly beat: string; readonly t: number } | null {
+    return this.#me()?.deed?.progress ?? null;
+  }
+
+  /** Lets go of whatever this client's own deed is waiting for, such as a book to be read. */
+  letGo(): void {
+    this.#me()?.deed?.letGo();
+  }
+
+  /** Hurries this client's own deed on to where its window opens; false if it has none ahead. */
+  hurryDeed(): boolean {
+    return this.#me()?.deed?.hurry() ?? false;
+  }
+
+  /** Ends this client's own deed at once. */
+  skipDeed(): void {
+    const me = this.#me();
+    if (me !== null) this.#endDeed(me);
+  }
+
+  #me(): Avatar | null {
+    return this.#myId === null ? null : (this.#avatars.get(this.#myId) ?? null);
+  }
+
+  // Ends a deed and puts the guardian back the way the scene draws them.
+  #endDeed(a: Avatar): void {
+    if (a.deed === null) return;
+    a.bar.setAlpha(1);
+    a.ghostPose = 0;
+    if (a.isMe) this.#room?.watch(null);
+    endDeed(a);
+  }
+
+  /** Walks this client's own guardian to a point of the room they are in, round the furniture, then calls `done`; a way that is barred or slow ends where they got to. */
+  stepTo(to: Vec2, done: () => void): void {
+    const from = this.predictedPosition();
+    const room = this.#room;
+    const way = from === null || room === null ? null : findPath(roomMap(room.layout), toLocal(from), toLocal(to));
+    this.#errand = new Errand(way?.ok === true ? way.value.map((p) => toWorld(p)) : [to], this.game.loop.time + STEP_UP_MS, () => {
+      this.#errand = null;
+      done();
+    });
+  }
+
+  // Closes in on this guardian while they act something out, leaning over toward what they are doing it at, and draws
+  // back afterwards.
+  #closeIn(delta: number): void {
+    const me = this.#me();
+    const playing = this.#roomBox !== null && !this.#reduced && me !== null && me.deed !== null;
+    const at = playing ? (this.#room?.busyAt ?? null) : null;
+    const lean = this.cameras.main.followOffset;
+    const ease = Math.min(1, delta / CLOSE_UP.ms);
+    const [ox, oy] = at === null || me === null ? [0, 0] : [(me.root.x - at.x) * CLOSE_UP.lean, (me.root.y - at.y) * CLOSE_UP.lean];
+    lean.x += (ox - lean.x) * ease;
+    lean.y += (oy - lean.y) * ease;
+    const tall = (GUARDIAN_HEIGHT * this.cameras.main.zoom) / sceneDpr(this) / this.#closeUp;
+    const want = playing ? Phaser.Math.Clamp(CLOSE_UP.height / tall, 1, CLOSE_UP.most) : 1;
+    if (Math.abs(want - this.#closeUp) < 0.002) {
+      if (this.#closeUp !== want) {
+        this.#closeUp = want;
+        this.#applyZoom();
+      }
+      return;
+    }
+    this.#closeUp += (want - this.#closeUp) * Math.min(1, (delta / CLOSE_UP.ms) * 2.4);
+    this.#applyZoom();
   }
 
   /** Zooms the camera; indoors the room always fills the view, so it only zooms in from there. */
@@ -854,6 +966,10 @@ export class CityScene extends Phaser.Scene {
     }
     this.#mission?.update(time, delta, (this.#myId === null ? undefined : this.#avatars.get(this.#myId))?.pos ?? eye);
     if (!this.#hidden) this.#updateSigns(time, eye);
+    this.#room?.update(time, eye);
+    const me = this.#me();
+    if (me !== null) this.#room?.showThrough(me.root.x, me.root.y, me.root.depth, delta, me.deed?.turn.facing ?? 0);
+    this.#closeIn(delta);
     const k = lerpFactor(0.12, delta);
     this.cameras.main.setLerp(k, k);
     this.onFrame?.();
@@ -907,7 +1023,8 @@ export class CityScene extends Phaser.Scene {
         if (a.isMe) fade.add(w);
         else break;
       }
-      this.#outline(a, covered && !a.down && !a.inCar);
+      // Whatever hides this client's own guardian has faded, so their act is seen as it is rather than under an outline.
+      this.#outline(a, covered && !a.down && !a.inCar && !(a.isMe && a.deed !== null));
     }
     for (const p of this.#mission?.watchers() ?? []) {
       const s = worldToScreen(p.x, p.y, this.#tmp);
@@ -1127,7 +1244,7 @@ export class CityScene extends Phaser.Scene {
         this.#driveStep();
         continue;
       }
-      const dir = this.#input?.direction() ?? { x: 0, y: 0 };
+      const dir = this.#errand?.step(p.position, this.game.loop.time) ?? this.#input?.direction() ?? { x: 0, y: 0 };
       const sink = this.#sink;
       if (Math.hypot(dir.x, dir.y) < 0.01 || sink === null || !sink.canSend || p.stalled || this.meDown) continue;
       sink.send(p.apply(Math.max(-1, Math.min(1, dir.x)), Math.max(-1, Math.min(1, dir.y))));
@@ -1205,7 +1322,9 @@ export class CityScene extends Phaser.Scene {
     const dx = s.x - a.lastScreenX;
     const dy = s.y - a.lastScreenY;
     const moving = Math.abs(dx) > 0.05 || Math.abs(s.y - a.root.y) > 0.05;
-    if (turnToward(a, dx, dy)) drawGuardian(a.body, robeColors(a.seat, a.wear), a.facing, a.wear, a.back);
+    // Someone who walks off has finished what they were doing, whether or not word of it came.
+    if (a.deed?.waiting === true && !a.isMe && Math.hypot(dx, dy) > 1.5) a.deed.letGo();
+    if (turnToward(a, dx, dy) && a.deed === null) drawGuardian(a.body, robeColors(a.seat, a.wear), a.facing, a.wear, a.back);
     a.lastScreenX = s.x;
     a.lastScreenY = s.y;
     a.lunge *= 0.8;
@@ -1216,10 +1335,18 @@ export class CityScene extends Phaser.Scene {
     a.soft.setScale(0.2 * shadow).setAlpha(0.45 * shadow);
     a.body.y = (moving && !this.#reduced ? Math.sin(time / 90) * 1.6 * ART_SCALE : 0) - a.hop * 0.5;
     a.root.setDepth(sortDepth(a.pos.x, a.pos.y));
+    if (a.deed !== null) {
+      if (a.down || !a.deed.update(time)) this.#endDeed(a);
+      else {
+        const { dx: ox, dy: oy } = a.deed.offset;
+        worldToScreen(a.pos.x + ox, a.pos.y + oy, this.#tmp);
+      }
+    }
     const zoom = this.cameras.main.zoom / sceneDpr(this);
     a.label.setScale(1 / zoom);
     a.label.setPosition(s.x, s.y - GUARDIAN_HEIGHT - 8 * ART_SCALE);
-    a.label.setAlpha(this.#overSign(a.label) ? SIGN_TAG_ALPHA : 1);
+    // A guardian's own name steps aside while they act, so it never covers a hat or a cup.
+    a.label.setAlpha(a.deed !== null && a.isMe ? 0 : this.#overSign(a.label) ? SIGN_TAG_ALPHA : 1);
     a.talk.place(s.x, a.label.y - a.label.height / zoom, zoom, time, a.label.visible);
     if (a.action !== null && (a.down || !a.action.update(time, a.body, a.body.y, a.facing, this.#reduced))) {
       a.action.end(a.body, !a.down);
@@ -1227,7 +1354,8 @@ export class CityScene extends Phaser.Scene {
     }
     a.bar.setScale(1 / zoom).setPosition(s.x, s.y - GUARDIAN_HEIGHT - 2 * ART_SCALE);
     a.stars?.setScale(1 / zoom).setPosition(s.x, s.y - GUARDIAN_HEIGHT * 0.55);
-    a.bubble.setAlpha(this.#reduced ? 0.5 : 0.35 + Math.sin(time / 260) * 0.15);
+    a.bubble.setVisible(a.shielded && a.deed === null).setAlpha(this.#reduced ? 0.5 : 0.35 + Math.sin(time / 260) * 0.15);
+    if (a.deed !== null) a.bar.setAlpha(a.deed.lying ? 0 : 1);
   }
 
   readonly #carsAround = (from: Vec2): ((p: Vec2) => boolean) => carsSolid([...this.#cars.values()].map((c) => c.body), from, PLAYER_RADIUS);
@@ -1255,6 +1383,8 @@ export class CityScene extends Phaser.Scene {
   // cuts to the guardian behind a short fade instead of sweeping across the city.
   #goThrough(a: Avatar, p: CityPlayer): void {
     this.#inside = p.inside;
+    this.#errand = null;
+    for (const other of this.#avatars.values()) this.#endDeed(other);
     this.#room?.destroy();
     this.#room = null;
     const door = p.inside === 0 ? null : doorBySeed(p.inside);
@@ -1262,7 +1392,9 @@ export class CityScene extends Phaser.Scene {
     const predictor = this.#predictor;
     if (door !== null) {
       const layout = layoutFor(door.room, door.building.seed);
-      this.#room = new InteriorView(this, this.#ground, this.#entities, layout, door.room, door.building.seed, sortDepth);
+      this.#room = new InteriorView(this, this.#ground, this.#entities, layout, door.room, door.building.seed, sortDepth, this.#reduced);
+      this.#room.keeper?.hello(this.game.loop.time + 500);
+      this.#room.friend?.hello(this.game.loop.time + 500);
       if (predictor !== null) {
         predictor.map = roomMap(layout);
         predictor.origin = INTERIOR_ORIGIN;
@@ -1313,7 +1445,7 @@ export class CityScene extends Phaser.Scene {
     const cam = this.cameras.main;
     let zoom = fairZoom(w, h) * BASE_ZOOM * this.#userZoom * (this.#roomBox === null ? this.#driveZoom : 1);
     const box = this.#roomBox;
-    if (box !== null) zoom = Math.max(w / box.width, h / box.height) * this.#roomZoom;
+    if (box !== null) zoom = Math.max(w / box.width, h / box.height) * this.#roomZoom * this.#closeUp;
     cam.setZoom(sceneDpr(this) * zoom);
     if (box === null) {
       cam.removeBounds();

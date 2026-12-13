@@ -4,12 +4,17 @@ import { TRADING_TUNING, marketDate, tradePayout, type Candle, type MarketMessag
 import { audio } from '../audio/engine.js';
 import { formatNumber, intlTag, t, type PlainKey } from '../i18n/index.js';
 import { el, h } from '../ui/dom.js';
+import { RollingNumber, prefersCalm, replay } from '../ui/motion.js';
 
 const UP = '#5fd3b0';
 const DOWN = '#e0574b';
 const GRID = 'rgba(255, 241, 222, 0.12)';
 const INK = 'rgba(255, 241, 222, 0.7)';
 const GOLD = '#e8b84a';
+// How long a new day takes to glide in, a position's line to be drawn, and a payout to rise off the chart.
+const DAY_MS = 420;
+const LINE_MS = 520;
+const POP_MS = 1_500;
 
 // Reasons that come with no account in them: the numbers in such an answer mean nothing.
 const NO_ACCOUNT: ReadonlySet<TradeResult['reason']> = new Set(['notHere', 'noProfile', 'busy', 'error']);
@@ -41,12 +46,15 @@ const dateOf = (day: number): string => marketDate(day).toLocaleDateString(intlT
 /** The exchange's one window on the page. */
 export class TradingPanel {
   readonly #root = el('trade', HTMLElement);
+  readonly #plot = el('trade-plot', HTMLDivElement);
   readonly #chart = el('trade-chart', HTMLCanvasElement);
+  readonly #dot = el('trade-dot', HTMLSpanElement);
   readonly #date = el('trade-date', HTMLParagraphElement);
   readonly #price = el('trade-price', HTMLParagraphElement);
   readonly #paperBtn = el('trade-paper', HTMLButtonElement);
   readonly #esatsBtn = el('trade-esats', HTMLButtonElement);
   readonly #account = el('trade-account', HTMLParagraphElement);
+  readonly #worth = new RollingNumber(this.#account);
   readonly #stakes = el('trade-stakes', HTMLDivElement);
   readonly #long = el('trade-long', HTMLButtonElement);
   readonly #short = el('trade-short', HTMLButtonElement);
@@ -60,6 +68,12 @@ export class TradingPanel {
   #mode: TradeMode = 'paper';
   #stake: Record<TradeMode, number> = { paper: TRADING_TUNING.paperChoices[0] ?? 1_000, esats: TRADING_TUNING.stakeChoices[0] ?? 25 };
   #result: TradeResult | null = null;
+  // When the last day came in and the position's line was begun; what the price scale was before that day; the frame that moves them.
+  #dayAt = -Infinity;
+  #lineAt = -Infinity;
+  #scale: { lo: number; hi: number } | null = null;
+  #before: { lo: number; hi: number } | null = null;
+  #frame: number | null = null;
 
   constructor() {
     el('trade-close', HTMLButtonElement).addEventListener('click', () => {
@@ -110,6 +124,10 @@ export class TradingPanel {
   close(): void {
     if (this.#root.hidden) return;
     this.#root.hidden = true;
+    if (this.#frame !== null) cancelAnimationFrame(this.#frame);
+    this.#frame = null;
+    this.#scale = null;
+    this.#worth.forget();
     const host = this.#host;
     this.#host = null;
     host?.send({ op: 'unwatch' });
@@ -118,23 +136,49 @@ export class TradingPanel {
 
   /** A market message: the recent days on watching, then one day at a time. */
   market(m: MarketMessage): void {
-    if (m.candles.length > 1) this.#candles = [...m.candles];
-    else this.#candles = [...this.#candles, ...m.candles].slice(-TRADING_TUNING.window);
+    if (m.candles.length > 1) {
+      this.#candles = [...m.candles];
+      this.#scale = null;
+    } else {
+      this.#candles = [...this.#candles, ...m.candles].slice(-TRADING_TUNING.window);
+      this.#dayAt = performance.now();
+    }
+    this.#before = this.#scale;
     this.#day = m.day;
     if (this.isOpen) this.#render();
   }
 
   /** A trading answer: the account after it, and a word on what happened. */
   result(r: TradeResult): void {
+    const was = r.mode === null ? null : (this.#result?.open[r.mode] ?? null);
     if (!NO_ACCOUNT.has(r.reason)) {
       this.#result = r;
       this.#host?.onAccount(r);
     }
     const toast = this.#toast(r);
     if (toast !== null) this.#host?.onToast(toast);
-    if (r.reason === 'opened') audio.play('click');
-    if (r.reason === 'closed' || r.reason === 'expired') audio.play(r.payout > 0 ? 'coin' : 'click');
-    if (this.isOpen) this.#render();
+    const paid = r.reason === 'closed' || r.reason === 'expired';
+    if (r.reason === 'opened') {
+      audio.play('beep');
+      this.#lineAt = performance.now();
+      replay(this.#dot, 'opened');
+    }
+    if (paid) audio.play(r.payout === 0 ? 'thud' : r.payout > (was?.stake ?? 0) ? 'till' : 'coins');
+    if (!this.isOpen) return;
+    this.#render();
+    if (paid && was !== null && r.mode === this.#mode) this.#pop(r.payout - was.stake);
+  }
+
+  // What a position made or lost rises off the last price.
+  #pop(made: number): void {
+    const chip = h('span', `trade-pop ${made >= 0 ? 'made' : 'lost'}`, `${made >= 0 ? '+' : '−'}${formatNumber(Math.abs(made))}`);
+    chip.setAttribute('aria-hidden', 'true');
+    chip.style.left = this.#dot.style.left;
+    chip.style.top = this.#dot.style.top;
+    this.#plot.append(chip);
+    window.setTimeout(() => {
+      chip.remove();
+    }, POP_MS);
   }
 
   #toast(r: TradeResult): string | null {
@@ -149,6 +193,7 @@ export class TradingPanel {
   }
 
   #setMode(mode: TradeMode): void {
+    if (mode !== this.#mode) this.#worth.forget();
     this.#mode = mode;
     audio.play('click');
     this.#render();
@@ -171,12 +216,11 @@ export class TradingPanel {
     this.#paperBtn.setAttribute('aria-pressed', String(this.#mode === 'paper'));
     this.#esatsBtn.setAttribute('aria-pressed', String(this.#mode === 'esats'));
     const r = this.#result;
-    this.#account.textContent =
-      r === null
-        ? ''
-        : this.#mode === 'paper'
-          ? t('trade.paperBalance', { n: formatNumber(r.paper) })
-          : t('trade.esatsBalance', { n: formatNumber(r.balance), left: formatNumber(Math.max(0, TRADING_TUNING.dailyStakeLimit - r.staked)) });
+    if (r === null) {
+      this.#worth.forget();
+      this.#account.textContent = '';
+    } else if (this.#mode === 'paper') this.#worth.show(r.paper, (n) => t('trade.paperBalance', { n: formatNumber(n) }));
+    else this.#worth.show(r.balance, (n) => t('trade.esatsBalance', { n: formatNumber(n), left: formatNumber(Math.max(0, TRADING_TUNING.dailyStakeLimit - r.staked)) }));
     const choices = this.#mode === 'paper' ? TRADING_TUNING.paperChoices : TRADING_TUNING.stakeChoices;
     this.#stakes.replaceChildren(
       h('span', 'eyebrow', t('trade.stake')),
@@ -210,11 +254,27 @@ export class TradingPanel {
         left: String(Math.max(0, TRADING_TUNING.maxOpenCandles - (this.#day - pos.day))),
       });
     }
-    this.#draw();
+    this.#animate();
+  }
+
+  // Draws the chart, and goes on drawing it for as long as a new day is gliding in or a position's line is being drawn.
+  #animate(): void {
+    if (this.#frame !== null) return;
+    const step = (): void => {
+      this.#frame = null;
+      const now = performance.now();
+      const calm = prefersCalm();
+      const day = calm ? 1 : Math.min(1, (now - this.#dayAt) / DAY_MS);
+      const line = calm ? 1 : Math.min(1, (now - this.#lineAt) / LINE_MS);
+      this.#draw(1 - (1 - day) ** 3, 1 - (1 - line) ** 3);
+      if (this.isOpen && (day < 1 || line < 1)) this.#frame = requestAnimationFrame(step);
+    };
+    step();
   }
 
   // Candles, a few price lines with labels, the opening price of a position, and the first of each month along the foot.
-  #draw(): void {
+  // `day` is how far the newest day has glided in and `line` how much of the position's line has been drawn, each from 0 to 1.
+  #draw(day = 1, line = 1): void {
     const canvas = this.#chart;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.clientWidth;
@@ -227,6 +287,7 @@ export class TradingPanel {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, hgt);
     const list = this.#candles;
+    this.#dot.hidden = list.length === 0;
     if (list.length === 0) return;
     const pos = this.#held();
     let lo = Math.min(...list.map((c) => c[2]));
@@ -238,6 +299,11 @@ export class TradingPanel {
     const pad = (hi - lo) * 0.08 || hi * 0.01;
     lo -= pad;
     hi += pad;
+    this.#scale = { lo, hi };
+    if (this.#before !== null) {
+      lo = this.#before.lo + (lo - this.#before.lo) * day;
+      hi = this.#before.hi + (hi - this.#before.hi) * day;
+    }
     const left = 8;
     const right = 64;
     const top = 10;
@@ -246,7 +312,7 @@ export class TradingPanel {
     const plotH = hgt - top - foot;
     const y = (p: number): number => top + ((hi - p) / (hi - lo)) * plotH;
     const step = plotW / TRADING_TUNING.window;
-    const x0 = left + (TRADING_TUNING.window - list.length) * step;
+    const x0 = left + (TRADING_TUNING.window - list.length + 1 - day) * step;
     ctx.font = '11px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     for (let i = 0; i <= 4; i++) {
@@ -261,8 +327,15 @@ export class TradingPanel {
     }
     const firstDay = this.#day - list.length + 1;
     ctx.textBaseline = 'alphabetic';
-    list.forEach(([o, high, low, c], i) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, 0, plotW, hgt);
+    ctx.clip();
+    list.forEach(([o, top1, low1, end], i) => {
       const cx = x0 + i * step + step / 2;
+      // The newest day's candle grows from its opening price as it comes in.
+      const grown = i === list.length - 1 ? day : 1;
+      const [high, low, c] = [o + (top1 - o) * grown, o + (low1 - o) * grown, o + (end - o) * grown];
       const color = c >= o ? UP : DOWN;
       ctx.strokeStyle = color;
       ctx.fillStyle = color;
@@ -278,15 +351,21 @@ export class TradingPanel {
         ctx.fillText(date.toLocaleDateString(intlTag(), { month: 'short', year: '2-digit', timeZone: 'UTC' }), cx - 12, hgt - 5);
       }
     });
+    ctx.restore();
     if (pos !== null) {
       ctx.strokeStyle = GOLD;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
-      ctx.moveTo(left, y(pos.entry));
-      ctx.lineTo(left + plotW, y(pos.entry));
+      ctx.moveTo(left + plotW, y(pos.entry));
+      ctx.lineTo(left + plotW * (1 - line), y(pos.entry));
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    const last = list[list.length - 1];
+    if (last === undefined) return;
+    this.#dot.style.left = `${String(Math.min(left + plotW, x0 + (list.length - 1) * step + step / 2))}px`;
+    this.#dot.style.top = `${String(y(last[0] + (last[3] - last[0]) * day))}px`;
+    this.#dot.dataset['up'] = String(last[3] >= last[0]);
   }
 }
 

@@ -21,6 +21,7 @@ import {
   TakeJobPayloadSchema,
   type Emote,
   atShop,
+  atStallFor,
   courierReward,
   minDeliveryMs,
   pickDestination,
@@ -29,7 +30,7 @@ import {
   type CourierRefused,
 } from '@byzantine-council/shared/hub';
 import { applyCourierDelivery, dayFor, islandOpenFor } from '@byzantine-council/shared/progression';
-import { ferryArrival } from '@byzantine-council/shared/city';
+import { DEED_TUNING, DeedSchema, ferryArrival, type Deed, type DeedLine } from '@byzantine-council/shared/city';
 import { VIEW_TAGS } from '@byzantine-council/shared/state';
 import { ipKey } from '../clientIp.js';
 import { InputQueue, type MoveInput } from '../inputQueue.js';
@@ -58,6 +59,9 @@ interface Sim {
   lastActiveMs: number;
   lastEmoteMs: number;
   lastJumpMs: number;
+  lastDeedMs: number;
+  // Whether the town has been shown a purchase of theirs that it has not been told is done.
+  deedShown: boolean;
   lastLookMs: number;
   lookQueued: boolean;
 }
@@ -102,6 +106,22 @@ export class BeachRoom extends Room<{ state: HubState; client: BeachClient }> {
       sim.lastJumpMs = now;
       sim.lastActiveMs = now;
       this.broadcast(BEACH_MESSAGES.JUMP, { from: client.sessionId }, { except: client });
+    }),
+    // Buying something at a stall, only for show: the town sees it handed over, and the sale itself is the profile's.
+    deed: validate(DeedSchema, (client: BeachClient, what: Deed) => {
+      const sim = this.#sims.get(client.sessionId);
+      const player = this.state.players.get(client.sessionId);
+      const now = Date.now();
+      if (sim === undefined || player === undefined) return;
+      if (what.deed === 'done') {
+        // Passed on once for each purchase shown, so it cannot be used to flood the town.
+        if (!sim.deedShown) return;
+      } else if (what.deed !== 'buy' || now - sim.lastDeedMs < DEED_TUNING.gapMs || !atStallFor(what.item, player)) return;
+      else sim.lastDeedMs = now;
+      sim.deedShown = what.deed !== 'done';
+      sim.lastActiveMs = now;
+      const line: DeedLine = { from: client.sessionId, what };
+      this.broadcast(BEACH_MESSAGES.DEED, line, { except: client });
     }),
     // After a wardrobe change: show the new look to the town, at most every ten seconds (it reads the profile store).
     refreshLook: validate(NoPayloadSchema, (client: BeachClient) => {
@@ -174,7 +194,7 @@ export class BeachRoom extends Room<{ state: HubState; client: BeachClient }> {
     const view = new StateView();
     view.add(player, VIEW_TAGS.OWNER);
     client.view = view;
-    this.#sims.set(client.sessionId, { inputs: new InputQueue(), profileId: auth.profileId, job: null, lastActiveMs: Date.now(), lastEmoteMs: 0, lastJumpMs: 0, lastLookMs: 0, lookQueued: false });
+    this.#sims.set(client.sessionId, { inputs: new InputQueue(), profileId: auth.profileId, job: null, lastActiveMs: Date.now(), lastEmoteMs: 0, lastJumpMs: 0, lastDeedMs: 0, deedShown: false, lastLookMs: 0, lookQueued: false });
     if (auth.profileId !== null) void this.#wearLook(client.sessionId, auth.profileId);
   }
 

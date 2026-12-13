@@ -1,0 +1,32 @@
+{
+  "gapMs": 450,
+  "beats": {
+    "eat": { "pay": 850, "serve": 900, "take": 450, "enjoy": 1800 },
+    "wear": { "pay": 850, "serve": 700, "don": 950, "show": 1100 },
+    "gear": { "pay": 850, "serve": 800, "take": 500, "show": 1300 },
+    "order": { "pay": 850, "nod": 350 },
+    "trim": { "pay": 850, "cape": 900, "cut": 1600, "show": 1250 },
+    "chair": { "sit": 550, "cape": 550, "cut": 2000, "show": 1000, "rise": 450 },
+    "nap": { "climb": 900, "sleep": 2400, "wake": 900, "rise": 600 },
+    "patchUp": { "pulse": 1300, "wrap": 1400, "show": 900 },
+    "tea": { "boil": 1200, "swirl": 900, "pour": 900, "sip": 1600 },
+    "toast": { "fry": 1100, "flip": 950, "spread": 900, "bite": 1600 },
+    "soup": { "simmer": 1200, "stir": 1100, "ladle": 950, "slurp": 1700 },
+    "candle": { "strike": 800, "light": 1600, "bow": 1100 },
+    "diya": { "pour": 900, "light": 1100, "bow": 1600 },
+    "breathe": { "sit": 650, "in": 1500, "hold": 900, "out": 1700, "rise": 500 },
+    "bell": { "pull": 450, "ring": 1500 },
+    "read": { "reach": 420, "open": 330, "reading": 4000, "close": 450 },
+    "notice": { "lean": 450, "reading": 4000, "back": 250 },
+    "dress": { "open": 550, "choosing": 4000, "shut": 500 },
+    "watch": { "point": 500, "watching": 4000, "off": 150 },
+    "play": { "coin": 650, "playing": 4000, "off": 300 },
+    "trade": { "type": 500, "trading": 4000, "off": 300 },
+    "chat": { "wave": 750, "chatting": 4000, "bye": 800 },
+    "save": { "reach": 350, "stream": 1250, "lock": 600 },
+    "spend": { "reach": 350, "stream": 1250, "lock": 600 },
+    "vault": { "open": 850, "stream": 1250, "shut": 750 },
+    "collect": { "open": 850, "stream": 1250, "shut": 750 },
+    "withdraw": { "open": 850, "stream": 1250, "shut": 750 }
+  }
+}

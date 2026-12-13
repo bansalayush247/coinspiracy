@@ -42,7 +42,39 @@ export type Sfx =
   | 'knockout'
   | 'templeBell'
   | 'mandirBell'
-  | 'horn';
+  | 'horn'
+  | 'paper'
+  | 'till'
+  | 'clink'
+  | 'pour'
+  | 'sip'
+  | 'bite'
+  | 'yum'
+  | 'cloth'
+  | 'shine'
+  | 'glimmer'
+  | 'tada'
+  | 'beep'
+  | 'lock'
+  | 'snip'
+  | 'brush'
+  | 'creak'
+  | 'strike'
+  | 'bubble'
+  | 'whistle'
+  | 'sizzle'
+  | 'pop'
+  | 'page'
+  | 'wheel'
+  | 'thud'
+  | 'snooze'
+  | 'morning'
+  | 'breathIn'
+  | 'breathOut'
+  | 'tvOn'
+  | 'key'
+  | 'coins'
+  | 'arcade';
 
 /** Player audio preferences stored under localStorage key `bc.audio`. */
 export interface AudioSettings {
@@ -691,6 +723,145 @@ export class AudioEngine {
       case 'horn':
         this.#tone(340, t, 0.2, 0.12, 'triangle');
         this.#tone(425, t, 0.2, 0.1, 'triangle');
+        return;
+      case 'paper':
+        // A crisp note slid off a fan of them.
+        this.#noiseHit(t, 0.11, out, 'bandpass', 3600 + Math.random() * 900, 0.06, 1.2);
+        this.#noiseHit(t + 0.05, 0.06, out, 'highpass', 5200, 0.05);
+        return;
+      case 'till':
+        // The drawer knocks open, then the bell.
+        this.#noiseHit(t, 0.2, out, 'lowpass', 700, 0.07);
+        this.#tone(180, t, 0.07, 0.16, 'square', 110);
+        this.#bell(hz(88), t + 0.07, 0.1, out, 1.1, 2.4, 1.2);
+        this.#bell(hz(95), t + 0.07, 0.06, out, 0.8, 2.4, 1);
+        return;
+      case 'clink':
+        this.#bell(hz(96), t, 0.05, out, 0.35, 2.8, 0.8);
+        this.#noiseHit(t, 0.07, out, 'bandpass', 2200, 0.03, 3);
+        return;
+      case 'pour':
+        // Liquid filling a cup: a run of short bubbles whose pitch climbs as the cup fills.
+        this.#noiseHit(t, 0.05, out, 'bandpass', 1500, 0.8, 0.8);
+        for (let i = 0; i < 12; i++) this.#tone(420 + i * 42 + Math.random() * 90, t + i * 0.06 + Math.random() * 0.02, 0.06, 0.045, 'sine', 700 + i * 50);
+        return;
+      case 'sip':
+        this.#noiseHit(t, 0.08, out, 'bandpass', 2600, 0.16, 4);
+        this.#tone(360, t + 0.16, 0.08, 0.07, 'sine', 180);
+        return;
+      case 'bite':
+        for (let i = 0; i < 4; i++) this.#noiseHit(t + i * 0.028, 0.14 - i * 0.025, out, 'bandpass', 1100 + Math.random() * 1500, 0.035, 2);
+        return;
+      case 'yum':
+        this.#tone(hz(64), t, 0.16, 0.08, 'triangle', hz(67));
+        this.#tone(hz(67), t + 0.17, 0.24, 0.08, 'triangle', hz(71));
+        return;
+      case 'cloth':
+        this.#noiseHit(t, 0.1, out, 'bandpass', 900, 0.2, 0.7);
+        this.#noiseHit(t + 0.06, 0.06, out, 'bandpass', 1700, 0.16, 0.7);
+        return;
+      case 'shine':
+        [0, 4, 9].forEach((s, i) => {
+          this.#bell(hz(91 + s), t + i * 0.05, 0.045, out, 1, 3.2, 0.8);
+        });
+        return;
+      case 'glimmer':
+        // A wick catching: one soft, high bell.
+        this.#bell(hz(86 + Math.floor(Math.random() * 3) * 2), t, 0.03, out, 1.6, 3, 0.7);
+        return;
+      case 'tada':
+        [0, 4, 7].forEach((s) => {
+          this.#tone(hz(67 + s), t, 0.1, 0.05, 'triangle');
+          this.#tone(hz(72 + s), t + 0.12, 0.42, 0.06, 'triangle');
+        });
+        return;
+      case 'beep':
+        this.#tone(1180, t, 0.09, 0.08, 'sine');
+        return;
+      case 'lock':
+        this.#noiseHit(t, 0.2, out, 'bandpass', 1800, 0.03, 3);
+        this.#tone(240, t + 0.02, 0.08, 0.16, 'square', 140);
+        this.#bell(hz(84), t + 0.05, 0.05, out, 0.5, 2, 0.8);
+        return;
+      case 'snip':
+        this.#noiseHit(t, 0.13, out, 'highpass', 4200, 0.035);
+        this.#noiseHit(t + 0.07, 0.16, out, 'bandpass', 5200, 0.03, 3);
+        this.#bell(hz(103), t + 0.07, 0.02, out, 0.2, 2.6, 0.6);
+        return;
+      case 'brush':
+        this.#noiseHit(t, 0.07, out, 'bandpass', 2000, 0.14, 1);
+        this.#noiseHit(t + 0.13, 0.05, out, 'bandpass', 1500, 0.12, 1);
+        return;
+      case 'creak':
+        this.#tone(150, t, 0.2, 0.05, 'sawtooth', 210);
+        this.#tone(96, t + 0.04, 0.16, 0.12, 'sine', 70);
+        return;
+      case 'strike':
+        // A match: the scrape, then the flare.
+        this.#noiseHit(t, 0.1, out, 'highpass', 3000, 0.12);
+        this.#noiseHit(t + 0.12, 0.16, out, 'bandpass', 1400, 0.34, 0.8);
+        return;
+      case 'bubble':
+        for (let i = 0; i < 5; i++) this.#tone(260 + Math.random() * 320, t + i * 0.09 + Math.random() * 0.05, 0.06, 0.06, 'sine', 560 + Math.random() * 300);
+        return;
+      case 'whistle':
+        this.#tone(1500, t, 0.5, 0.035, 'sine', 2300);
+        this.#noiseHit(t, 0.05, out, 'highpass', 4600, 0.5);
+        return;
+      case 'sizzle':
+        this.#noiseHit(t, 0.07, out, 'highpass', 4800, 0.7);
+        for (let i = 0; i < 6; i++) this.#noiseHit(t + Math.random() * 0.6, 0.06, out, 'highpass', 6400, 0.02);
+        return;
+      case 'pop':
+        this.#tone(300, t, 0.09, 0.14, 'sine', 820);
+        return;
+      case 'page':
+        this.#noiseHit(t, 0.08, out, 'bandpass', 2500, 0.12, 0.9);
+        this.#noiseHit(t + 0.1, 0.05, out, 'bandpass', 1500, 0.07, 1.2);
+        return;
+      case 'wheel':
+        // A vault wheel ratcheting round.
+        for (let i = 0; i < 7; i++) {
+          this.#noiseHit(t + i * 0.075, 0.13, out, 'bandpass', 900 + (i % 2) * 300, 0.03, 4);
+          this.#tone(110 + i * 6, t + i * 0.075, 0.04, 0.08, 'square');
+        }
+        return;
+      case 'thud':
+        this.#tone(84, t, 0.3, 0.4, 'sine', 42);
+        this.#noiseHit(t, 0.16, out, 'lowpass', 420, 0.16);
+        this.#bell(hz(48), t + 0.02, 0.05, out, 1.2, 1.5);
+        return;
+      case 'snooze':
+        this.#noiseHit(t, 0.05, out, 'lowpass', 420, 0.7, 0.8);
+        this.#tone(120, t + 0.1, 0.5, 0.035, 'triangle', 92);
+        return;
+      case 'morning':
+        [0, 4, 7, 11].forEach((s, i) => {
+          this.#pluck(hz(67 + s), t + i * 0.1, 0.16, out, 5);
+        });
+        return;
+      case 'breathIn':
+        this.#noiseHit(t, 0.028, out, 'bandpass', 900, 1.3, 0.8);
+        this.#tone(hz(57), t, 1.5, 0.045, 'sine', hz(64));
+        return;
+      case 'breathOut':
+        this.#noiseHit(t, 0.034, out, 'bandpass', 620, 1.5, 0.7);
+        this.#tone(hz(64), t, 1.7, 0.045, 'sine', hz(57));
+        return;
+      case 'tvOn':
+        this.#noiseHit(t, 0.1, out, 'highpass', 3800, 0.16);
+        this.#tone(240, t, 0.18, 0.05, 'sine', 900);
+        return;
+      case 'key':
+        this.#noiseHit(t, 0.07, out, 'bandpass', 2300 + Math.random() * 900, 0.02, 4);
+        return;
+      case 'coins':
+        for (let i = 0; i < 4; i++) this.#bell(hz(90 + Math.floor(Math.random() * 7)), t + i * 0.05 + Math.random() * 0.02, 0.035, out, 0.3, 2.7, 0.9);
+        return;
+      case 'arcade':
+        [0, 4, 7, 12, 7, 12].forEach((s, i) => {
+          this.#tone(hz(72 + s), t + i * 0.06, 0.06, 0.05, 'square');
+        });
         return;
     }
   }

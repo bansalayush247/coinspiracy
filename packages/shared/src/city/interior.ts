@@ -32,10 +32,15 @@ export type GeneratedRoom = (typeof GENERATED_ROOMS)[number];
 /** Whether a room is made up from its building's seed. */
 export const isGenerated = (room: RoomKind): room is GeneratedRoom => (GENERATED_ROOMS as readonly RoomKind[]).includes(room);
 
-/** Every piece of furniture a room can hold. */
+/** What a room of this kind sells over its counter: a shop's own trade, the fish hall's catch or the electronics store's wallets; null where nothing is sold. */
+export function shopIn(room: RoomKind, seed: number): ShopId | null {
+  return room === 'shop' ? shopTradeOf(seed) : room === 'fishMarket' ? 'fish-market' : room === 'electronics' ? 'electronics' : null;
+}
+
+/** Everything placed in a room: its furniture, and the people who are always at their post there. */
 export const PIECES = [
   'counter', 'shelf', 'rug', 'plant', 'lamp', 'table', 'chair', 'bed', 'sofa', 'bookcase', 'column', 'vaultDoor', 'noticeBoard', 'bench', 'desk', 'hospitalBed',
-  'rack', 'mirror', 'displayCase', 'barberChair', 'hatStand', 'boardRack', 'kitchen', 'wardrobe', 'tv', 'cabinet', 'candles', 'bell', 'cushion', 'pool', 'sanctum', 'rangoli', 'sideShrine', 'host', 'keyDesk',
+  'rack', 'mirror', 'displayCase', 'barberChair', 'hatStand', 'boardRack', 'kitchen', 'wardrobe', 'tv', 'cabinet', 'candles', 'bell', 'cushion', 'pool', 'sanctum', 'rangoli', 'sideShrine', 'host', 'keyDesk', 'keeper',
 ] as const;
 /** A piece of furniture. */
 export type Piece = (typeof PIECES)[number];
@@ -150,6 +155,9 @@ export function arrivalSpot(layout: RoomLayout, crowd: number): Vec2 {
   const spawn = roomSpawn(layout);
   return { x: spawn.x + (ARRIVAL_SIDES[crowd % ARRIVAL_SIDES.length] ?? 0), y: spawn.y };
 }
+
+/** Whoever serves in this room, by the tile they stand on: a shopkeeper, the Mint's teller, a nurse; null for a room without one. */
+export const keeperOf = (layout: RoomLayout): Furniture | null => layout.furniture.find((f) => f.piece === 'keeper') ?? null;
 
 /** Every way a layout can be wrong that its shape alone can't catch: furniture outside, a blocked way in, floor nobody can reach. */
 export function layoutProblems(name: string, layout: RoomLayout): string[] {

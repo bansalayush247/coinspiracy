@@ -3,7 +3,7 @@ import { Callbacks } from '@colyseus/sdk';
 import { cssColor, shade } from '../game/palette.js';
 import { CarView } from './carView.js';
 import { tipGroundColor } from './gullmoorGround.js';
-import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
+import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DeedLineSchema, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, barberSeats, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, scriptOf, shopIn, spotAt, toLocal, toWorld, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type Deed, type Dish, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
@@ -11,11 +11,12 @@ import { type PlayerInput, isEditable } from '../game/input.js';
 import type { Session } from '../net/session.js';
 import type { ProfileApi, ProfileSummary } from '../profile/api.js';
 import { mountEmoteBar } from '../ui/emoteBar.js';
-import { shopPanel } from '../ui/shopPanel.js';
+import { shopPanel, type Sale } from '../ui/shopPanel.js';
 import { pickPanel, type TvChannel } from '../ui/pickPanel.js';
 import { wearOf } from '../game/wear.js';
 import type { Wear } from '../game/guardianArt.js';
 import { el, h } from '../ui/dom.js';
+import { RollingNumber } from '../ui/motion.js';
 import { FerryButton, markFerryOnMinimap } from '../ferry/ferryDock.js';
 import type { FerryLook } from '../ferry/FerryScene.js';
 import { formatNumber, onLocaleChange, t, type PlainKey } from '../i18n/index.js';
@@ -24,6 +25,8 @@ import { boardNotices, boardOf, shelfBooks } from './reading.js';
 import { openFriendChat } from './friends.js';
 import { MoneyHud, openKeyDesk, openMintSavings, savingsToast, type Money } from './savingsDesk.js';
 import { tradingPanel } from './tradingPanel.js';
+import { captionOf } from '../deeds/captions.js';
+import { Doings, type Doing } from '../deeds/doings.js';
 
 type CityRoom = Awaited<ReturnType<Session['city']>>;
 
@@ -49,10 +52,10 @@ const SPOT_LABELS: Readonly<Record<Exclude<SpotKind, 'counter'>, PlainKey>> = {
   trade: 'city.useTrade',
 };
 // What the kitchen can make, each with the colour of its card.
-const DISHES: readonly { readonly name: PlainKey; readonly color: string }[] = [
-  { name: 'cook.tea', color: '#c98a4e' },
-  { name: 'cook.toast', color: '#e0a84a' },
-  { name: 'cook.soup', color: '#d9603f' },
+const MENU: readonly { readonly dish: Dish; readonly name: PlainKey; readonly color: string }[] = [
+  { dish: 'tea', name: 'cook.tea', color: '#c98a4e' },
+  { dish: 'toast', name: 'cook.toast', color: '#e0a84a' },
+  { dish: 'soup', name: 'cook.soup', color: '#d9603f' },
 ];
 const TV_CHANNELS: readonly TvChannel[] = [
   { title: 'But how does bitcoin actually work?', channel: '3Blue1Brown · YouTube', videoId: 'bBC-nXj3Ng4', color: '#4f86c6' },
@@ -72,13 +75,6 @@ const WELCOME: Readonly<Record<Exclude<RoomKind, 'shop' | 'fishMarket' | 'friend
   office: 'city.welcomeOffice',
   temple: 'city.welcomeTemple',
   mandir: 'city.welcomeMandir',
-};
-
-const BELL_GAP_MS = 2500;
-const QUIET_TOASTS: Readonly<Record<'candles' | 'cushion' | 'diya', readonly [PlainKey, PlainKey]>> = {
-  candles: ['city.candleLit', 'city.candleCalm'],
-  cushion: ['city.meditated', 'city.meditateCalm'],
-  diya: ['city.diyaLit', 'city.diyaCalm'],
 };
 
 type Zone = 'rough' | 'safe' | 'indoors';
@@ -121,7 +117,7 @@ export class CityController {
   readonly #pop = el('city-pop', HTMLElement);
   readonly #dots = el('city-dots', HTMLCanvasElement);
   readonly #zone = el('city-zone', HTMLParagraphElement);
-  readonly #pocket = el('city-pocket', HTMLElement);
+  readonly #pocket = new RollingNumber(el('city-pocket', HTMLElement));
   readonly #punch = el('city-punch', HTMLButtonElement);
   readonly #down = el('city-down', HTMLParagraphElement);
   readonly #driveHud = el('city-drive', HTMLDivElement);
@@ -155,12 +151,12 @@ export class CityController {
   #room: CityRoom | null = null;
   #here: DistrictId | null = null;
   #poll = 0;
+  // Whether a window opened from a spot is over the city.
   #held = false;
-  #lastRestAt = 0;
-  // The dish being made, while the kitchen's answer is on its way.
-  #dish: PlainKey | null = null;
-  #quiet: 'candles' | 'cushion' | 'diya' | null = null;
-  #lastBellAt = 0;
+  // What the guardian is in the middle of doing: buying, sleeping, reading.
+  readonly #doings: Doings;
+  // What to say once the server answers that the guardian has rested.
+  #restNews: readonly [healed: string, full: string] | null = null;
   // The building whose name the HUD shows while inside it; 0 on the street.
   #namedInside = 0;
   onLeft: () => void = () => undefined;
@@ -190,6 +186,15 @@ export class CityController {
       },
       () => {
         if (scene.driveView === 'driver') this.#toggleDriveView();
+      },
+    );
+    this.#doings = new Doings(
+      scene,
+      (deed) => {
+        this.#room?.send('deed', deed);
+      },
+      () => {
+        this.#freeHands();
       },
     );
     paintMinimap(el('city-minimap', HTMLCanvasElement));
@@ -232,7 +237,7 @@ export class CityController {
       this.#cycleRadio();
     });
     window.addEventListener('keydown', (e) => {
-      if (this.#room === null || this.#hud.hidden || this.#held || shopPanel().isOpen) return;
+      if (this.#room === null || this.#hud.hidden || this.#held || this.#doings.busy || shopPanel().isOpen) return;
       if (e.code === 'KeyV' && !e.repeat && !isEditable(e.target) && this.#inCar) {
         e.preventDefault();
         this.#toggleDriveView();
@@ -298,10 +303,16 @@ export class CityController {
     this.#room?.send('refreshLook');
   }
 
-  /** Keeps the guardian still while a panel opened from a spot (wardrobe, Chronicle, notice board) is over the city. */
+  /** Keeps the guardian still while a window opened from a spot (wardrobe, Chronicle, notice board) is over the city. */
   holdStill(hold: boolean): void {
     this.#held = hold;
-    if (this.#room !== null) this.input.enabled = !hold && !shopPanel().isOpen && !this.scene.meDown;
+    if (!hold) this.#doings.letGo();
+    this.#freeHands();
+  }
+
+  // The guardian walks on the player's keys unless a window is open, something is being done, or they are knocked out.
+  #freeHands(): void {
+    if (this.#room !== null) this.input.enabled = !this.#held && !this.#doings.busy && !shopPanel().isOpen && !this.scene.meDown;
   }
 
   /** How this guardian looks right now, for the ferry crossing; null when not in the city. */
@@ -387,6 +398,10 @@ export class CityController {
     callbacks.onRemove('players', (_p: CityPlayer, id: string) => {
       this.scene.removePlayer(id);
     });
+    room.onMessage(CITY_MESSAGES.DEED, (payload: unknown) => {
+      const line = DeedLineSchema.safeParse(payload);
+      if (line.success) this.scene.deed(line.data.from, line.data.what);
+    });
     room.onMessage(CITY_MESSAGES.JUMP, (payload: unknown) => {
       const line = JumpLineSchema.safeParse(payload);
       if (line.success) this.scene.jump(line.data.from);
@@ -418,12 +433,14 @@ export class CityController {
     if (this.#room === null) return;
     const look = this.ferryLook();
     if (look !== null) this.onLook(look);
+    this.#doings.stop();
     this.#room = null;
     window.clearInterval(this.#poll);
     this.#rough = null;
     this.#zoneShown = null;
     this.#coins = 0;
-    this.#pocket.textContent = '0';
+    this.#pocket.forget();
+    this.#pocket.show(0, formatNumber);
     this.#down.hidden = true;
     this.#deposit.hidden = true;
     this.#deposit.disabled = false;
@@ -498,7 +515,7 @@ export class CityController {
       this.#atVault = vaultHere;
       if (vaultHere) this.onToast(t(this.#coins > 0 ? 'city.vaultSafe' : 'city.vaultEmpty'));
     }
-    this.#deposit.hidden = !vaultHere || this.#coins === 0;
+    this.#deposit.hidden = !vaultHere || this.#coins === 0 || this.#doings.busy;
     this.#ferry.update(pos, this.scene.inside === 0 && !this.scene.meDown && !this.#inCar);
     drawDots(this.#dots, pos, this.scene.others(), driven?.heading ?? null);
   }
@@ -507,6 +524,8 @@ export class CityController {
   #nameInside(inside: number): void {
     if (inside === this.#namedInside) return;
     this.#namedInside = inside;
+    // Whatever was being done where the guardian just was is over, even if they were still on their way to it.
+    this.#doings.stop();
     const door = doorBySeed(inside);
     if (door === null) {
       this.#here = null;
@@ -531,12 +550,13 @@ export class CityController {
       else if (door !== null) label = t(door.room === 'flat' ? 'city.enterHome' : 'city.enterNamed', { name: buildingName(door.building.seed) });
       else if (lockedDoorAt(pos) !== null) label = t('city.privateHome');
     }
+    if (this.#doings.busy) label = null;
     this.#door.hidden = label === null;
     if (label !== null) this.#door.firstChild?.replaceWith(document.createTextNode(label));
     const spot = this.#spotHere(pos);
     this.scene.markSpot(spot);
     const action = spot === null ? null : this.#spotLabel(spot);
-    this.#use.hidden = action === null || shopPanel().isOpen || this.#held;
+    this.#use.hidden = action === null || shopPanel().isOpen || this.#held || this.#doings.busy;
     if (action !== null) this.#use.firstChild?.replaceWith(document.createTextNode(action));
   }
 
@@ -558,178 +578,156 @@ export class CityController {
   // What the shop this guardian is inside sells from its counter: a trade's wares, or the fish hall's; null elsewhere.
   #shopHere(): ShopId | null {
     const inside = this.scene.inside;
-    const room = doorBySeed(inside)?.room;
-    return room === 'shop' ? shopTradeOf(inside) : room === 'fishMarket' ? 'fish-market' : room === 'electronics' ? 'electronics' : null;
+    const door = doorBySeed(inside);
+    return door === null ? null : shopIn(door.room, inside);
   }
 
   #useSpot(): void {
     const pos = this.scene.predictedPosition();
     const spot = pos === null ? null : this.#spotHere(pos);
-    if (spot === null || this.#use.hidden || this.#held || shopPanel().isOpen) return;
+    if (spot === null || this.#use.hidden || this.#held || this.#doings.busy || shopPanel().isOpen) return;
+    const inside = this.scene.inside;
+    const room = doorBySeed(inside)?.room ?? 'flat';
     switch (spot.kind) {
       case 'counter':
-        if (doorBySeed(this.scene.inside)?.room === 'mintHall') void this.#openSavings('mint');
+        if (room === 'mintHall') void this.#openSavings('mint');
         else void this.#openShop();
         return;
       case 'keys':
         void this.#openSavings('desk');
         return;
       case 'trade':
-        this.#openExchange();
+        this.#openAfter({ deed: 'trade' }, () => {
+          this.#openExchange();
+        });
         return;
       case 'bed':
-        this.#dish = null;
-        this.#quiet = null;
-        this.#rest();
+        this.#rest({ deed: 'nap' }, t('city.rested'), t('city.restFull'));
         return;
       case 'reception':
-        this.#withPanel(() => {
-          pickPanel().openActivity(
-            buildingName(this.scene.inside),
-            '🩺',
-            [
-              { prompt: t('activity.hospitalPrompt1'), action: t('activity.hospitalAct1'), taps: 1 },
-              { prompt: t('activity.hospitalPrompt2'), action: t('activity.hospitalAct2'), taps: 1 },
-            ],
-            () => {
-              this.#dish = null;
-              this.#quiet = null;
-              this.#rest();
-            },
-          );
-        });
+        this.#rest({ deed: 'patchUp' }, t('city.patchedUp'), t('city.patchedFull'));
         return;
       case 'candles':
-        this.#withPanel(() => {
-          pickPanel().openActivity(
-            buildingName(this.scene.inside),
-            '🕯️',
-            [
-              { prompt: t('activity.chapelPrompt1'), action: t('activity.chapelAct1'), taps: 1 },
-              { prompt: t('activity.chapelPrompt2'), action: t('activity.chapelAct2'), taps: 3 },
-            ],
-            () => {
-              this.#dish = null;
-              this.#quiet = 'candles';
-              this.#rest();
-            },
-          );
-        });
+        this.#rest({ deed: 'candle' }, t('city.candleLit'), t('city.candleCalm'));
         return;
       case 'diya':
-        this.#withPanel(() => {
-          pickPanel().openActivity(
-            buildingName(this.scene.inside),
-            '🪔',
-            [
-              { prompt: t('activity.diyaPrompt1'), action: t('activity.diyaAct1'), taps: 1 },
-              { prompt: t('activity.diyaPrompt2'), action: t('activity.diyaAct2'), taps: 1 },
-            ],
-            () => {
-              this.#dish = null;
-              this.#quiet = 'diya';
-              this.#rest();
-            },
-          );
-        });
+        this.#rest({ deed: 'diya' }, t('city.diyaLit'), t('city.diyaCalm'));
         return;
       case 'cushion':
-        this.#withPanel(() => {
-          pickPanel().openActivity(
-            buildingName(this.scene.inside),
-            '🪷',
-            [
-              { prompt: t('activity.templePrompt1'), action: t('activity.templeAct1'), taps: 1 },
-              { prompt: t('activity.templePrompt2'), action: t('activity.templeAct2'), taps: 1 },
-              { prompt: t('activity.templePrompt3'), action: t('activity.templeAct3'), taps: 1 },
-            ],
-            () => {
-              this.#dish = null;
-              this.#quiet = 'cushion';
-              this.#rest();
-            },
-          );
-        });
+        this.#rest({ deed: 'breathe' }, t('city.meditated'), t('city.meditateCalm'));
         return;
       case 'bell':
-        this.#ringBell();
+        this.#do({ deed: { deed: 'bell' }, reveal: () => {
+          this.onToast(t(room === 'mandir' ? 'city.mandirBell' : 'city.bellRung'));
+        } });
         return;
       case 'friend': {
-        const friend = friendOf(this.scene.inside);
-        if (friend !== null) this.#withPanel(() => {
-          openFriendChat(friend);
+        const friend = friendOf(inside);
+        if (friend !== null) this.#openAfter({ deed: 'chat' }, () => {
+          this.#withPanel(() => {
+            openFriendChat(friend);
+          });
         });
         return;
       }
       case 'arcade':
-        this.holdStill(true);
-        this.onArcade();
+        this.#openAfter({ deed: 'play' }, () => {
+          this.onArcade();
+        });
         return;
       case 'kitchen':
         this.#withPanel(() => {
           pickPanel().choose(
             t('cook.title'),
             t('cook.pick'),
-            DISHES.map((d) => ({
-              label: t(d.name),
-              color: d.color,
+            MENU.map(({ dish, name, color }) => ({
+              label: t(name),
+              color,
               pick: () => {
-                pickPanel().openCooking(t(d.name), d.name, () => {
-                  this.#dish = d.name;
-                  this.#quiet = null;
-                  this.#rest();
-                });
+                pickPanel().close();
+                const made = t(name).toLowerCase();
+                this.#rest({ deed: 'cook', dish }, t('cook.made', { dish: made }), t('cook.enjoyed', { dish: made }));
               },
             })),
           );
         });
         return;
-      case 'books': {
-        const room = doorBySeed(this.scene.inside)?.room ?? 'flat';
-        const books = shelfBooks(room, this.scene.inside);
-        this.#withPanel(() => {
-          void pickPanel().openShelf(books);
+      case 'books':
+        this.#openAfter({ deed: 'read' }, () => {
+          this.#withPanel(() => {
+            void pickPanel().openShelf(shelfBooks(room, inside));
+          });
         });
         return;
-      }
       case 'wardrobe':
-        this.holdStill(true);
-        this.onWardrobe();
+        this.#openAfter({ deed: 'dress' }, () => {
+          this.onWardrobe();
+        });
         return;
       case 'tv':
-        this.#withPanel(() => {
-          pickPanel().openTv(TV_CHANNELS, () => {
-            if (!this.onChronicle()) {
+        this.#openAfter({ deed: 'watch' }, () => {
+          this.#withPanel(() => {
+            pickPanel().openTv(TV_CHANNELS, () => {
+              // The Chronicle opens over the TV and hands the guardian back itself when it is closed.
+              pickPanel().onClosed = () => undefined;
+              if (this.onChronicle()) return true;
+              pickPanel().onClosed = this.#panelClosed;
               this.onToast(t('city.tvNothing'));
               return false;
-            }
-            return true;
+            });
           });
         });
         return;
-      case 'board': {
-        const inside = this.scene.inside;
-        const board = boardOf(doorBySeed(inside)?.room ?? 'flat');
-        if (board === null) {
-          this.holdStill(true);
-          this.onBoard();
-          return;
-        }
-        this.#withPanel(() => {
-          void pickPanel().openBoard(buildingName(inside), boardNotices(board, inside), () => {
-            pickPanel().close();
-            this.holdStill(true);
+      case 'board':
+        this.#openAfter({ deed: 'notice' }, () => {
+          const board = boardOf(room);
+          if (board === null) {
             this.onBoard();
+            return;
+          }
+          this.#withPanel(() => {
+            void pickPanel().openBoard(buildingName(inside), boardNotices(board, inside), () => {
+              pickPanel().onClosed = () => undefined;
+              pickPanel().close();
+              this.holdStill(true);
+              this.onBoard();
+            });
           });
         });
-      }
     }
+  }
+
+  // Does something at the spot the guardian stands at: they step onto it first, and the bar says what is going on.
+  #do(doing: Doing): void {
+    const pos = this.scene.predictedPosition();
+    const spot = pos === null ? null : this.#spotHere(pos);
+    const caption = doing.caption ?? captionOf(doing.deed);
+    this.#doings.start({
+      ...(spot === null ? {} : { at: toWorld({ x: spot.c + 0.5, y: spot.r + 0.5 }) }),
+      ...doing,
+      ...(caption === undefined ? {} : { caption }),
+    });
+  }
+
+  // Starts something that has a window to it, and opens the window once the guardian has got that far.
+  #openAfter(deed: Deed, open: () => void): void {
+    this.#do({ deed, ready: () => {
+      this.holdStill(true);
+      open();
+    } });
+  }
+
+  // Does something restful; the server heals the guardian as it takes effect, and what it answers is what they are told.
+  #rest(deed: Deed, healed: string, full: string): void {
+    this.#do({ deed, reveal: () => {
+      this.#restNews = [healed, full];
+      this.#room?.send('rest');
+    } });
   }
 
   #openExchange(): void {
     const room = this.#room;
     if (room === null || tradingPanel().isOpen) return;
-    this.holdStill(true);
     tradingPanel().open({
       send: (payload) => {
         room.send('trade', payload);
@@ -791,72 +789,47 @@ export class CityController {
     };
   }
 
+  // Sats on the move are shown on the move: the window steps aside while they go, and the count follows them.
   #savingsMoved(r: SavingsResult): void {
     const before = this.#wealth;
-    if (before !== null) {
-      this.#wealth = { balance: r.balance, savings: { ...before.savings, cold: r.cold, held: r.held } };
-      this.#money.show(this.#wealth);
+    const news = savingsToast(r, before?.savings.cap ?? 0);
+    const settle = (): void => {
+      if (before !== null) {
+        this.#wealth = { balance: r.balance, savings: { ...before.savings, cold: r.cold, held: r.held } };
+        this.#money.show(this.#wealth);
+      }
+      this.onToast(news);
+    };
+    if (r.reason !== 'done') {
+      settle();
+      if (this.#savingsOpen !== null && pickPanel().isOpen && this.#wealth !== null) this.#showSavings(this.#savingsOpen, this.#wealth);
+      return;
     }
-    if (r.reason === 'done') audio.play('coin');
-    this.onToast(savingsToast(r, before?.savings.cap ?? 0));
-    if (this.#savingsOpen !== null && pickPanel().isOpen && this.#wealth !== null) this.#showSavings(this.#savingsOpen, this.#wealth);
-    if (r.reason === 'done') {
+    pickPanel().close();
+    this.#do({ deed: { deed: r.op }, reveal: settle, over: () => {
       void this.profiles.profile().then((p) => {
         if (p !== null) this.#gotProfile(p);
       });
-    }
+    } });
   }
 
-  #ringBell(): void {
-    const now = performance.now();
-    if (now - this.#lastBellAt < BELL_GAP_MS) return;
-    this.#lastBellAt = now;
-    const mandir = doorBySeed(this.scene.inside)?.room === 'mandir';
-    audio.play(mandir ? 'mandirBell' : 'templeBell');
-    this.onToast(t(mandir ? 'city.mandirBell' : 'city.bellRung'));
-  }
-
-  #rest(): void {
-    const now = performance.now();
-    if (now - this.#lastRestAt < 500) return;
-    this.#lastRestAt = now;
-    this.#room?.send('rest');
-  }
+  readonly #panelClosed = (): void => {
+    this.holdStill(false);
+  };
 
   // Opens the pick window over the room, keeping the guardian still until it closes.
   #withPanel(open: () => void): void {
     this.holdStill(true);
-    pickPanel().onClosed = () => {
-      this.holdStill(false);
-    };
+    pickPanel().onClosed = this.#panelClosed;
     open();
   }
 
   #rested(r: RestResult): void {
-    const dish = this.#dish;
-    const quiet = this.#quiet;
-    this.#dish = null;
-    this.#quiet = null;
-    if (quiet !== null) {
-      if (r.reason === 'healed' || r.reason === 'full') {
-        audio.play('chirp');
-        const healed = r.reason === 'healed';
-        this.onToast(t(QUIET_TOASTS[quiet][healed ? 0 : 1]));
-      }
-      return;
-    }
-    if (dish !== null) {
-      if (r.reason === 'healed' || r.reason === 'full') {
-        audio.play('chirp');
-        this.onToast(t(r.reason === 'healed' ? 'cook.made' : 'cook.enjoyed', { dish: t(dish).toLowerCase() }));
-      }
-      return;
-    }
-    const inHospital = doorBySeed(this.scene.inside)?.room === 'hospital';
-    if (r.reason === 'healed') {
-      audio.play('chirp');
-      this.onToast(t(inHospital ? 'city.patchedUp' : 'city.rested'));
-    } else if (r.reason === 'full') this.onToast(t(inHospital ? 'city.patchedFull' : 'city.restFull'));
+    const news = this.#restNews;
+    this.#restNews = null;
+    if (news === null) return;
+    if (r.reason === 'healed') audio.play('chirp');
+    if (r.reason === 'healed' || r.reason === 'full') this.onToast(news[r.reason === 'healed' ? 0 : 1]);
   }
 
   async #openShop(): Promise<void> {
@@ -873,20 +846,53 @@ export class CityController {
       onProfile: (p) => {
         this.#gotProfile(p);
       },
-      onToast: (text) => {
-        this.onToast(text);
-      },
       onClose: () => {
-        if (this.#room !== null) this.input.enabled = !this.#held && !this.scene.meDown;
+        this.#freeHands();
+      },
+      onBought: (sale) => {
+        this.#handOver(sale);
       },
       seat: this.#room.state.players.get(this.#room.sessionId)?.seat ?? 0,
       onTry: (wear) => {
         this.scene.dressMe(wear);
       },
-      onWorn: () => {
-        this.lookChanged();
-      },
     });
+  }
+
+  // Acts out a purchase: at the counter, and at the barber's on to a chair. Someone who left while paying is only told.
+  #handOver(sale: Sale): void {
+    if (this.#room === null) {
+      this.onToast(sale.news);
+      return;
+    }
+    const item = sale.item.id;
+    const bought = { paid: sale.paid, change: sale.change };
+    const reveal = (): void => {
+      if (sale.wear !== null) {
+        this.scene.dressMe(sale.wear);
+        this.lookChanged();
+      }
+      this.onToast(sale.news);
+    };
+    const inside = this.scene.inside;
+    const door = doorBySeed(inside);
+    const seats = door === null ? [] : barberSeats(layoutFor(door.room, inside));
+    if (scriptOf({ deed: 'buy', item }, seats.length > 0) !== 'order') {
+      this.#do({ deed: { deed: 'buy', item }, bought, reveal });
+      return;
+    }
+    this.#do({ deed: { deed: 'buy', item }, bought, over: (skipped) => {
+      const me = this.scene.predictedPosition();
+      const taken = this.scene.others().map((o) => toLocal(o));
+      const free = seats.filter((seat) => !taken.some((o) => Math.hypot(o.x - seat.stand.x, o.y - seat.stand.y) < 0.8));
+      const from = me === null ? null : toLocal(me);
+      const [seat] = (free.length > 0 ? free : [...seats]).sort((a, b) => (from === null ? 0 : Math.hypot(a.stand.x - from.x, a.stand.y - from.y) - Math.hypot(b.stand.x - from.x, b.stand.y - from.y)));
+      if (skipped || seat === undefined || this.#room === null) {
+        reveal();
+        return;
+      }
+      this.#do({ deed: { deed: 'haircut', item }, at: toWorld(seat.stand), reveal });
+    } });
   }
 
   #useDoor(): void {
@@ -928,12 +934,12 @@ export class CityController {
     if (coins !== this.#coins) {
       if (coins > this.#coins) audio.play('coin');
       this.#coins = coins;
-      this.#pocket.textContent = formatNumber(coins);
+      this.#pocket.show(coins, formatNumber);
     }
     if (this.#down.hidden === player.down) {
       this.#down.hidden = !player.down;
       if (player.down) this.input.enabled = false;
-      else this.input.enabled = this.#room !== null && !this.#held && !shopPanel().isOpen;
+      else this.#freeHands();
     }
   }
 
@@ -996,7 +1002,7 @@ export class CityController {
   }
 
   #vault(): void {
-    if (this.#deposit.hidden || this.#deposit.disabled) return;
+    if (this.#deposit.hidden || this.#deposit.disabled || this.#doings.busy) return;
     this.#deposit.disabled = true;
     this.#room?.send('deposit');
   }
@@ -1005,13 +1011,17 @@ export class CityController {
     this.#deposit.disabled = false;
     const left = t('city.moreToday', { n: String(r.limit - r.today) });
     if (r.reason === 'paid') {
-      audio.play('coin');
-      this.scene.celebrate(VAULT_DOOR);
-      if (r.held > 0) this.onToast(t('city.vaultedHeld', { paid: String(r.paid), held: String(r.held) }));
-      else this.onToast(r.kept > 0 ? t('city.vaultedLimit', { paid: String(r.paid), kept: String(r.kept) }) : t('city.vaulted', { paid: String(r.paid), left }));
-      void this.profiles.profile().then((p) => {
-        if (p !== null) this.#gotProfile(p);
-      });
+      const news = r.held > 0
+        ? t('city.vaultedHeld', { paid: String(r.paid), held: String(r.held) })
+        : r.kept > 0
+          ? t('city.vaultedLimit', { paid: String(r.paid), kept: String(r.kept) })
+          : t('city.vaulted', { paid: String(r.paid), left });
+      this.#do({ deed: { deed: 'vault' }, reveal: () => {
+        this.onToast(news);
+        void this.profiles.profile().then((p) => {
+          if (p !== null) this.#gotProfile(p);
+        });
+      } });
       return;
     }
     const why: Record<Exclude<DepositResult['reason'], 'paid'>, PlainKey> = {

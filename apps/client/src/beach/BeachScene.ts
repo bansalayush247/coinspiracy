@@ -1,7 +1,9 @@
 // Beach Town in Phaser: the painted beach, swaying palms, the sky, and every guardian in town.
 import Phaser from 'phaser';
 import { TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-council/shared';
-import { colorNumber, getShop, type BeachShopId } from '@byzantine-council/shared/economy';
+import { colorNumber, getShop, shopOf, type BeachShopId } from '@byzantine-council/shared/economy';
+import { scriptOf, type Deed } from '@byzantine-council/shared/city';
+import { canStand, findPath } from '@byzantine-council/shared/pathfinding';
 import type { Emote } from '@byzantine-council/shared/hub';
 import { BEACH_LANDMARKS, BEACH_MAP, HOME_RANGE, SHOP_RANGE, homeDoor, shopCounter, type HubPlayer } from '@byzantine-council/shared/hub';
 import { Atmosphere, type NatureNote } from '../game/atmosphere.js';
@@ -17,7 +19,13 @@ import { windAt, type Swaying } from '../game/mapArt.js';
 import { COLORS, cssColor } from '../game/palette.js';
 import { PhysicsFx, makeFxTextures } from '../game/physics.js';
 import { CorrectionSmoother, Predictor, type PendingInput } from '../game/prediction.js';
-import { BEACH_SEA, createBeachProps, drawBoat, drawHutDecor, paintBeach } from './beachArt.js';
+import { BEACH_SEA, createBeachProps, drawBoat, drawHutDecor, paintBeach, type Stall } from './beachArt.js';
+import { Errand, STEP_UP_MS, endDeed, startDeed } from '../deeds/cast.js';
+import { Npc } from '../deeds/npc.js';
+import type { DeedHooks, DeedPlay } from '../deeds/play.js';
+import { counterAct, purchaseOf, type BoughtWith } from '../deeds/roomActs.js';
+import { COIN_TEXTURE } from '../deeds/stage.js';
+import { makeCoinTexture } from '../city/cityArt.js';
 import { addOcean, fitOcean } from '../game/ocean.js';
 import { findSparkle } from '../explore/findJournal.js';
 import type { IslandFind } from '../explore/islandFinds.js';
@@ -32,6 +40,16 @@ import { drawFerryDock } from '../ferry/ferryDock.js';
 export const BEACH_SCENE_KEY = 'beach';
 const STEP_MS = TICK_SECONDS * 1000;
 const BASE_ZOOM = 0.8;
+// While this guardian is served at a stall the camera closes in by this much, over about this long.
+const CLOSE_UP = Object.freeze({ zoom: 1.45, ms: 420 });
+// A stallkeeper looks round at a guardian this near, in tiles.
+const NOTICE = 4;
+// Where a stallkeeper who comes out to a guardian stands, from them.
+const BESIDE: Vec2 = Object.freeze({ x: -0.8, y: 0.22 });
+// A palm whose crown would hide whoever is being served turns this faint; its reach to each side and up, in art pixels.
+const PALM_COVER = Object.freeze({ across: 62, up: 150, alpha: 0.16, ms: 160 });
+// Where townsfolk stop at a stall: to one side of its counter, so they are never in the way of whoever is served there.
+const BROWSING: readonly Vec2[] = [{ x: 1.05, y: 0.55 }, { x: -1.05, y: 0.55 }, { x: 0, y: 1.2 }];
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 export interface BeachInput {
@@ -65,6 +83,8 @@ interface Avatar {
   stride: number;
   // The emote they are acting out, if any.
   action: EmoteAction | null;
+  // What they are buying, while it is handed over.
+  deed: DeedPlay | null;
 }
 
 export class BeachScene extends Phaser.Scene {
@@ -75,7 +95,9 @@ export class BeachScene extends Phaser.Scene {
   #effects!: Effects;
   #atmosphere!: Atmosphere;
   #swaying: Swaying[] = [];
-  #keepers: Phaser.GameObjects.Graphics[] = [];
+  #stalls: readonly { readonly stall: Stall; readonly keeper: Npc }[] = [];
+  #errand: Errand | null = null;
+  #closeUp = 1;
   #boat!: Phaser.GameObjects.Graphics;
   #ocean!: Phaser.GameObjects.TileSprite;
   #glintAt = 0;
@@ -114,14 +136,19 @@ export class BeachScene extends Phaser.Scene {
     this.#entities = this.add.layer().setDepth(10);
     this.#names = this.add.layer().setDepth(20);
     makeFxTextures(this);
+    makeCoinTexture(this, COIN_TEXTURE);
     const props = createBeachProps(this, this.#entities, this.#names);
     this.#swaying = props.swaying;
-    this.#keepers = props.keepers;
+    this.#stalls = props.stalls.map((stall) => ({ stall, keeper: new Npc(this, this.#entities, stall.keeper, stall.at, -1, stall.keeperDepth, isoDepth, this.#reduced) }));
     this.#hutDecor = props.hutDecor;
     drawFerryDock(this, this.#entities, 'beach', isoDepth, this.#reduced);
     drawHutDecor(props.hutDecor, this.#owned);
     // Townsfolk browse the stalls and stroll to the shore.
-    const spots = [...BEACH_SHOP_IDS.map((id) => shopCounter(id)), homeDoor(), { x: 14.5, y: 15 }, { x: 7, y: 12.5 }, { x: 22.5, y: 12.5 }, { x: 15, y: 9.5 }, ...BEACH_LANDMARKS.map((site) => site.approach)];
+    const beside = (id: BeachShopId): Vec2 => {
+      const at = shopCounter(id);
+      return BROWSING.map((d) => ({ x: at.x + d.x, y: at.y + d.y })).find((p) => canStand(BEACH_MAP, p)) ?? at;
+    };
+    const spots = [...BEACH_SHOP_IDS.map(beside), homeDoor(), { x: 14.5, y: 15 }, { x: 7, y: 12.5 }, { x: 22.5, y: 12.5 }, { x: 15, y: 9.5 }, ...BEACH_LANDMARKS.map((site) => site.approach)];
     this.#townsfolk = new Townsfolk(this, this.#entities, BEACH_MAP, spots, 9);
     // A sailboat tacking slowly across the lagoon.
     this.#boat = this.add.graphics().setDepth(5);
@@ -136,8 +163,8 @@ export class BeachScene extends Phaser.Scene {
     this.#focus = this.add.graphics().setDepth(2).setVisible(false);
     this.#target = this.add.graphics().setDepth(21).setVisible(false);
     this.#find = this.add.graphics().setDepth(21).setVisible(false);
-    // End-to-end builds only (compiled out otherwise): lets the browser test steer by the guardian's own position.
-    if (import.meta.env.VITE_E2E === '1') Object.assign(window, { __bcBeachPos: () => this.predictedPosition() });
+    // End-to-end builds only (compiled out otherwise): lets the browser test steer by the guardian's own position and see who is buying something.
+    if (import.meta.env.VITE_E2E === '1') Object.assign(window, { __bcBeachPos: () => this.predictedPosition(), __bcBeachActing: () => [...this.#avatars.values()].flatMap((a) => (a.deed === null ? [] : [a.label.text])) });
     if (!this.#reduced) this.tweens.add({ targets: this.#target, y: -8 * ART_SCALE, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // Beach Town keeps the visitor's own clock: bright days, warm sunrise and sunset, torch-lit nights.
     const syncDaylight = (instant = false): void => {
@@ -176,6 +203,8 @@ export class BeachScene extends Phaser.Scene {
     this.#predictor = null;
     this.#input = null;
     this.#sink = null;
+    this.#errand = null;
+    this.#closeUp = 1;
     this.setFocusShop(null);
     this.setTarget(null);
     this.cameras.main.stopFollow();
@@ -203,7 +232,7 @@ export class BeachScene extends Phaser.Scene {
       fontFamily: FONT, fontSize: '14px', fontStyle: '700', color: isMe ? cssColor(COLORS.gold) : '#fff1de', stroke: '#2a1a33', strokeThickness: 4, resolution: Math.ceil(sceneDpr(this)),
     }).setOrigin(0.5, 1);
     this.#names.add(label);
-    const avatar: Avatar = { root, soft, body, parcel, label, buffer: new InterpBuffer(), isMe, pos: { x: p.x, y: p.y }, last: { x: p.x, y: p.y }, seat: p.seat, wear, facing: 1, back: false, lastScreenX: 0, lastScreenY: 0, stride: 0, hop: 0, hopV: 0, action: null };
+    const avatar: Avatar = { root, soft, body, parcel, label, buffer: new InterpBuffer(), isMe, pos: { x: p.x, y: p.y }, last: { x: p.x, y: p.y }, seat: p.seat, wear, facing: 1, back: false, lastScreenX: 0, lastScreenY: 0, stride: 0, hop: 0, hopV: 0, action: null, deed: null };
     avatar.buffer.push(performance.now(), p.x, p.y);
     this.#avatars.set(id, avatar);
     if (isMe) {
@@ -259,6 +288,7 @@ export class BeachScene extends Phaser.Scene {
     const a = this.#avatars.get(id);
     if (a === undefined) return;
     if (a.isMe) this.cameras.main.stopFollow();
+    endDeed(a);
     a.root.destroy();
     a.label.destroy();
     this.#avatars.delete(id);
@@ -323,14 +353,87 @@ export class BeachScene extends Phaser.Scene {
   /** A jump: up with real gravity, the shadow shrinking under it, and a puff of dust on landing. */
   jump(id: string): void {
     const a = this.#avatars.get(id);
-    if (a === undefined) return;
+    if (a === undefined || a.deed !== null) return;
     startJump(a);
+  }
+
+  /** A guardian is handed what they bought at the stall that sells it, or, with `done`, has had enough of that; false for anything else. */
+  deed(id: string, what: Deed, hooks: DeedHooks = {}, bought?: BoughtWith): boolean {
+    const a = this.#avatars.get(id);
+    if (a === undefined) return false;
+    if (what.deed === 'done') {
+      endDeed(a);
+      return true;
+    }
+    if (what.deed !== 'buy') return false;
+    const at = this.#stalls.find((s) => s.stall.shop === shopOf(what.item));
+    if (at === undefined) return false;
+    const { stall, keeper } = at;
+    const backdrop = { scene: this, entities: this.#entities, above: this.#names, fx: this.#physics, reduced: this.#reduced, depthOf: isoDepth };
+    return startDeed(a, scriptOf(what, false), backdrop, (stage, clock) => {
+      const buy = purchaseOf(what, stage, { reveal: hooks.reveal, bought });
+      if (buy === null) return null;
+      const counter = {
+        front: stall.counter, till: { x: stall.counter.x - 0.5, y: stall.counter.y, z: stall.counter.z + 6 }, spout: null, depth: stall.depth, keeper,
+        round: [...stall.out, { x: a.pos.x + BESIDE.x, y: a.pos.y + BESIDE.y }],
+      };
+      return { act: counterAct(stage, clock, { toward: { facing: 1, back: true }, seat: { dx: 0, dy: 0, lift: 0 } }, counter, buy), seatDepth: stage.depth };
+    }, hooks, this.game.loop.time);
+  }
+
+  /** This client's own guardian is handed what they bought. */
+  act(what: Deed, hooks: DeedHooks, bought?: BoughtWith): boolean {
+    return this.#myId !== null && this.deed(this.#myId, what, hooks, bought);
+  }
+
+  /** Where this client's own act has got to; null with none going on. */
+  progress(): { readonly beat: string; readonly t: number } | null {
+    return this.#me()?.deed?.progress ?? null;
+  }
+
+  /** Lets go of whatever this client's own act is waiting for; nothing at a stall waits. */
+  letGo(): void {
+    this.#me()?.deed?.letGo();
+  }
+
+  /** Nothing at a stall opens a window to hurry on to. */
+  hurryDeed(): boolean {
+    return false;
+  }
+
+  /** Ends this client's own act at once. */
+  skipDeed(): void {
+    const me = this.#me();
+    if (me !== null) endDeed(me);
+  }
+
+  /** Walks this client's own guardian up to a point near by, then calls `done`. */
+  stepTo(to: Vec2, done: () => void): void {
+    const from = this.predictedPosition();
+    const way = from === null ? null : findPath(BEACH_MAP, from, to);
+    this.#errand = new Errand(way?.ok === true ? way.value : [to], this.game.loop.time + STEP_UP_MS, () => {
+      this.#errand = null;
+      done();
+    });
+  }
+
+  #me(): Avatar | null {
+    return this.#myId === null ? null : (this.#avatars.get(this.#myId) ?? null);
+  }
+
+  // Closes in on this guardian while they are being served, and draws back afterwards.
+  #closeIn(delta: number): void {
+    const me = this.#me();
+    const want = me !== null && me.deed !== null && !this.#reduced ? CLOSE_UP.zoom : 1;
+    if (this.#closeUp === want) return;
+    this.#closeUp = Math.abs(want - this.#closeUp) < 0.002 ? want : this.#closeUp + (want - this.#closeUp) * Math.min(1, (delta / CLOSE_UP.ms) * 2.4);
+    this.#applyZoom();
   }
 
   /** A guardian acts out an emote: a wave, a jump for joy with confetti, a dance, hearts, a laugh or a shaka. */
   emote(id: string, kind: Emote): void {
     const a = this.#avatars.get(id);
-    if (a === undefined) return;
+    if (a === undefined || a.deed !== null) return;
     a.action?.end(a.body, true);
     a.action = new EmoteAction(this, a.root, a.body, kind, robeColors(a.seat, a.wear), this.game.loop.time);
     const s = worldToScreen(a.pos.x, a.pos.y);
@@ -391,7 +494,9 @@ export class BeachScene extends Phaser.Scene {
       for (const palm of this.#swaying) palm.g.rotation = 0.02 * palm.amount * windAt(time, palm.g.x) * (0.6 + 0.4 * Math.sin(time / 700 + palm.phase));
     }
     this.#lagoon(time);
-    this.#townsfolk?.update(time, delta, this.#reduced);
+    const served = this.#me();
+    this.#townsfolk?.update(time, delta, this.#reduced, served === null || served.deed === null ? null : served.pos);
+    this.#seeThrough(delta);
     const renderTime = performance.now() - INTERP_DELAY_MS;
     for (const a of this.#avatars.values()) {
       if (a.isMe && this.#predictor !== null) {
@@ -405,8 +510,21 @@ export class BeachScene extends Phaser.Scene {
       }
       this.#place(a, time);
     }
+    const eye = this.predictedPosition();
+    for (const { keeper } of this.#stalls) keeper.update(time, eye !== null && Math.hypot(eye.x - keeper.home.x, eye.y - keeper.home.y) < NOTICE ? eye : null);
+    this.#closeIn(delta);
     const k = lerpFactor(0.12, delta);
     this.cameras.main.setLerp(k, k);
+  }
+
+  // Fades the palms whose crowns hide this guardian while they are being served.
+  #seeThrough(delta: number): void {
+    const me = this.#me();
+    for (const { g } of this.#swaying) {
+      const hides = me !== null && me.deed !== null && g.depth > me.root.depth && Math.abs(g.x - me.root.x) < PALM_COVER.across * ART_SCALE && g.y - me.root.y < PALM_COVER.up * ART_SCALE;
+      const want = hides ? PALM_COVER.alpha : 1;
+      if (g.alpha !== want) g.setAlpha(Math.abs(g.alpha - want) < 0.03 ? want : g.alpha + (want - g.alpha) * Math.min(1, delta / PALM_COVER.ms));
+    }
   }
 
   // The boat bobs on a slow swell; sun glints wink on the water; gulls call now and then.
@@ -417,9 +535,6 @@ export class BeachScene extends Phaser.Scene {
     this.#boat.setPosition(p.x, p.y + Math.sin(t * 1.3) * 2.5 * ART_SCALE);
     this.#boat.rotation = Math.sin(t * 1.1) * 0.035;
     if (this.#reduced) return;
-    this.#keepers.forEach((k, i) => {
-      k.y += Math.sin(t * 0.9 + i) * 0.02;
-    });
     if (time > this.#glintAt && quality.current === 'high') {
       this.#glintAt = time + 140;
       const x = 2 + Math.random() * 26;
@@ -440,7 +555,7 @@ export class BeachScene extends Phaser.Scene {
     while (this.#acc >= STEP_MS) {
       this.#acc -= STEP_MS;
       this.#prev = { ...p.position };
-      const dir = this.#input?.direction() ?? { x: 0, y: 0 };
+      const dir = this.#errand?.step(p.position, this.game.loop.time) ?? this.#input?.direction() ?? { x: 0, y: 0 };
       const sink = this.#sink;
       if (Math.hypot(dir.x, dir.y) < 0.01 || sink === null || !sink.canSend || p.stalled) continue;
       sink.send(p.apply(Math.max(-1, Math.min(1, dir.x)), Math.max(-1, Math.min(1, dir.y))));
@@ -452,7 +567,7 @@ export class BeachScene extends Phaser.Scene {
     const dx = s.x - a.lastScreenX;
     const dy = s.y - a.lastScreenY;
     const moving = Math.abs(dx) > 0.05 || Math.abs(s.y - a.root.y) > 0.05;
-    if (turnToward(a, dx, dy)) drawGuardian(a.body, robeColors(a.seat, a.wear), a.facing, a.wear, a.back);
+    if (turnToward(a, dx, dy) && a.deed === null) drawGuardian(a.body, robeColors(a.seat, a.wear), a.facing, a.wear, a.back);
     a.lastScreenX = s.x;
     a.lastScreenY = s.y;
     a.root.setPosition(s.x, s.y);
@@ -467,6 +582,9 @@ export class BeachScene extends Phaser.Scene {
     }
     a.parcel.y = a.body.y;
     a.root.setDepth(isoDepth(a.pos.x, a.pos.y));
+    if (a.deed?.update(time) === false) endDeed(a);
+    // Whatever was being carried is set down while something else is handed over.
+    a.parcel.setAlpha(a.deed === null ? 1 : 0);
     const step = Math.hypot(a.pos.x - a.last.x, a.pos.y - a.last.y);
     a.last.x = a.pos.x;
     a.last.y = a.pos.y;
@@ -479,11 +597,12 @@ export class BeachScene extends Phaser.Scene {
     const zoom = this.cameras.main.zoom / sceneDpr(this);
     a.label.setScale(1 / zoom);
     a.label.setPosition(s.x, s.y - GUARDIAN_HEIGHT - 8 * ART_SCALE);
+    a.label.setAlpha(a.isMe && a.deed !== null ? 0 : 1);
   }
 
   #applyZoom(): void {
     const { w, h } = viewSize(this);
-    this.cameras.main.setZoom(sceneDpr(this) * fairZoom(w, h) * BASE_ZOOM * this.#userZoom);
+    this.cameras.main.setZoom(sceneDpr(this) * fairZoom(w, h) * BASE_ZOOM * this.#userZoom * this.#closeUp);
   }
 }
 

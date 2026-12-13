@@ -1,8 +1,8 @@
 // Runs a visit to Beach Town: the hub room, the HUD, the shops and courier jobs.
 import { Callbacks } from '@colyseus/sdk';
-import { SHOPS, getShop, type BeachShopId, type ShopId } from '@byzantine-council/shared/economy';
-import { atFerryStop } from '@byzantine-council/shared/city';
-import { BEACH_MESSAGES, CourierDoneSchema, CourierJobSchema, CourierRefusedSchema, EMOTES, EmoteLineSchema, JumpLineSchema, atHome, shopAt, type CourierJob, type Emote, type HubPlayer } from '@byzantine-council/shared/hub';
+import { SHOPS, getShop, isBeachShop, type BeachShopId, type ShopId } from '@byzantine-council/shared/economy';
+import { DeedLineSchema, atFerryStop } from '@byzantine-council/shared/city';
+import { BEACH_MESSAGES, CourierDoneSchema, CourierJobSchema, CourierRefusedSchema, EMOTES, EmoteLineSchema, JumpLineSchema, atHome, shopAt, shopCounter, type CourierJob, type Emote, type HubPlayer } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
 import { Achievements } from '../profile/achievements.js';
 import { Coach } from '../ui/coach.js';
@@ -11,10 +11,13 @@ import { type PlayerInput, isEditable } from '../game/input.js';
 import type { Session } from '../net/session.js';
 import type { ProfileApi, ProfileSummary } from '../profile/api.js';
 import { mountEmoteBar } from '../ui/emoteBar.js';
-import { shopPanel } from '../ui/shopPanel.js';
+import { shopPanel, type Sale } from '../ui/shopPanel.js';
+import { captionOf } from '../deeds/captions.js';
+import { Doings } from '../deeds/doings.js';
 import { wearOf } from '../game/wear.js';
 import type { Wear } from '../game/guardianArt.js';
 import { el } from '../ui/dom.js';
+import { RollingNumber } from '../ui/motion.js';
 import { FerryButton } from '../ferry/ferryDock.js';
 import type { FerryLook } from '../ferry/FerryScene.js';
 import { findJournalOpen, islandFinds, openFindJournal } from '../explore/findJournal.js';
@@ -38,6 +41,7 @@ const REFUSALS: Readonly<Record<string, PlainKey>> = {
 export class BeachController {
   readonly #hud = el('beach-hud', HTMLElement);
   readonly #wallet = el('beach-wallet', HTMLElement);
+  readonly #sats = new RollingNumber(this.#wallet);
   readonly #jobLine = el('beach-job', HTMLParagraphElement);
   readonly #prompt = el('beach-prompt', HTMLDivElement);
   readonly #promptText = el('beach-prompt-text', HTMLSpanElement);
@@ -64,10 +68,12 @@ export class BeachController {
   onLook: (look: FerryLook) => void = () => undefined;
   // True while the guardian stands on their own hut's porch (and at no shop).
   #home = false;
+  // What the guardian is in the middle of: being handed something they bought.
+  readonly #doings: Doings;
 
   // While a panel from the menu (the wardrobe) is open over the town, the guardian stands still.
   holdStill(hold: boolean): void {
-    if (this.#room !== null) this.input.enabled = !hold && !shopPanel().isOpen;
+    if (this.#room !== null) this.input.enabled = !hold && !this.#doings.busy && !shopPanel().isOpen;
   }
 
   /** The colour seat this guardian has in this place; 0 before joining. */
@@ -92,8 +98,18 @@ export class BeachController {
     private readonly scene: BeachScene,
     private readonly input: PlayerInput,
   ) {
+    this.#doings = new Doings(
+      scene,
+      (deed) => {
+        this.#room?.send('deed', deed);
+      },
+      () => {
+        this.holdStill(false);
+        this.#render();
+      },
+    );
     el('beach-wardrobe', HTMLButtonElement).addEventListener('click', () => {
-      this.onWardrobe();
+      if (!this.#doings.busy) this.onWardrobe();
     });
     el('beach-finds', HTMLButtonElement).addEventListener('click', () => {
       if (!this.input.enabled || shopPanel().isOpen) return;
@@ -116,7 +132,7 @@ export class BeachController {
       this.#emote(emote);
     });
     window.addEventListener('keydown', (e) => {
-      if (this.#room === null || this.#hud.hidden || findJournalOpen() || !el('wardrobe', HTMLElement).hidden || !el('story', HTMLElement).hidden) return;
+      if (this.#room === null || this.#hud.hidden || this.#doings.busy || findJournalOpen() || !el('wardrobe', HTMLElement).hidden || !el('story', HTMLElement).hidden) return;
       if (e.code === 'Space' && !e.repeat && !isEditable(e.target) && !shopPanel().isOpen) {
         // A focused HUD button would otherwise be clicked by Space as well.
         if (e.target instanceof HTMLButtonElement) e.target.blur();
@@ -154,7 +170,10 @@ export class BeachController {
 
   setProfile(p: ProfileSummary | null): void {
     this.#profile = p;
-    this.#wallet.textContent = p === null ? t('beach.noWallet') : t('beach.wallet', { sats: p.balance });
+    if (p === null) {
+      this.#sats.forget();
+      this.#wallet.textContent = t('beach.noWallet');
+    } else this.#sats.show(p.balance, (n) => t('beach.wallet', { sats: n }));
     this.scene.setHutDecor(p?.owned ?? []);
   }
 
@@ -230,6 +249,10 @@ export class BeachController {
       const line = JumpLineSchema.safeParse(payload);
       if (line.success) this.scene.jump(line.data.from);
     });
+    room.onMessage(BEACH_MESSAGES.DEED, (payload: unknown) => {
+      const line = DeedLineSchema.safeParse(payload);
+      if (line.success) this.scene.deed(line.data.from, line.data.what);
+    });
     room.onMessage(BEACH_MESSAGES.EMOTE, (payload: unknown) => {
       const line = EmoteLineSchema.safeParse(payload);
       if (line.success) this.scene.emote(line.data.from, line.data.emote);
@@ -259,6 +282,7 @@ export class BeachController {
     if (this.#room === null) return;
     const look = this.ferryLook();
     if (look !== null) this.onLook(look);
+    this.#doings.stop();
     this.#room = null;
     window.clearInterval(this.#poll);
     this.#job = null;
@@ -278,7 +302,7 @@ export class BeachController {
   // Which counter the guardian stands at, and what the prompt offers there.
   #render(): void {
     const pos = this.scene.predictedPosition();
-    this.#ferry.update(pos, !shopPanel().isOpen);
+    this.#ferry.update(pos, !shopPanel().isOpen && !this.#doings.busy);
     const here = pos === null ? null : shopAt(pos);
     if (here !== this.#here) {
       this.#here = here;
@@ -293,11 +317,11 @@ export class BeachController {
       // A small welcome chime on stepping onto your own porch.
       if (home) audio.play('chirp');
     }
-    this.#prompt.hidden = (here === null && !home) || shopPanel().isOpen;
+    this.#prompt.hidden = (here === null && !home) || shopPanel().isOpen || this.#doings.busy;
     const found = islandFinds.nearby('beach', pos, this.#profile?.progress.rank ?? 1, 1.85);
     this.scene.showFind(found);
     this.#search.hidden = found === null || pos === null || Math.hypot(found.at.x - pos.x, found.at.y - pos.y) > FIND_REACH ||
-      !this.#prompt.hidden || this.#ferry.shown || shopPanel().isOpen;
+      !this.#prompt.hidden || this.#ferry.shown || shopPanel().isOpen || this.#doings.busy;
     if (home) {
       this.#promptText.textContent = t('beach.hut');
       this.#browse.textContent = t('beach.wardrobeKey');
@@ -337,8 +361,8 @@ export class BeachController {
       onProfile: (p) => {
         this.onProfile(p);
       },
-      onToast: (text) => {
-        this.onToast(text);
+      onBought: (sale) => {
+        this.#handOver(shop, sale);
       },
       onClose: () => {
         if (this.#room !== null) this.input.enabled = true;
@@ -348,11 +372,31 @@ export class BeachController {
       onTry: (wear) => {
         this.scene.dressMe(wear);
       },
-      onWorn: () => {
-        this.lookChanged();
-      },
     });
     this.input.enabled = false;
     this.#render();
+  }
+
+  // Acts out a purchase at the stall it was made at; someone who left while paying is only told.
+  #handOver(shop: ShopId, sale: Sale): void {
+    if (this.#room === null) {
+      this.onToast(sale.news);
+      return;
+    }
+    const deed = { deed: 'buy', item: sale.item.id } as const;
+    const caption = captionOf(deed);
+    this.#doings.start({
+      deed,
+      ...(isBeachShop(shop) ? { at: shopCounter(shop) } : {}),
+      ...(caption === undefined ? {} : { caption }),
+      bought: { paid: sale.paid, change: sale.change },
+      reveal: () => {
+        if (sale.wear !== null) {
+          this.scene.dressMe(sale.wear);
+          this.lookChanged();
+        }
+        this.onToast(sale.news);
+      },
+    });
   }
 }

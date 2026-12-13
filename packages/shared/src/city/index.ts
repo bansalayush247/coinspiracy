@@ -14,6 +14,7 @@ export * from './homes.js';
 export * from './trading.js';
 export * from './interior.js';
 export * from './roomGen.js';
+export * from './deeds.js';
 export * from './names.js';
 export * from './script.js';
 export * from './faces.js';

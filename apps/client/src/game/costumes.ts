@@ -5,11 +5,11 @@ import { ART_SCALE } from './iso.js';
 import { mix } from './palette.js';
 
 /** What sits on the hood. */
-export type HeadPiece = 'bowler' | 'topHat' | 'beret' | 'headscarf' | 'bun' | 'cap' | 'beanie' | 'fedora' | 'chef' | 'headset' | 'flatcap' | 'wideHat' | 'rainHat' | 'captain';
+export type HeadPiece = 'bowler' | 'topHat' | 'beret' | 'headscarf' | 'bun' | 'cap' | 'beanie' | 'fedora' | 'chef' | 'headset' | 'flatcap' | 'wideHat' | 'rainHat' | 'captain' | 'nurse';
 /** What sits over the eyes. */
 export type EyePiece = 'glasses' | 'monocle' | 'shades' | 'mask';
 /** What sits at the collar or over the robe. */
-export type NeckPiece = 'scarf' | 'tie' | 'bowtie' | 'pearls' | 'chain' | 'apron';
+export type NeckPiece = 'scarf' | 'tie' | 'bowtie' | 'pearls' | 'chain' | 'apron' | 'tape';
 /** What the character carries. */
 export type PropPiece = 'camera' | 'briefcase' | 'phone' | 'book' | 'satchel' | 'basket' | 'mic' | 'megaphone';
 
@@ -141,6 +141,12 @@ function drawHead(g: G, piece: HeadPiece, m: number, f: 1 | -1): void {
       shape(g, m, [[-8, -50], [8, -50], [6.4, -57], [0, -59.4], [-6.4, -57]]);
       shape(g, l, [[-5.4, -56.4], [0, -58.6], [-2, -55]], 0.7);
       return;
+    case 'nurse':
+      shape(g, m, [[-8.6, -49.6], [8.6, -49.6], [10.4, -56.8], [0, -58.6], [-10.4, -56.8]]);
+      shape(g, d, [[-8.6, -49.6], [8.6, -49.6], [8.9, -51.2], [-8.9, -51.2]], 0.35);
+      shape(g, 0xe0574b, [[-1, -56.6], [1, -56.6], [1, -51.8], [-1, -51.8]]);
+      shape(g, 0xe0574b, [[-2.6, -55.2], [2.6, -55.2], [2.6, -53.2], [-2.6, -53.2]]);
+      return;
     case 'captain':
       shape(g, m, [[-9, -50], [9, -50], [10.4, -56.4], [-10.4, -56.4]]);
       oval(g, l, 0, -56.4, 21, 4.6);
@@ -207,6 +213,12 @@ function drawNeck(g: G, piece: NeckPiece, m: number, f: 1 | -1): void {
         oval(g, m, x, y, piece === 'chain' ? 2.4 : 2, piece === 'chain' ? 1.8 : 2);
       }
       if (piece === 'chain') shape(g, mix(m, 0xffffff, 0.2), [[0, -26.4], [2.6, -23.6], [0, -20.8], [-2.6, -23.6]]);
+      return;
+    case 'tape':
+      line(g, m, 2.2, [[-7.4, -30.6], [-5.4, -27.4], [-6.4, -13]]);
+      line(g, m, 2.2, [[7.4, -30.6], [5.4, -27.4], [5.8, -16]]);
+      for (let y = -25; y < -14; y += 2.4) line(g, INK, 0.5, [[-7, y], [-5.2, y]], 0.7);
+      for (let y = -25; y < -17; y += 2.4) line(g, INK, 0.5, [[4.6, y], [6.4, y]], 0.7);
       return;
     case 'apron':
       shape(g, m, [[-7.4, -29], [7.4, -29], [9.6, -2.4], [0, -0.6], [-9.6, -2.4]]);

@@ -99,6 +99,11 @@ import {
   doorAt,
   doorBySeed,
   lockedDoorAt,
+  DEED_TUNING,
+  DeedSchema,
+  deedFits,
+  type Deed,
+  type DeedLine,
   layoutFor,
   roomMap,
   spotAt,
@@ -201,6 +206,9 @@ interface Sim {
   lastLookMs: number;
   lookQueued: boolean;
   lastRestMs: number;
+  lastDeedMs: number;
+  // Whether others have been shown a deed of theirs that they have not been told is done.
+  deedShown: boolean;
   // Where this guardian is: '' on the street, else the room they are in. Only those in the same place see each other.
   place: string;
   room: { readonly layout: RoomLayout; readonly map: CitadelMap } | null;
@@ -305,6 +313,9 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     rest: validate(NoPayloadSchema, (client: CityClient) => {
       this.#rest(client.sessionId, Date.now());
     }),
+    deed: validate(DeedSchema, (client: CityClient, what: Deed) => {
+      this.#deed(client.sessionId, what, Date.now());
+    }),
     trade: validate(TradePayloadSchema, (client: CityClient, payload: TradePayload) => {
       const sim = this.#sims.get(client.sessionId);
       if (sim !== undefined) sim.lastActiveMs = Date.now();
@@ -408,6 +419,8 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       lastLookMs: 0,
       lookQueued: false,
       lastRestMs: 0,
+      lastDeedMs: 0,
+      deedShown: false,
       place: '',
       room: null,
       lastDoorMs: 0,
@@ -1067,6 +1080,20 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
 
   #atTeller(sim: Sim, me: CityPlayer): boolean {
     return sim.room !== null && doorBySeed(me.inside)?.room === 'mintHall' && spotAt(me, sim.room.layout)?.kind === 'counter';
+  }
+
+  // Shows a deed to everyone else who can see the guardian, who has already started acting it out on their own screen.
+  #deed(sessionId: string, what: Deed, now: number): void {
+    const sim = this.#sims.get(sessionId);
+    const me = this.state.players.get(sessionId);
+    if (sim === undefined || me === undefined || me.down || me.car !== '' || !deedFits(what, me, me.inside)) return;
+    // A `done` is passed on once for each deed shown, so it cannot be used to flood the room.
+    if (what.deed === 'done' ? !sim.deedShown : now - sim.lastDeedMs < DEED_TUNING.gapMs) return;
+    sim.lastActiveMs = now;
+    sim.deedShown = what.deed !== 'done';
+    if (sim.deedShown) sim.lastDeedMs = now;
+    const line: DeedLine = { from: sessionId, what };
+    for (const [id, other] of this.#sims) if (id !== sessionId && other.sees.has(sessionId)) other.client.send(CITY_MESSAGES.DEED, line);
   }
 
   // A bed or the kitchen at home, the hospital desk, the chapel's candles, a temple cushion or a mandir's diya: back to full health, only while standing at one.

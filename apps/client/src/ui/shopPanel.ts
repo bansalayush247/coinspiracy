@@ -8,20 +8,30 @@ import type { ProfileApi, ProfileSummary } from '../profile/api.js';
 import { t } from '../i18n/index.js';
 import { el, h } from './dom.js';
 
-/** Whoever opened the shop: told when a purchase changes the profile, what to toast, and when the shop closes. */
+/** Something just bought: the notes it was paid with, the change the mint gave back, and how it went. */
+export interface Sale {
+  readonly item: CatalogItem;
+  readonly paid: readonly number[];
+  readonly change: readonly number[];
+  /** How the guardian looks with it on; null for what is not worn, or could not be put on. */
+  readonly wear: Wear | null;
+  /** What to tell the guardian once they have it. */
+  readonly news: string;
+}
+
+/** Whoever opened the shop: told when a purchase changes the profile, what was bought, and when the shop closes. */
 export interface ShopHost {
   readonly profiles: ProfileApi;
   readonly onProfile: (p: ProfileSummary) => void;
-  readonly onToast: (text: string) => void;
   readonly onClose: () => void;
+  /** Something was bought and the window has closed: time to hand it over. */
+  readonly onBought: (sale: Sale) => void;
   /** The shop's own name, over the trade's, for a shop in a named building. */
   readonly title?: string;
   /** The colour seat the guardian wears in this place, for the try-on preview. */
   readonly seat?: number;
   /** Shows a look on the guardian in the world while it is tried on; null puts back what they wear. */
   readonly onTry?: (wear: Wear | null) => void;
-  /** A bought item was put on: let everyone else see the new look. */
-  readonly onWorn?: () => void;
 }
 
 const slotOf = (item: CatalogItem): CosmeticSlot | null => (item.category === 'food' || item.category === 'gear' ? null : item.category);
@@ -229,25 +239,24 @@ export class ShopPanel {
       this.#payGo.disabled = false;
       return;
     }
-    audio.play('coin');
     host.onProfile(next);
-    if (b.item.category === 'gear') {
-      host.onToast(t('shop.hardwareBought'));
-      if (this.#host === host) this.open(shop, next, host);
-      return;
-    }
-    if (slotOf(b.item) === null) {
-      host.onToast(t('beach.enjoy', { name: b.item.name.toLowerCase() }));
-      if (this.#host === host) this.open(shop, next, host);
-      return;
-    }
-    const dressed = await host.profiles.wear(withItem(next.look, b.item));
-    if (dressed !== null) {
-      host.onProfile(dressed);
-      host.onWorn?.();
-    }
-    host.onToast(t(dressed === null ? 'beach.inWardrobe' : 'shop.wearing', { name: b.item.name }));
-    if (this.#host === host) this.open(shop, dressed ?? next, host);
+    const worn = slotOf(b.item) !== null;
+    const dressed = worn ? await host.profiles.wear(withItem(next.look, b.item)) : null;
+    if (dressed !== null) host.onProfile(dressed);
+    const news = worn
+      ? t(dressed === null ? 'beach.inWardrobe' : 'shop.wearing', { name: b.item.name })
+      : b.item.category === 'gear'
+        ? t('shop.hardwareBought')
+        : t('beach.enjoy', { name: b.item.name.toLowerCase() });
+    const over = chosen.reduce((a, n) => a + n, 0) - b.price;
+    if (this.#host === host) this.close();
+    host.onBought({
+      item: b.item,
+      paid: chosen,
+      change: over > 0 ? toDenominations(over) : [],
+      wear: dressed === null ? null : lookWear(dressed.look),
+      news,
+    });
   }
 }
 

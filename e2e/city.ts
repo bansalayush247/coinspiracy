@@ -27,7 +27,21 @@ const INTERIOR_SHOTS = fileURLToPath(new URL('../production/qa/evidence/interior
 type Pos = { x: number; y: number } | null;
 const pos = (page: Page): Promise<Pos> => page.evaluate(() => (window as unknown as { __bcCityPos?: () => Pos }).__bcCityPos?.() ?? null);
 const chunks = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __bcCityChunks?: () => number }).__bcCityChunks?.() ?? 0);
+const acting = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { __bcCityActing?: () => string[] }).__bcCityActing?.() ?? []);
 const population = (page: Page): Promise<string> => page.textContent('#city-pop').then((t) => t ?? '');
+
+// Picks notes that cover the price with none to spare: the smallest one that does alone, or else the biggest until they do.
+async function pay(page: Page): Promise<void> {
+  const price = Number(/(\d+)\s*sats/.exec(((await page.textContent('#shop-pay-title')) ?? '').replaceAll(',', ''))?.[1] ?? 0);
+  const notes = (await page.locator('#shop-notes .shop-note').allTextContents()).map(Number);
+  const alone = notes.map((n, i) => ({ n, i })).filter(({ n }) => n >= price).sort((a, b) => a.n - b.n)[0];
+  const picked: number[] = alone === undefined ? [] : [alone.i];
+  for (let i = 0, sum = 0; alone === undefined && sum < price && i < notes.length; i++) {
+    picked.push(i);
+    sum += notes[i] ?? 0;
+  }
+  for (const i of picked) await page.locator('#shop-notes .shop-note').nth(i).click();
+}
 
 async function enter(browser: Browser, name: string, viewport: { width: number; height: number }, errors: string[]): Promise<Page> {
   const page = await browser.newPage({ viewport, locale: 'en-US' });
@@ -170,6 +184,13 @@ async function main(): Promise<void> {
         await rook.screenshot({ path: `${INTERIOR_SHOTS}${name}.png` });
         const layout = layoutFor(kind, walker.inside);
         const counter = layout.spots.find((sp) => sp.kind === 'counter');
+        // What was done is only told once it has been acted out, which takes a few seconds.
+        const toasted = (text: string): Promise<boolean> =>
+          rook.waitForFunction((w) => [...document.querySelectorAll('#toasts .toast')].some((n) => n.textContent.toLowerCase().includes(w.toLowerCase())), text, { timeout: 9000 }).then(() => true).catch(() => false);
+        const reads = (id: string, text: string): Promise<boolean> =>
+          rook.waitForFunction(([node, want]) => (document.getElementById(node ?? '')?.textContent ?? '').includes(want ?? ''), [id, text], { timeout: 4000 }).then(() => true).catch(() => false);
+        const acts = (page: Page, who: string, going: boolean): Promise<boolean> =>
+          page.waitForFunction(([name, want]) => ((window as unknown as { __bcCityActing?: () => string[] }).__bcCityActing?.() ?? []).includes(name) === want, [who, going] as const, { timeout: 12_000 }).then(() => true).catch(() => false);
         if (name === 'shop' && counter !== undefined) {
           const at = toWorld({ x: counter.c + 0.5, y: counter.r + 0.5 });
           walker.x = at.x;
@@ -192,8 +213,29 @@ async function main(): Promise<void> {
           }
           await rook.keyboard.press('Escape');
           check(await rook.waitForSelector('#shop', { state: 'hidden', timeout: 3000 }).then(() => true).catch(() => false), 'Escape closes the shop');
+          await rook.waitForTimeout(300);
+          await rook.keyboard.press('e');
+          await rook.waitForSelector('#shop:not([hidden])', { timeout: 5000 }).catch(() => undefined);
+          const ware = rook.locator('#shop .shop-item', { has: rook.locator('.shop-buy:not([disabled])') }).first();
+          const wareName = ((await ware.locator('.name').textContent()) ?? '').trim();
+          await ware.locator('.shop-buy').click();
+          await pay(rook);
+          const purse = (await rook.textContent('#city-esats')) ?? '';
+          await rook.click('#shop-pay-go');
+          const shut = await rook.waitForSelector('#shop', { state: 'hidden', timeout: 5000 }).then(() => true).catch(() => false);
+          check(shut && (await acts(rook, 'Rook', true)), `paying closes the shop and the ${wareName} is handed over at the counter`);
+          check(await acts(dani, 'Rook', true), 'Dani sees Rook being served');
+          await rook.waitForTimeout(700);
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}shop-buying.png` });
+          await dani.screenshot({ path: `${INTERIOR_SHOTS}shop-buying-phone.png` });
+          check(await toasted(wareName.toLowerCase()), `the news comes once Rook has the ${wareName}`);
+          check((await acts(rook, 'Rook', false)) && (await acts(dani, 'Rook', false)), 'it ends on both screens');
+          check(((await rook.textContent('#city-esats')) ?? '') !== purse, 'and the eSats on the HUD have gone down');
+          // The Mint's counter is tried later with a nearly full wallet.
+          await seed((d) => ({ ...d, wallet: notes(4_900) }));
         }
         const standOn = async (kindOf: string): Promise<string> => {
+          await acts(rook, 'Rook', false);
           const spot = layout.spots.find((sp) => sp.kind === kindOf);
           if (spot === undefined) return '';
           const at = toWorld({ x: spot.c + 0.5, y: spot.r + 0.5 });
@@ -202,8 +244,12 @@ async function main(): Promise<void> {
           await rook.waitForTimeout(900);
           return (await rook.isVisible('#city-shop')) ? ((await rook.textContent('#city-shop')) ?? '') : '';
         };
-        const toasted = (text: string): Promise<boolean> =>
-          rook.waitForFunction((w) => [...document.querySelectorAll('#toasts .toast')].some((n) => n.textContent.includes(w)), text, { timeout: 4000 }).then(() => true).catch(() => false);
+        const finishNow = async (): Promise<void> => {
+          await rook.waitForSelector('#deed-bar:not([hidden])', { timeout: 4000 }).catch(() => undefined);
+          await rook.waitForTimeout(400);
+          await rook.click('#deed-skip', { timeout: 2000 }).catch(() => undefined);
+          check(await acts(rook, 'Rook', false), 'the bar’s button finishes it at once');
+        };
         const panel = async (id: string, label: string, shot: string): Promise<void> => {
           await rook.keyboard.press('e');
           const open = await rook.waitForSelector(`#${id}:not([hidden])`, { timeout: 5000 }).then(() => true).catch(() => false);
@@ -249,15 +295,19 @@ async function main(): Promise<void> {
           check((desk ?? '').includes('Save 500'), `the desk offers to save eSats onto the hardware wallet (${(desk ?? '').slice(0, 80)})`);
           await rook.click('#pick .pick-option');
           check(await toasted('500 sats are on your hardware wallet'), 'saving moves sats onto the hardware wallet');
-          await rook.waitForTimeout(300);
-          check(((await rook.textContent('#city-saved')) ?? '').includes('Hardware wallet 500'), 'the HUD shows the sats on the hardware wallet');
+          check(await reads('city-saved', 'Hardware wallet 500'), 'the HUD shows the sats on the hardware wallet');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}home-key-desk.png` });
           await rook.keyboard.press('Escape');
           await rook.waitForTimeout(300);
           check((await standOn('bed')).startsWith('Rest'), 'the bed offers a rest');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-bed.png` });
           await rook.keyboard.press('e');
+          check(await rook.waitForSelector('#deed-bar:not([hidden])', { timeout: 4000 }).then(() => true).catch(() => false), 'Rook gets into bed, and the bar says so');
+          await rook.waitForTimeout(1_800);
+          check((await acting(rook)).includes('Rook'), 'and sleeps for a while');
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-asleep.png` });
           check(await toasted('wide awake'), 'resting at full health says so');
+          check(await acts(rook, 'Rook', false), 'Rook gets up again');
           check((await standOn('wardrobe')).startsWith('Wardrobe'), 'the wardrobe offers a change of clothes');
           await panel('wardrobe', 'the wardrobe', 'flat-wardrobe');
           check((await standOn('tv')).startsWith('Watch'), 'the TV offers channels to watch');
@@ -286,12 +336,11 @@ async function main(): Promise<void> {
           await rook.waitForSelector('#pick .pick-option', { timeout: 5000 }).catch(() => undefined);
           await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-kitchen.png` });
           await rook.click('#pick .pick-option');
-          check(await rook.waitForSelector('#pick-cook:not([hidden])', { timeout: 3000 }).then(() => true).catch(() => false), 'picking a dish opens the cooking activity');
-          while (await rook.isVisible('#pick-cook-act').catch(() => false)) {
-            await rook.click('#pick-cook-act');
-            await rook.waitForTimeout(80);
-          }
-          check(await toasted('You make a cup of tea'), 'cooking makes the dish picked');
+          check(await reads('deed-step', 'Boil fresh water'), 'picking a dish starts Rook cooking at the stove');
+          await rook.waitForTimeout(900);
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-cooking.png` });
+          await finishNow();
+          check(await toasted('You make a cup of tea'), 'cooking makes the dish picked, even hurried');
           const before = { x: walker.x, y: walker.y };
           await rook.keyboard.down('ArrowLeft');
           await rook.waitForTimeout(500);
@@ -315,8 +364,8 @@ async function main(): Promise<void> {
           await rook.screenshot({ path: `${INTERIOR_SHOTS}mint-savings.png` });
           await rook.click('#pick .pick-option');
           check(await toasted('The Mint paid 100 sats'), 'collecting takes only what fits under the eSats cap');
-          check(((await rook.textContent('#city-esats')) ?? '').startsWith('5,000'), 'the HUD shows eSats at its cap');
-          check(((await rook.textContent('#city-saved')) ?? '').includes('200'), 'the HUD shows what the Mint still holds');
+          check(await reads('city-esats', '5,000 / 5,000'), 'the HUD counts eSats up to its cap');
+          check(await reads('city-saved', '200'), 'the HUD shows what the Mint still holds');
           await rook.keyboard.press('Escape');
           await rook.waitForTimeout(300);
           await seed((d) => ({ ...d, owned: [...d.owned, HARDWARE_WALLET_ID] }));
@@ -349,17 +398,12 @@ async function main(): Promise<void> {
           await rook.keyboard.press('Escape');
           await rook.waitForSelector('#shop', { state: 'hidden', timeout: 3000 }).catch(() => undefined);
         }
-        const doActivity = async (): Promise<void> => {
-          await rook.waitForSelector('#pick-cook:not([hidden])', { timeout: 3000 }).catch(() => undefined);
-          while (await rook.isVisible('#pick-cook-act').catch(() => false)) {
-            await rook.click('#pick-cook-act');
-            await rook.waitForTimeout(60);
-          }
-        };
         if (name === 'hospital') {
           check((await standOn('reception')).startsWith('Get patched'), 'the hospital desk offers to patch you up');
           await rook.keyboard.press('e');
-          await doActivity();
+          await rook.waitForTimeout(1_200);
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}hospital-patched.png` });
+          await finishNow();
           check(await toasted('you are fine'), 'the desk says a healthy guardian is fine');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}hospital-desk.png` });
         }
@@ -371,14 +415,15 @@ async function main(): Promise<void> {
         if (name === 'chapel') {
           check((await standOn('candles')).startsWith('Light'), 'the chapel offers a candle to light');
           await rook.keyboard.press('e');
-          await doActivity();
+          check(await reads('deed-step', 'Strike a match'), 'Rook strikes a match at the altar');
+          await finishNow();
           check(await toasted('You light a candle'), 'lighting a candle says so');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}chapel-candles.png` });
         }
         if (name === 'mandir' || name === 'mandir-shore') {
           check((await standOn('diya')).startsWith('Light a diya'), `${buildingName(door.building.seed)} offers a diya to light`);
           await rook.keyboard.press('e');
-          await doActivity();
+          await finishNow();
           check(await toasted('You light a diya'), 'lighting a diya says so');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}${name}-diya.png` });
           await rook.waitForTimeout(DOOR_TUNING.restGapMs);
@@ -394,7 +439,7 @@ async function main(): Promise<void> {
           await rook.waitForTimeout(DOOR_TUNING.restGapMs);
           check((await standOn('cushion')).startsWith('Sit'), 'a temple cushion offers a seat');
           await rook.keyboard.press('e');
-          await doActivity();
+          await finishNow();
           check(await toasted('You sit and breathe'), 'sitting on a cushion says so');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}temple-cushion.png` });
         }
@@ -411,6 +456,7 @@ async function main(): Promise<void> {
           await rook.keyboard.press('Escape');
           await rook.waitForSelector('#shop', { state: 'hidden', timeout: 3000 }).catch(() => undefined);
         }
+        await acts(rook, 'Rook', false);
         await rook.waitForTimeout(DOOR_TUNING.gapMs);
         const inner = toWorld({ x: Math.floor(layout.w / 2) + 0.5, y: layout.d - 1.6 });
         walker.x = inner.x;
