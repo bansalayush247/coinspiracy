@@ -118,18 +118,19 @@ export function slab(g: G, { at: base, size, yaw = 0, pitch = 0, roll = 0 }: Sla
   }
 }
 
-/** An upright drum standing at `x`, `y` and height `z`. */
-export function drum(g: G, x: number, y: number, z: number, radius: number, height: number, color: number, lid = color): void {
+/** An upright drum standing at `x`, `y` and height `z`, narrowing to `topRadius` if one is given. */
+export function drum(g: G, x: number, y: number, z: number, radius: number, height: number, color: number, lid = color, topRadius = radius): void {
   const solid = solidOf(g);
   if (solid !== null) {
-    solid.drum(x, y, z * TALL, height * TALL, radius, radius, color, lit(lid, 0.3));
+    solid.drum(x, y, z * TALL, height * TALL, radius, topRadius, color, lit(lid, 0.3));
     return;
   }
   const edge = (a: number, h: number): Pt => {
     const c = at(x, y, h);
-    return { x: c.x + Math.cos(a) * radius * ROUND, y: c.y + (Math.sin(a) * radius * ROUND) / 2 };
+    const r = h > z ? topRadius : radius;
+    return { x: c.x + Math.cos(a) * r * ROUND, y: c.y + (Math.sin(a) * r * ROUND) / 2 };
   };
-  const steps = 7;
+  const steps = radius > 0.45 ? 16 : 7;
   for (let i = 0; i < steps; i++) {
     const a0 = Math.PI - (i / steps) * Math.PI;
     const a1 = Math.PI - ((i + 1) / steps) * Math.PI;
@@ -139,9 +140,9 @@ export function drum(g: G, x: number, y: number, z: number, radius: number, heig
   }
   const top = at(x, y, z + height);
   g.fillStyle(lit(lid, 0.3), 1);
-  g.fillEllipse(top.x, top.y, radius * ROUND * 2, radius * ROUND);
+  g.fillEllipse(top.x, top.y, topRadius * ROUND * 2, topRadius * ROUND);
   g.lineStyle(1 * ART_SCALE, shade(lid, 0.2), 0.8);
-  g.strokeEllipse(top.x, top.y, radius * ROUND * 2, radius * ROUND);
+  g.strokeEllipse(top.x, top.y, topRadius * ROUND * 2, topRadius * ROUND);
 }
 
 /** A tyre whose middle is at `c`, lying flat or tipped up by `lean` towards the heading `yaw`. */

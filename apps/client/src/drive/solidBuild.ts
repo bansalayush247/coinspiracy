@@ -26,6 +26,8 @@ const MOST_STICKER_LIFT = 0.3;
 // Two surfaces count as one when they look the same way and lie this close.
 const SAME_WAY = 0.994;
 const SAME_PLANE = 0.035;
+// Neighbours that share less than this much of the smaller one's length lie beside each other.
+const LAP = 0.1;
 // Shapes smaller than this, in tiles, are left out from far off.
 const FINE = 0.12;
 // How far walls reach below the ground, so that a kerb or a slope never shows a gap under them.
@@ -57,10 +59,11 @@ interface Laid {
 const least = (pts: readonly V3[], k: 0 | 1 | 2): number => pts.reduce((m, p) => Math.min(m, p[k]), Infinity);
 const most = (pts: readonly V3[], k: 0 | 1 | 2): number => pts.reduce((m, p) => Math.max(m, p[k]), -Infinity);
 
+// Whether one outline lies over the other; plates set edge to edge, which only touch or lap by a sliver, do not.
 function overlaps(a: Laid, b: Laid): boolean {
   for (const k of [0, 1, 2] as const) {
-    const thin = a.hi[k] - a.lo[k] < 0.03 || b.hi[k] - b.lo[k] < 0.03;
-    const slack = thin ? -0.02 : 0.002;
+    const least = Math.min(a.hi[k] - a.lo[k], b.hi[k] - b.lo[k]);
+    const slack = least < 0.03 ? -0.02 : Math.max(0.002, least * LAP);
     if (a.lo[k] > b.hi[k] - slack || a.hi[k] < b.lo[k] + slack) return false;
   }
   return true;
@@ -85,8 +88,18 @@ function inside(a: Laid, b: Laid): boolean {
   });
 }
 
-// Surfaces square to an axis are kept on shelves this far apart, so each is only compared with those level with it.
+// Surfaces are kept by place, so that each is only compared with those it can touch: the ones square to an axis on shelves
+// this far apart and by the squares of a tile they cover there, the slanting ones by the tiles they lie over.
 const SHELF = 0.07;
+const SLANTING = 0;
+
+// The squares a surface covers, looked at along one axis, on a shelf of its own.
+function squares({ lo, hi }: Laid, axis: 0 | 1 | 2, shelf: number): number[] {
+  const [u, v] = axis === 0 ? ([1, 2] as const) : axis === 1 ? ([0, 2] as const) : ([0, 1] as const);
+  const keys: number[] = [];
+  for (let j = Math.floor(lo[v]); j <= Math.floor(hi[v]); j++) for (let i = Math.floor(lo[u]); i <= Math.floor(hi[u]); i++) keys.push((shelf * 1024 + j + 512) * 1024 + i + 512);
+  return keys;
+}
 
 // Gives every flat shape its place over the ones it was painted on, and its colour once faint paint is mixed in.
 function layPaint(patches: readonly Patch[]): Laid[] {
@@ -97,7 +110,7 @@ function layPaint(patches: readonly Patch[]): Laid[] {
     const [first] = patch.pts;
     if (first === undefined || (n[0] === 0 && n[1] === 0 && n[2] === 0)) continue;
     const axis = ([0, 1, 2] as const).find((k) => Math.abs(n[k]) > 0.9999);
-    const shelf = axis === undefined ? 0 : Math.round(first[axis] / SHELF) + (axis + 1) * 1e6;
+    const shelf = axis === undefined ? SLANTING : Math.round(first[axis] / SHELF) + (axis + 1) * 1e6;
     const me: Laid = {
       patch,
       order: laid.length,
@@ -110,7 +123,9 @@ function layPaint(patches: readonly Patch[]): Laid[] {
       alpha: patch.alpha,
     };
     let top: Laid | null = null;
-    for (const key of axis === undefined ? [0] : [shelf - 1, shelf, shelf + 1]) {
+    const tiles = squares(me, 2, SLANTING);
+    const own = axis === undefined ? tiles : squares(me, axis, shelf);
+    for (const key of axis === undefined ? tiles : [...tiles, ...squares(me, axis, shelf - 1), ...own, ...squares(me, axis, shelf + 1)]) {
       for (const under of shelves.get(key) ?? []) {
         if (!overlaps(me, under)) continue;
         if (Math.abs(n[0] * under.n[0] + n[1] * under.n[1] + n[2] * under.n[2]) < SAME_WAY) continue;
@@ -124,9 +139,11 @@ function layPaint(patches: readonly Patch[]): Laid[] {
       me.color = mix(top.color, me.color, me.alpha);
       me.alpha = 1;
     }
-    const mates = shelves.get(shelf);
-    if (mates === undefined) shelves.set(shelf, [me]);
-    else mates.push(me);
+    for (const key of own) {
+      const mates = shelves.get(key);
+      if (mates === undefined) shelves.set(key, [me]);
+      else mates.push(me);
+    }
     laid.push(me);
   }
   return laid;

@@ -4,7 +4,8 @@ import Phaser from 'phaser';
 import { CHUNK, CITY_BUILDINGS, CITY_MAP, ROAD_COLS, ROAD_ROWS, districtAt, doorBySeed, frontDoorBySeed, shopTradeOf, type CityBuilding, type DistrictId, type ShopTrade } from '@byzantine-council/shared/city';
 import { tileAt, type Box, type Vec2 } from '@byzantine-council/shared';
 import { P, drawBeachRock, drawPalm, drawPalmShadow, drawUmbrella, fan, prism } from '../beach/beachArt.js';
-import { bridgeKindAt, paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
+import { paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
+import { bridgeKindAt } from '../game/bridgeKind.js';
 import { hex, jitter, paintPlanks, rng, type Ctx } from '../game/groundPaint.js';
 import { ART_SCALE, TILE_H, TILE_W, mapScreenBounds } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
@@ -22,9 +23,13 @@ import {
 import { drawSalvageShed } from './scrapyardArt.js';
 import { drawHospital, drawOffice, drawResidence, drawShopAwning, drawStorefront } from './streetArchitecture.js';
 import { CITY_SAND, CITY_WET_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach, shallowsShoreDistance } from './cityBeach.js';
+import { dockFloorAt, dockGroundColor, paintDockGround } from './docksGround.js';
 import { drawGatehouse } from './gatehouseArt.js';
 import { paintTipDetail, paintTipGround, paintTipTile, tipGroundAt, tipGroundColor } from './gullmoorGround.js';
 import { coastEdge, coastTileCorners, coastTileOutline, coastWater as isWater, type CoastCorner } from './cityCoast.js';
+import { drawLighthouse } from './lighthouseArt.js';
+import { dockEdgeAt } from './quayArt.js';
+import { drawDockWarehouse } from './warehouseArt.js';
 import {
   FERRY_LANDING,
   WEST_HEADLAND_EDGE,
@@ -72,7 +77,7 @@ export function cityGroundColor(t: string, c: number, r: number): number {
   if (citySandAt(c, r, t)) return CITY_SAND;
   if (t === '=') return PLANKS;
   if (t === ':') return ASPHALT;
-  return tipGroundColor(c, r) ?? (parkGround(t, c, r) ? GRASS_COLOR : pavementColor(c, r));
+  return tipGroundColor(c, r) ?? dockGroundColor(c, r) ?? (parkGround(t, c, r) ? GRASS_COLOR : pavementColor(c, r));
 }
 
 // Screen rectangle of a chunk's ground, in world pixels.
@@ -120,9 +125,10 @@ export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, 
   ctx.clip();
   if (sea !== null) seaUnderWater(ctx, sea, c0, r0, size);
   for (let r = r0 - 1; r <= r0 + size; r++) {
-    for (let c = c0 - 1; c <= c0 + size; c++) if ((tipGroundAt(c, r) !== 'floor' || isWater(at(c, r))) && !(plan && wavesAt(c, r))) paintTile(ctx, c, r, plan);
+    for (let c = c0 - 1; c <= c0 + size; c++) if (((tipGroundAt(c, r) !== 'floor' && !dockFloorAt(c, r)) || isWater(at(c, r))) && !(plan && wavesAt(c, r))) paintTile(ctx, c, r, plan);
   }
   paintTipGround(ctx, c0, r0, size);
+  paintDockGround(ctx, c0, r0, size);
   for (let r = r0 - 1; r <= r0 + size; r++) {
     for (let c = c0 - 1; c <= c0 + size; c++) {
       for (const corner of coastTileCorners(c, r)) paintCoastCorner(ctx, sea, corner);
@@ -199,6 +205,8 @@ export function paintOverview(ctx: Ctx): void {
 
 // How far from land, in tiles, the sea reaches its deepest blue.
 const SEA_DEPTH_TILES = 5;
+// How far in from the map's edge the painted sea has taken on its own colour.
+const SEA_RIM_TILES = 3;
 let seaColors: HTMLCanvasElement | null = null;
 
 /** The sea's colour over the whole map, one pixel a tile with a one-tile border, so no seam shows between districts. */
@@ -245,8 +253,10 @@ export function seaLayer(): HTMLCanvasElement {
       }
 
       const ripple = seabedRipple(x, y);
-      const depth = Math.max(0, Math.min(1, (near - 0.1 + ripple * 0.4) / reach));
-      const shallow = Math.max(0, Math.min(1, 1 - (sandDistance - 0.12 + ripple * 0.35) / 3.5));
+      // The open sea past the map is all deep water, so the painted sea deepens to meet it at the rim.
+      const rim = Math.max(0, Math.min(1, (Math.min(x, y, CITY_MAP.width - x, CITY_MAP.height - y) - 0.4) / SEA_RIM_TILES));
+      const depth = 1 - rim * (1 - Math.max(0, Math.min(1, (near - 0.1 + ripple * 0.4) / reach)));
+      const shallow = rim * Math.max(0, Math.min(1, 1 - (sandDistance - 0.12 + ripple * 0.35) / 3.5));
       ctx.fillStyle = hex(coastalWaterColor(depth, shallow, coastalCaustic(x, y)));
       ctx.fillRect(i, j, 1, 1);
     }
@@ -691,7 +701,7 @@ function paintCoastEdges(ctx: Ctx, c: number, r: number, foam: boolean): void {
     const nc = c + dc;
     const nr = r + dr;
     const edge = at(nc, nr);
-    if (isWater(edge) || isShallowsBeach(nc, nr) || isSeafrontDeck(nc, nr)) continue;
+    if (isWater(edge) || isShallowsBeach(nc, nr) || isSeafrontDeck(nc, nr) || dockEdgeAt(nc, nr)) continue;
     if (nc === 40 && nr >= 90 && nr <= 97) continue;
     const [a, b] = coastEdge(c + Math.max(0, dc), r + Math.max(0, dr), dc !== 0);
     if (edge === '=') {
@@ -939,7 +949,7 @@ export function drawStreetMarkings(g: G, cx: number, cy: number): void {
       for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const next = at(c + dc, r + dr);
         if (next === ':') drawKerb(g, c, r, dc, dr, KERB.top);
-        else if (next === '~') drawKerb(g, c, r, dc, dr, KERB.quay);
+        else if (next === '~' && !dockEdgeAt(c, r)) drawKerb(g, c, r, dc, dr, KERB.quay);
       }
     }
   }
@@ -953,8 +963,8 @@ export function paintShadows(ctx: Ctx, c0: number, r0: number, size: number): vo
   const reach = SHADOW.maxTiles + 1;
   for (const bld of CITY_BUILDINGS) {
     const { box } = bld;
-    // The gatehouse is a fenced lot of small things, which throw their own.
-    if (bld.kind === 'gatehouse') continue;
+    // The gatehouse is a fenced lot of small things, which throw their own; the docks' ground draws its buildings' sharp.
+    if (bld.kind === 'gatehouse' || bld.district === 'docks') continue;
     if (box.c1 < c0 - reach || box.c0 > c0 + size || box.r1 < r0 - reach || box.r0 > r0 + size) continue;
     const len = Math.min(SHADOW.maxTiles, bld.height * SHADOW.perHeight);
     const dx = SHADOW.dirX * len;
@@ -1299,24 +1309,9 @@ export function drawBuilding(g: G, b: CityBuilding): void {
       if (x1 - x0 > 6) drawGrandMandir(g, x0, y0, x1, y1, b.seed);
       else drawShoreMandir(g, x0, y0, x1, y1, b.seed);
       return;
-    case 'lighthouse': {
-      const cx = (x0 + x1) / 2;
-      const cy = (y0 + y1) / 2;
-      prism(g, x0, y0, x1, y1, 0, 16, 0x8a7e78, 0xa89a90);
-      for (let i = 0; i < 7; i++) {
-        const half = 0.9 - i * 0.07;
-        prism(g, cx - half, cy - half, cx + half, cy + half, 16 + i * 32, 32, i % 2 === 0 ? 0xf4ece0 : 0xe0525a);
-      }
-      const z = 16 + 7 * 32;
-      prism(g, cx - 0.4, cy - 0.4, cx + 0.4, cy + 0.4, z, 30, 0xffe9a8, 0xfff4d0);
-      const lamp = P(cx, cy, z + 15);
-      g.fillStyle(0xfff1c9, 0.35);
-      g.fillCircle(lamp.x, lamp.y, 46 * ART_SCALE);
-      const peak = P(cx, cy, z + 70);
-      fan(g, 0x9a3a44, [P(cx - 0.5, cy + 0.5, z + 30), P(cx + 0.5, cy + 0.5, z + 30), peak]);
-      fan(g, 0x7a2a34, [P(cx + 0.5, cy + 0.5, z + 30), P(cx + 0.5, cy - 0.5, z + 30), peak]);
+    case 'lighthouse':
+      drawLighthouse(g, box);
       return;
-    }
     case 'radioMast': {
       const cx = (x0 + x1) / 2;
       const cy = (y0 + y1) / 2;
@@ -1348,8 +1343,10 @@ export function drawBuilding(g: G, b: CityBuilding): void {
       g.fillCircle(top.x, top.y, 14 * ART_SCALE);
       return;
     }
-    case 'fishMarket':
-    case 'warehouse': {
+    case 'warehouse':
+      drawDockWarehouse(g, b, { x0, y0, x1, y1 });
+      return;
+    case 'fishMarket': {
       // Concrete foundation plinth + corrugated siding.
       prism(g, x0 - 0.03, y0 - 0.03, x1 + 0.03, y1 + 0.03, 0, 8, 0x7c7872);
       prism(g, x0, y0, x1, y1, 8, b.height, wall);
@@ -1376,19 +1373,7 @@ export function drawBuilding(g: G, b: CityBuilding): void {
           fan(g, lit(wall, 0.18), [P(x1 + 0.02, y + 0.26, sill), P(x1 + 0.02, y + 0.29, sill), P(x1 + 0.02, y + 0.29, head), P(x1 + 0.02, y + 0.26, head)]);
         }
       }
-      const mid = (x0 + x1) / 2;
-      if (b.kind === 'fishMarket') drawFacadeDoor(g, b);
-      else {
-        // Framed roller-shutter loading bay.
-        fan(g, 0x3b3d42, [P(mid - 0.85, y1 + 0.01, 0), P(mid + 0.85, y1 + 0.01, 0), P(mid + 0.85, y1 + 0.01, b.height * 0.64), P(mid - 0.85, y1 + 0.01, b.height * 0.64)]);
-        fan(g, shade(wall, 0.36), [P(mid - 0.75, y1 + 0.02, 0), P(mid + 0.75, y1 + 0.02, 0), P(mid + 0.75, y1 + 0.02, b.height * 0.58), P(mid - 0.75, y1 + 0.02, b.height * 0.58)]);
-        g.lineStyle(1 * ART_SCALE, 0x2c2e33, 0.55);
-        for (let z = 10; z < b.height * 0.56; z += 9) {
-          const l = P(mid - 0.75, y1 + 0.03, z);
-          const r = P(mid + 0.75, y1 + 0.03, z);
-          g.lineBetween(l.x, l.y, r.x, r.y);
-        }
-      }
+      drawFacadeDoor(g, b);
       // A shallow gable roof along the long side with ridge trim.
       const cy = (y0 + y1) / 2;
       const rise = 34;

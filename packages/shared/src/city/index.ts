@@ -1,4 +1,5 @@
 export * from './map.js';
+export * from './docks.js';
 export * from './gullmoor.js';
 export * from './interest.js';
 export * from './sight.js';

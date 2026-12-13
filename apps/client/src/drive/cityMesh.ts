@@ -1,5 +1,5 @@
 // Everything that stands in the city, a block of 16 by 16 tiles at a time, as one mesh: the buildings, trees, lamps,
-// railings, rocks, the ferry pier and Gullmoor's scrap, replayed from the drawings the city view is made of.
+// railings, rocks, the ferry pier, Gullmoor's scrap and the Reef Docks, replayed from the drawings the city view is made of.
 import type Phaser from 'phaser';
 import { tileAt } from '@byzantine-council/shared';
 import { CHUNK, CITY_BUILDINGS, CITY_MAP, FERRY_TUNING, SCRAP, VAULT_DOOR, doorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
@@ -7,6 +7,7 @@ import { drawBeachRock, drawUmbrella } from '../beach/beachArt.js';
 import { cityTreeKind, drawBuilding, drawContainer, drawEntranceMarker, drawFlowerBed, drawTreePit, drawVaultMark, hasFlowerBed, streetTree } from '../city/cityArt.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from '../city/citySeafront.js';
 import { CRANE_SPOTS } from '../city/craneCycle.js';
+import { dockOwns } from '../city/docksArt.js';
 import { tipOwns, tipPieces } from '../city/gullmoorArt.js';
 import { drawShoreRocks, drawTipVerge } from '../city/gullmoorGround.js';
 import { craneHook, drawCraneBoom, drawCraneHouse, drawCraneMagnet } from '../city/scrapyardArt.js';
@@ -14,6 +15,7 @@ import { CITY_PIER, drawBoardingSpot, drawDepartureBoard, drawPierDeck, drawPier
 import { bridgeEdges, drawBridgeEdge } from '../game/bridgeArt.js';
 import { TALL } from '../game/iso.js';
 import { lit, shade } from '../game/palette.js';
+import { addDocks } from './docksMesh.js';
 import { addPalm, addTree } from './greenery.js';
 import { MeshWriter, packColor, packTraits } from './mesh.js';
 import { buildSolid, withFarSides } from './solidBuild.js';
@@ -28,7 +30,7 @@ type G = Phaser.GameObjects.Graphics;
 export type GroundHeight = (x: number, y: number) => number;
 
 // Kinds of building that are drawn all the way round already, and those whose porch belongs on one side only.
-const ALL_ROUND = new Set<CityBuilding['kind']>(['stall', 'lighthouse', 'radioMast']);
+const ALL_ROUND = new Set<CityBuilding['kind']>(['stall', 'lighthouse', 'radioMast', 'warehouse']);
 const ONE_PORCH = new Set<CityBuilding['kind']>(['mandir']);
 
 const at = (c: number, r: number): string => tileAt(CITY_MAP, c, r);
@@ -56,7 +58,11 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
     if (!here(b.box.c1, b.box.r1) || b.kind === 'gatehouse') continue;
     const base = ground((b.box.c0 + b.box.c1 + 1) / 2, b.box.r1 + 1.3);
     const pen = new SolidPen().draw((g) => { drawBuilding(g, b); });
-    buildSolid(out, ALL_ROUND.has(b.kind) ? pen.shapes : withFarSides(pen.shapes, pen.blocks, !ONE_PORCH.has(b.kind)), { x: 0, y: 0, z: base });
+    yield;
+    const shapes = ALL_ROUND.has(b.kind) ? pen.shapes : withFarSides(pen.shapes, pen.blocks, !ONE_PORCH.has(b.kind));
+    yield;
+    buildSolid(out, shapes, { x: 0, y: 0, z: base });
+    yield;
     const signed = signedDoors().find((d) => d.building.seed === b.seed);
     if (signed !== undefined) buildSolid(out, signFrames(signed).shapes, { x: 0, y: 0, z: base });
     const door = doorBySeed(b.seed);
@@ -68,14 +74,14 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
 
   for (let r = cy * CHUNK; r < (cy + 1) * CHUNK; r++) {
     for (let c = cx * CHUNK; c < (cx + 1) * CHUNK; c++) {
-      if (tipOwns(c, r)) continue;
+      if (tipOwns(c, r) || dockOwns(c, r)) continue;
       const t = at(c, r);
       const [x, y] = [c + 0.5, r + 0.5];
       if (t === 'T') addGreenery(out, solid, c, r, ground(x, y));
       else if (t === 'L') addLamp(out, x, y, ground(x, y), roadWay(c, r));
       else if (t === 'C') solid((g) => { drawContainer(g, c, r, c * 31 + r * 17); }, 0, 0, ground(x, y));
       else if (t === '=' && (!isSeafrontDeck(c, r) || seafrontColumn(c)?.bridge === true)) {
-        for (const { side, kind, lantern } of bridgeEdges(CITY_MAP, c, r, atLanding)) solid((g) => { drawBridgeEdge(g, c, r, side, kind, lantern); }, 0, 0, 0);
+        for (const { side, kind, lantern, stops } of bridgeEdges(CITY_MAP, c, r, atLanding)) solid((g) => { drawBridgeEdge(g, c, r, side, kind, lantern, stops); }, 0, 0, 0);
       } else if (hasFlowerBed(c, r)) solid((g) => { drawFlowerBed(g, c, r); }, 0, 0, ground(x, y));
       else continue;
       if (c % 4 === 3) yield;
@@ -92,6 +98,8 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
   // The rocks stand in the sea, which the city view draws level with the land.
   solid((g) => { drawShoreRocks(g, cx, cy); }, 0, 0, SEA_LEVEL * 0.8);
   yield;
+
+  yield* addDocks(cx, cy, here, solid, ground);
 
   const crane = SCRAP.find((s) => s.kind === 'crane');
   if (crane !== undefined && here(crane.box.c0, crane.box.r0)) {

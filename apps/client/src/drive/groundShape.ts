@@ -6,7 +6,7 @@ import { coastCorner, coastCurve, coastTileCorners, coastTileOutline } from '../
 import { FERRY_LANDING } from '../city/citySeafront.js';
 import { rng } from '../game/groundPaint.js';
 import { lit, mix, shade } from '../game/palette.js';
-import { SLOPE_CELLS, isDeck, isWet, levelAt, onRoadLine, sandHeight, slopesAt } from './groundLevels.js';
+import { SLOPE_CELLS, isDeck, isMole, isRoadBridge, isWet, levelAt, sandHeight, slopesAt } from './groundLevels.js';
 import { MeshWriter, packColor, type Layer } from './mesh.js';
 import { SEA_LEVEL, type MeshData } from './types.js';
 
@@ -70,7 +70,7 @@ class Shaper {
     if (slopesAt(c, r)) this.#slope(c, r);
     else if (level !== null) this.#flat(c, r, level);
     else this.#shallows(c, r);
-    if (isDeck(c, r)) this.#underDeck(c, r, c + 1, r + 1);
+    if (isDeck(c, r) && !isMole(c, r)) this.#underDeck(c, r, c + 1, r + 1);
     this.#edges(c, r);
   }
 
@@ -169,7 +169,7 @@ class Shaper {
       const sign = drop > 0 ? 1 : -1;
       const n = vertical ? { x: sign, y: 0 } : { x: 0, y: sign };
       const [hc, hr] = drop > 0 ? [c, r] : [nc, nr];
-      if (isDeck(hc, hr)) this.#deckSide(a, b, 0, n, onRoadLine(hc, hr));
+      if (isDeck(hc, hr)) this.#deckSide(a, b, 0, n, isRoadBridge(hc, hr));
       else this.#kerb(a, b, Math.max(ha, na), Math.max(hb, nb), Math.min(ha, na, hb, nb), n, slopesAt(hc, hr) ? STONE.sand : STONE.kerb);
     }
   }
@@ -196,7 +196,7 @@ class Shaper {
   // The face of a tile along the water's edge, built the way that kind of shore is.
   #coast(line: readonly Vec2[], c: number, r: number, top: (p: Vec2) => number, toWater: (middle: Vec2) => Vec2): void {
     const part = tipPartAt(c, r);
-    const deck = isDeck(c, r);
+    const deck = isDeck(c, r) && !isMole(c, r);
     const seed = rng(c * 977 + r * 331 + Math.round(((line[0]?.x ?? 0) + (line[0]?.y ?? 0)) * 8));
     for (let i = 1; i < line.length; i++) {
       const [a, b] = [line[i - 1], line[i]];
@@ -207,7 +207,7 @@ class Shaper {
       const sign = across.x * out.x + across.y * out.y >= 0 ? 1 : -1;
       const n = { x: across.x * sign, y: across.y * sign };
       const [za, zb] = [top(a), top(b)];
-      if (deck) this.#deckSide(a, b, za, n, onRoadLine(c, r));
+      if (deck) this.#deckSide(a, b, za, n, isRoadBridge(c, r));
       else if (slopesAt(c, r)) this.#sandBank(a, b, za, zb, n);
       else if (part !== null && part !== 'gate') this.#bank(a, b, za, n, seed);
       else this.#quay(a, b, za, n, seed);

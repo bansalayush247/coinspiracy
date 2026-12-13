@@ -102,7 +102,8 @@ export function faceTone(color: number, n: V3): number {
 
 const bright = (c: number): number => (0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255)) / 255;
 const isShadow = (color: number, alpha: number): boolean => alpha < 0.5 && bright(color) < 0.36;
-const isGlow = (color: number, alpha: number): boolean => alpha <= 0.42 && ((color >> 16) & 255) > 200 && ((color >> 16) & 255) - (color & 255) > 40;
+// A lamp's light is faint and warm; of any other colour it is a faint bright circle, where foam and puddles lie flat.
+const isGlow = (color: number, alpha: number, round: boolean): boolean => alpha <= 0.42 && ((((color >> 16) & 255) > 200 && ((color >> 16) & 255) - (color & 255) > 40) || (round && alpha <= 0.25 && bright(color) > 0.5));
 
 interface Seen {
   readonly sx: number;
@@ -250,7 +251,7 @@ export class SolidPen implements SolidShapes {
   fillEllipse(x: number, y: number, w: number, h: number): this {
     const { color, alpha } = this.#fill;
     if (alpha < 0.02) return this;
-    if (isGlow(color, alpha) && w >= 28) {
+    if (isGlow(color, alpha, w === h) && w >= 28) {
       const on = this.#find({ x, y }) ?? this.#anchor({ x, y });
       const off = this.#offset(on);
       this.shapes.push({ kind: 'sticker', at: on.at, pts: ringOf(x, y, w, h, 20).map(off), color, alpha, bent: false, halo: true });
@@ -565,34 +566,45 @@ export class SolidPen implements SolidShapes {
   #push(pts: readonly V3[], color: number, alpha: number, { body = false, bent = false, block, side }: { body?: boolean; bent?: boolean; block?: Block | undefined; side?: Side | undefined }): void {
     const round = pts.filter((p, i) => Math.hypot(...sub(p, pts[(i + pts.length - 1) % pts.length] ?? p)) > 1e-6 || pts.length === 1);
     if (round.length < 3) return;
-    const wall: Wall | null = body ? null : block !== undefined && (side === 'south' || side === 'east') ? { block, side } : this.#paintedOn(round);
-    const axis = wall?.side === 'south' ? 1 : 0;
-    const flush = wall === null ? 0 : (axis === 1 ? wall.block.y1 : wall.block.x1) + WALL_GAP;
+    const wall = body ? null : block !== undefined && (side === 'south' || side === 'east') ? { block, side } : this.#paintedOn(round);
+    const axis = wall?.side === 'south' || wall?.side === 'north' ? 1 : 0;
+    const flush = wall === null ? 0 : frontOf(wall.block, wall.side) + (wall.side === 'south' || wall.side === 'east' ? WALL_GAP : -WALL_GAP);
     const laid = wall === null ? round : round.map((p): V3 => (axis === 1 ? [p[0], flush, p[2]] : [flush, p[1], p[2]]));
     this.shapes.push({ kind: 'patch', pts: laid, color, alpha, block: wall?.block ?? null, side: wall?.side ?? null, body, bent });
   }
 
-  #paintedOn(pts: readonly V3[]): Wall | null {
+  // The wall an upright outline was painted on: one looking south or east if there is any, as the city view only shows
+  // those, and otherwise one that looks the other way.
+  #paintedOn(pts: readonly V3[]): { readonly block: Block; readonly side: WallSide } | null {
     const [first] = pts;
     if (first === undefined) return null;
     const axis = pts.every((p) => Math.abs(p[1] - first[1]) < 1e-4) ? 1 : pts.every((p) => Math.abs(p[0] - first[0]) < 1e-4) ? 0 : null;
     if (axis === null) return null;
     const mean = (k: 0 | 1 | 2): number => pts.reduce((sum, p) => sum + p[k], 0) / pts.length;
     const [along, up] = [mean(axis === 1 ? 0 : 1), mean(2)];
-    let best: Block | null = null;
-    let gap = Infinity;
-    for (let i = this.blocks.length - 1; i >= Math.max(0, this.blocks.length - LOOK_BACK); i--) {
-      const b = this.blocks[i];
-      if (b === undefined) continue;
-      const off = axis === 1 ? first[1] - b.y1 : first[0] - b.x1;
-      if (off < -WALL_SINK || off > WALL_REACH || Math.abs(off) >= gap) continue;
-      const [lo, hi] = axis === 1 ? [b.x0, b.x1] : [b.y0, b.y1];
-      if (along < lo - 0.06 || along > hi + 0.06 || up < b.z0 - 0.06 || up > b.z1 + 0.06) continue;
-      [best, gap] = [b, Math.abs(off)];
+    for (const side of axis === 1 ? (['south', 'north'] as const) : (['east', 'west'] as const)) {
+      const out = side === 'south' || side === 'east' ? 1 : -1;
+      let best: Block | null = null;
+      let gap = Infinity;
+      for (let i = this.blocks.length - 1; i >= Math.max(0, this.blocks.length - LOOK_BACK); i--) {
+        const b = this.blocks[i];
+        if (b === undefined) continue;
+        const off = (first[axis] - frontOf(b, side)) * out;
+        if (off < (out > 0 ? -WALL_SINK : 0) || off > WALL_REACH || Math.abs(off) >= gap) continue;
+        const [lo, hi] = axis === 1 ? [b.x0, b.x1] : [b.y0, b.y1];
+        if (along < lo - 0.06 || along > hi + 0.06 || up < b.z0 - 0.06 || up > b.z1 + 0.06) continue;
+        [best, gap] = [b, Math.abs(off)];
+      }
+      if (best !== null) return { block: best, side };
     }
-    return best === null ? null : { block: best, side: axis === 1 ? 'south' : 'east' };
+    return null;
   }
 }
+
+type WallSide = 'south' | 'east' | 'north' | 'west';
+
+// Where the wall of a block that looks to one side stands.
+const frontOf = (b: Block, side: WallSide): number => (side === 'south' ? b.y1 : side === 'north' ? b.y0 : side === 'east' ? b.x1 : b.x0);
 
 const SIDES: Readonly<Record<Side, V3>> = { south: [0, 1, 0], east: [1, 0, 0], north: [0, -1, 0], west: [-1, 0, 0], top: [0, 0, 1], under: [0, 0, -1] };
 

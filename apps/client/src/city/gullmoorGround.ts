@@ -4,6 +4,7 @@ import { tileAt, type Vec2 } from '@byzantine-council/shared';
 import { CHUNK, CITY_MAP, PATROL, TIP_GROUND, TIP_PARTS, VOLUNTEER_ROUTES, tipPartAt, type TipPart } from '@byzantine-council/shared/city';
 import { hex, rng, type Ctx } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
+import { clamp01, clouds, noise, ramp } from '../game/noise.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { ROUND, at, fill, mound, type G } from './scrapShapes.js';
 
@@ -27,28 +28,6 @@ const PUDDLES: readonly (readonly [x: number, y: number, rx: number, ry: number]
 ];
 
 const tileOf = (c: number, r: number): string => tileAt(CITY_MAP, c, r);
-const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
-// 0 at `from`, 1 at `to`, smooth between; either may be the larger.
-const ramp = (from: number, to: number, v: number): number => {
-  const k = clamp01((v - from) / (to - from));
-  return k * k * (3 - 2 * k);
-};
-
-function lattice(i: number, j: number, seed: number): number {
-  let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(seed, 1442695041)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-// Smooth value noise between 0 and 1, and three octaves of it.
-function noise(x: number, y: number, seed: number): number {
-  const [i, j] = [Math.floor(x), Math.floor(y)];
-  const [u, v] = [ramp(0, 1, x - i), ramp(0, 1, y - j)];
-  const top = lattice(i, j, seed) + (lattice(i + 1, j, seed) - lattice(i, j, seed)) * u;
-  const low = lattice(i, j + 1, seed) + (lattice(i + 1, j + 1, seed) - lattice(i, j + 1, seed)) * u;
-  return top + (low - top) * v;
-}
-const clouds = (x: number, y: number, seed: number): number => (noise(x, y, seed) * 4 + noise(x * 2.1, y * 2.1, seed + 1) * 2 + noise(x * 4.3, y * 4.3, seed + 2)) / 7;
 
 function trackDistance(part: TipPart, x: number, y: number): number {
   let best = 99;
@@ -373,8 +352,8 @@ function hubcap(g: G, x: number, y: number): void {
   }
 }
 
-// A puddle with a muddy rim, holding a bit of the golden sky.
-function puddle(g: G, x: number, y: number, rx: number, ry: number): void {
+/** A puddle with a muddy rim, holding a bit of the golden sky: its middle and its reach each way, in tiles. */
+export function puddle(g: G, x: number, y: number, rx: number, ry: number): void {
   const turn = rng(Math.round(x * 100 + y * 10))() * Math.PI;
   const blob = (grow: number, dx = 0, dy = 0): ReturnType<typeof at>[] => Array.from({ length: 26 }, (_, i) => {
     const a = (i / 26) * Math.PI * 2;

@@ -89,9 +89,9 @@ export function* buildCar(style: CarStyle, color: number, occupied: boolean): Ge
 
 const SHIP_HEADINGS: readonly ShipHeading[] = ['e', 's', 'w', 'n'];
 
-/** Builds a ship facing east, a quarter at a time; its keel lies at height 0, on the water. */
-export function* buildShip(kind: ShipKind, seed: number): Generator<undefined, MeshData | null> {
-  const parts = yield* allRound((g, turn) => { drawShip(g, kind, SHIP_HEADINGS[Math.round(turn / QUARTER) % 4] ?? 'e', seed, false); }, 0, aboveGround);
+/** Builds a ship facing east, a quarter at a time; its keel lies at height 0, on the water. A fishing boat can wear a name. */
+export function* buildShip(kind: ShipKind, seed: number, name = ''): Generator<undefined, MeshData | null> {
+  const parts = yield* allRound((g, turn) => { drawShip(g, kind, SHIP_HEADINGS[Math.round(turn / QUARTER) % 4] ?? 'e', seed, false, name); }, 0, aboveGround);
   const out = new MeshWriter();
   buildSolid(out, parts, { x: 0, y: 0, z: 0, traits: shipTraits });
   return out.finish();

@@ -10,7 +10,8 @@ import { buildingFront, cityFerrySand, cityGroundColor, drawBuilding, drawCityTr
 import { CITY_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach, shallowsShoreDistance } from '../city/cityBeach.js';
 import { coastCurve, coastEdge, coastTileCorners, coastTileOutline } from '../city/cityCoast.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontBank, seafrontBeachDistance, seafrontColumn } from '../city/citySeafront.js';
-import { bridgeKindAt, bridgeSideDepth, bridgeWaterSides, drawBridgeEdge, paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
+import { bridgeSideDepth, bridgeWaterSides, drawBridgeEdge, paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
+import { bridgeKindAt } from '../game/bridgeKind.js';
 import { hex, jitter, rng } from '../game/groundPaint.js';
 import { TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { shade } from '../game/palette.js';

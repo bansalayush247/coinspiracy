@@ -9,6 +9,7 @@ import { lit, mix, shade } from '../game/palette.js';
 import { solidOf } from '../game/solid.js';
 import { addModernCar } from './carArt.js';
 import { ROUND, TALL, at, drum, fill, groundShadow, mound, rod, slab, toned, tyre, type FaceBrush, type G, type Pt, type V3 } from './scrapShapes.js';
+import { letters } from './strokeFont.js';
 
 const S = ART_SCALE;
 const WRECKS = [0x9c4f42, 0x5c7f96, 0xc2a05a, 0x7f9a7d, 0xb9b3a6, 0x74637f, 0xc47a4a, 0x4f6f80] as const;
@@ -315,41 +316,6 @@ export function drawOldBus(g: G, c0: number, r: number): void {
     quad(0.08, 0.08, 0.92, 0.92, 0x2b3a35);
     letters(g, 'TEA', (u, v) => put(0.18 + u * 0.64, 0.42 + v * 0.36), 1.3, 0xf3efe4);
     quad(0.24, 0.22, 0.76, 0.28, 0xe2bd4e);
-  });
-}
-
-const STROKES: Readonly<Record<string, readonly (readonly (readonly [number, number])[])[]>> = {
-  A: [[[0, 0], [2, 6], [4, 0]], [[0.8, 2], [3.2, 2]]],
-  C: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0], [4, 1]]],
-  D: [[[0, 0], [0, 6], [2.6, 6], [4, 4.6], [4, 1.4], [2.6, 0], [0, 0]]],
-  E: [[[4, 6], [0, 6], [0, 0], [4, 0]], [[0, 3], [3, 3]]],
-  G: [[[4, 5], [3, 6], [1, 6], [0, 5], [0, 1], [1, 0], [3, 0], [4, 1], [4, 3], [2.4, 3]]],
-  I: [[[2, 0], [2, 6]]],
-  L: [[[0, 6], [0, 0], [3.6, 0]]],
-  M: [[[0, 0], [0, 6], [2, 2.6], [4, 6], [4, 0]]],
-  N: [[[0, 0], [0, 6], [4, 0], [4, 6]]],
-  O: [[[1, 0], [0, 1], [0, 5], [1, 6], [3, 6], [4, 5], [4, 1], [3, 0], [1, 0]]],
-  P: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 3.6], [3, 2.6], [0, 2.6]]],
-  R: [[[0, 0], [0, 6], [3, 6], [4, 5], [4, 4], [3, 3], [0, 3]], [[2, 3], [4, 0]]],
-  T: [[[0, 6], [4, 6]], [[2, 6], [2, 0]]],
-  U: [[[0, 6], [0, 1], [1, 0], [3, 0], [4, 1], [4, 6]]],
-};
-
-/** Paints stencilled capitals on a board: `put` maps 0 to 1 across the words and 0 to 1 up the letters onto it. */
-export function letters(g: G, text: string, put: (u: number, v: number) => Pt, width: number, color: number): void {
-  const step = 5.5;
-  const total = text.length * step - (step - 4);
-  g.lineStyle(width * S, color, 1);
-  Array.from(text, (ch, i) => {
-    for (const stroke of STROKES[ch] ?? []) {
-      g.beginPath();
-      stroke.forEach(([u, v], k) => {
-        const p = put((i * step + u) / total, v / 6);
-        if (k === 0) g.moveTo(p.x, p.y);
-        else g.lineTo(p.x, p.y);
-      });
-      g.strokePath();
-    }
   });
 }
 

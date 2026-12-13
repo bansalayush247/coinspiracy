@@ -1,10 +1,11 @@
 // How high the ground lies, from the shared map alone: streets and decks at nought, everything else a kerb higher, and
 // sand that slopes down into the sea.
 import { tileAt as tileOf, type Vec2 } from '@byzantine-council/shared';
-import { CITY_MAP, ROAD_COLS, ROAD_ROWS } from '@byzantine-council/shared/city';
+import { CITY_MAP, dockDeckAt } from '@byzantine-council/shared/city';
 import { SHALLOWS_BEACHES, isShallowsBeach } from '../city/cityBeach.js';
 import { coastWater } from '../city/cityCoast.js';
 import { FERRY_LANDING, WEST_HEADLAND_EDGE, isSeafrontDeck, seafrontColumn, seafrontShorePoints, seafrontShoreY } from '../city/citySeafront.js';
+import { bridgeKindAt } from '../game/bridgeKind.js';
 import { KERB_RISE, SEA_LEVEL } from './types.js';
 
 /** Cells a side that a tile with sloping ground is cut into. */
@@ -37,8 +38,11 @@ export const isWet = (c: number, r: number): boolean => coastWater(tileAt(c, r))
 /** Whether a tile is part of a street on dry land. */
 export const isStreet = (c: number, r: number): boolean => tileAt(c, r) === ':';
 
-/** Whether a tile lies along one of the city's roads, so that a bridge there carries traffic and is built of stone. */
-export const onRoadLine = (c: number, r: number): boolean => ROAD_ROWS.some((r0) => r === r0 || r === r0 + 1) || ROAD_COLS.some((c0) => c === c0 || c === c0 + 1);
+/** Whether a deck carries a street over the water on stone arches, rather than people on boards. */
+export const isRoadBridge = (c: number, r: number): boolean => bridgeKindAt(CITY_MAP, c, r) === 'road';
+
+/** Whether a deck of the docks is solid stone or concrete down to the sea bed: the two moles and the breakwater. */
+export const isMole = (c: number, r: number): boolean => ['mole', 'wall'].includes(dockDeckAt(c, r) ?? '');
 
 /** Whether a tile is a bridge, a pier or a jetty. The seafront's boards do not count: they lie buried in sand, except over the river. */
 export const isDeck = (c: number, r: number): boolean => tileAt(c, r) === '=' && (!isSeafrontDeck(c, r) || seafrontColumn(c)?.bridge === true);

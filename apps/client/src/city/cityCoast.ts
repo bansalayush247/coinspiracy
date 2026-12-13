@@ -1,7 +1,7 @@
 import { tileAt, type Vec2 } from '@byzantine-council/shared';
-import { CITY_MAP } from '@byzantine-council/shared/city';
+import { CITY_MAP, onDocks } from '@byzantine-council/shared/city';
 import { isShallowsBeach } from './cityBeach.js';
-import { isSeafrontDeck } from './citySeafront.js';
+import { inlandSandAt, isSeafrontDeck } from './citySeafront.js';
 
 const at = (c: number, r: number): string => tileAt(CITY_MAP, c, r);
 export const coastWater = (t: string): boolean => t === '~' || t === '#';
@@ -54,6 +54,8 @@ for (let y = 1; y < CITY_MAP.height; y++) {
     const material = neighbours.find((d) => d.tile === '=') ?? neighbours.find((d) => !isShallowsBeach(d.c, d.r));
     if (material === undefined || !openGround.has(material.tile) || isShallowsBeach(material.c, material.r)) continue;
     if (neighbours.some((d) => d.tile === '=' && isSeafrontDeck(d.c, d.r))) continue;
+    // Quays and kerbs are laid square, so the ground behind them turns a square corner too.
+    if (neighbours.some((d) => onDocks(d.c, d.r) || (d.tile === '.' && !isShallowsBeach(d.c, d.r) && !inlandSandAt(d.c, d.r, d.tile)))) continue;
     // Saltmarket's western sandy headland (c = 40, r = 90..96) is swept smoothly by seafront curves.
     if (x === 40 && y >= 90 && y <= 97) continue;
     if (water && neighbours.some((d) => !openGround.has(d.tile))) continue;

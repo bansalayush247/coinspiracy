@@ -279,11 +279,11 @@ export class DriveView {
     if (model !== null) this.#place(model, x, y, groundHeight(x, y), heading, 1, alpha, seconds);
   }
 
-  #addShip({ kind, seed, x, y, heading }: ShipSeen, eye: Eye, seconds: number): void {
+  #addShip({ kind, seed, x, y, heading, scale = 1, name = '' }: ShipSeen, eye: Eye, seconds: number): void {
     if (Math.hypot(x - eye.x, y - eye.y) > REACH.ships) return;
-    const model = this.#model(`ship ${kind} ${String(seed)}`, () => buildShip(kind, seed));
+    const model = this.#model(`ship ${kind} ${String(seed)} ${name}`, () => buildShip(kind, seed, name));
     const bob = this.#calm.matches ? 0 : Math.sin(seconds * 1.6 + seed * 1.3) * 0.02;
-    if (model !== null) this.#place(model, x, y, SEA_LEVEL + bob, heading, 1, 1, seconds);
+    if (model !== null) this.#place(model, x, y, SEA_LEVEL + bob, heading, scale, 1, seconds);
   }
 
   #addPerson({ who, x, y, look, hop, down, name, accent }: PersonSeen, eye: Eye, seconds: number, fov: number, horizon: number): void {

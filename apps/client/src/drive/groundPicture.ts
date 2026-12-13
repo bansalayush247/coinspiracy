@@ -1,18 +1,21 @@
 // The ground straight from above, as the pictures the car view lays over its streets: the city's own ground painting, the
 // flat things drawn on top of it, its kerbs, then every shadow. All measured in tiles, whatever the context's scale.
-import { CHUNK, CITY_WIDTH, ROAD_ROWS, districtAt, tipPartAt } from '@byzantine-council/shared/city';
+import { CHUNK, CITY_WIDTH, tipPartAt } from '@byzantine-council/shared/city';
 import { drawStreetMarkings, paintCityGround, paintOverview, paintShadows, parkGround } from '../city/cityArt.js';
 import { CITY_SAND } from '../city/cityBeach.js';
 import { coastCorner, coastTileOutline } from '../city/cityCoast.js';
 import { inlandSandOpacity, seafrontColumn, seafrontRoadCurbRow } from '../city/citySeafront.js';
+import { drawDecks } from '../city/deckArt.js';
+import { drawDockMarkings, drawDockPaint } from '../city/docksGround.js';
+import { dockEdgeAt, drawQuays } from '../city/quayArt.js';
 import type { G } from '../city/scrapShapes.js';
 import { hex, rng, type Ctx } from '../game/groundPaint.js';
 import { paintBeachSandDetails } from '../game/shorePaint.js';
-import { isDeck, isWet, levelAt, onRoadLine, slopesAt, tileAt } from './groundLevels.js';
+import { isWet, levelAt, slopesAt, tileAt } from './groundLevels.js';
 import { PlanPen } from './planPen.js';
 
 // What the city view draws flat on one chunk's ground, in the order it lies on each other.
-const FLAT_LAYERS: readonly ((g: G, cx: number, cy: number) => unknown)[] = [drawStreetMarkings];
+const FLAT_LAYERS: readonly ((g: G, cx: number, cy: number) => unknown)[] = [drawStreetMarkings, drawDecks, drawQuays, drawDockMarkings, drawDockPaint];
 // The flat layers of this many chunks are kept, enough for a car at the meeting of four.
 const CHUNKS_KEPT = 12;
 
@@ -23,7 +26,6 @@ const KERB = { width: 0.13, stone: 0xd2cabd, joint: 'rgba(72,64,62,0.5)', edge: 
 const GUTTER = [[-0.14, 0, 'rgba(40,36,44,0.2)'], [-0.075, 0, 'rgba(40,36,44,0.52)']] as const;
 const KERBSTONES = [[0, KERB.width, hex(KERB.stone)], [0, 0.025, KERB.edge], [KERB.width - 0.004, KERB.width + 0.008, KERB.joint]] as const;
 const COPE = { width: 0.17, stone: 0xb9b1ac } as const;
-const BRIDGE = { deck: 0x55505d, dash: 0xffcf6a, kerb: 0xcfc4b1, gutter: 0xb3a896 } as const;
 
 // A strip along one side of a tile, from `from` to `to` tiles in from its edge; below nought it lies on the neighbour.
 function strip(ctx: Ctx, c: number, r: number, dc: number, dr: number, from: number, to: number): void {
@@ -47,9 +49,9 @@ function kerbs(ctx: Ctx, c0: number, r0: number, size: number, strips: readonly 
   }
 }
 
-// Whether a tile ends at the water in a dressed quay, rather than in sand, turf or the moor's bank.
+// Whether a tile ends at the water in a dressed quay, rather than in sand, turf or the moor's bank. The docks dress their own.
 function hasCoping(c: number, r: number): boolean {
-  if ((levelAt(c, r) ?? 0) === 0 || slopesAt(c, r) || parkGround(tileAt(c, r), c, r)) return false;
+  if ((levelAt(c, r) ?? 0) === 0 || slopesAt(c, r) || dockEdgeAt(c, r) || parkGround(tileAt(c, r), c, r)) return false;
   const part = tipPartAt(c, r);
   return part === null || part === 'gate';
 }
@@ -108,28 +110,6 @@ function roadEnds(ctx: Ctx, c0: number, r0: number, size: number): void {
   }
 }
 
-// The line down the middle of a road goes on over the river. The deck's own painting lays one of its dashes across the
-// traffic and up onto the kerb, so that is covered first.
-function bridgeLines(ctx: Ctx, c0: number, r0: number, size: number): void {
-  const fill = (color: number, x: number, y: number, w: number, h: number, alpha = 1): void => {
-    ctx.fillStyle = hex(color, alpha);
-    ctx.fillRect(x, y, w, h);
-  };
-  for (let r = r0; r < r0 + size; r++) {
-    for (let c = c0; c < c0 + size; c++) {
-      if (!isDeck(c, r) || !onRoadLine(c, r) || !ROAD_ROWS.includes(r) || districtAt({ x: c, y: r })?.id === 'docks') continue;
-      const [west, east] = [c + (isDeck(c - 1, r) ? 0 : 0.17), c + (isDeck(c + 1, r) ? 1 : 0.83)];
-      fill(BRIDGE.deck, west, r + 0.9, east - west, 0.2);
-      if (c % 2 === 0) fill(BRIDGE.dash, c + 0.1, r + 0.95, 0.6, 0.1, 0.92);
-      else if (isDeck(c + 1, r)) {
-        fill(BRIDGE.deck, c + 0.93, r + 0.297, 0.13, 0.44);
-        fill(BRIDGE.gutter, c + 0.93, r + 0.158, 0.13, 0.139);
-        fill(BRIDGE.kerb, c + 0.93, r + 0.11, 0.13, 0.034);
-      }
-    }
-  }
-}
-
 /** Paints the city's ground from above, keeping the flat drawings of the chunks around the car. */
 export class GroundPainter {
   readonly #flat = new Map<number, PlanPen>();
@@ -164,7 +144,6 @@ export class GroundPainter {
     kerbs(ctx, c0 - 1, r0 - 1, size + 2, KERBSTONES);
     roadEnds(ctx, c0, r0, size);
     copings(ctx, c0, r0, size);
-    bridgeLines(ctx, c0 - 1, r0 - 1, size + 2);
     paintShadows(ctx, c0, r0, size);
   }
 

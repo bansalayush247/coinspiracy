@@ -32,6 +32,11 @@ import { CAR_COLORS, Traffic } from './traffic.js';
 import { drawFerryDock } from '../ferry/ferryDock.js';
 import { addBridgePropsForTile } from '../game/bridgeArt.js';
 import { Surf } from './surf.js';
+import { drawDecks } from './deckArt.js';
+import { DOCK_SOLIDS, dockOwns, dockPieces } from './docksArt.js';
+import { drawDockMarkings, drawDockPaint } from './docksGround.js';
+import { DockLife } from './docksLife.js';
+import { drawBreakwaterRocks, drawQuays } from './quayArt.js';
 import { tipOwns, tipPieces } from './gullmoorArt.js';
 import { drawShoreRocks, drawTipVerge } from './gullmoorGround.js';
 import { TipLife } from './gullmoorLife.js';
@@ -147,6 +152,8 @@ interface Wall extends Box {
   readonly depth: number;
   readonly faded: number;
   readonly seed?: number;
+  // Where the back corner of a box lies across the screen; its top falls away to either side of it.
+  readonly peak?: number;
 }
 
 interface Chunk {
@@ -157,15 +164,32 @@ interface Chunk {
   readonly boxes: readonly Box[];
 }
 
-// World pixels past the camera edge that props stay drawn for, so nothing pops in between culling passes.
-const CULL_MARGIN = 320;
+// World pixels past the camera edge that props stay drawn for; culling runs every frame, so this only covers one frame's travel.
+const CULL_MARGIN = 128;
+// How far what lies on the ground may reach past its own block: shadows, quay walls and boulders.
+const FLAT_REACH = 1.5 * (TILE_W / 2);
+// How far a building's roof may rise above its walls, in art pixels. The docks' are low, so whoever walks the quays behind
+// them stays in plain sight.
+const ROOF_ROOM = 120;
+const DOCKS_ROOF_ROOM = 36;
+// What lies on the ground, its depth and how many blocks across a chunk it is cut into: the busiest layers are laid in
+// smaller ones, so little of them is drawn past the edge of the screen.
+const FLAT_LAYERS = [
+  [drawDecks, -1.9, 1],
+  [drawQuays, -1.8, 2],
+  [drawDockMarkings, -1.7, 2],
+  [drawDockPaint, -1.6, 1],
+  [drawShoreRocks, -1.4, 1],
+  [drawBreakwaterRocks, -1.4, 2],
+  [drawTipVerge, -1.2, 1],
+] as const;
 
 const CORNER = 1.5;
 
-// Buildings and Gullmoor's larger scrap by every chunk they touch (indexed cy * CHUNK_COLS + cx), for depth checks near the player.
+// Buildings and the larger things on Gullmoor and the docks by every chunk they touch (indexed cy * CHUNK_COLS + cx), for depth checks near the player.
 const CHUNK_COLS = Math.ceil((CITY_WIDTH + 6) / CHUNK);
 const SOLIDS_BY_CHUNK: CityBuilding['box'][][] = [];
-for (const box of [...CITY_BUILDINGS.map((b) => b.box), ...SCRAP.map((s) => s.box).filter((b) => b.c1 > b.c0 || b.r1 > b.r0)]) {
+for (const box of [...CITY_BUILDINGS.map((b) => b.box), ...SCRAP.map((s) => s.box).filter((b) => b.c1 > b.c0 || b.r1 > b.r0), ...DOCK_SOLIDS]) {
   for (let cy = Math.floor(Math.max(0, box.r0 - CORNER) / CHUNK); cy <= Math.floor((box.r1 + 5) / CHUNK); cy++) {
     for (let cx = Math.floor(Math.max(0, box.c0 - CORNER) / CHUNK); cx <= Math.floor((box.c1 + 5) / CHUNK); cx++) {
       (SOLIDS_BY_CHUNK[cy * CHUNK_COLS + cx] ??= []).push(box);
@@ -229,6 +253,7 @@ export class CityScene extends Phaser.Scene {
   #mission: MissionView | null = null;
   #traffic: Traffic | null = null;
   #tip: TipLife | null = null;
+  #docks: DockLife | null = null;
   #reduced = false;
   #myId: string | null = null;
   // This client's own look while a change is shown before the server has it, and the last look the server sent.
@@ -273,18 +298,21 @@ export class CityScene extends Phaser.Scene {
     this.#surf = new Surf(this, this.#entities, -3, this.#reduced);
     // District names painted large on the ground, readable from far out.
     for (const d of CITY_DISTRICTS) {
-      const mid = worldToScreen((d.box.c0 + d.box.c1 + 1) / 2, (d.box.r0 + d.box.r1 + 1) / 2);
+      // The docks' name lies on the open water of the basin, under the boats that pass.
+      const afloat = d.id === 'docks';
+      const mid = afloat ? worldToScreen(12.6, 54.4) : worldToScreen((d.box.c0 + d.box.c1 + 1) / 2, (d.box.r0 + d.box.r1 + 1) / 2);
       const label = this.add
         .text(mid.x, mid.y, d.name.toUpperCase(), { fontFamily: FONT, fontSize: '64px', fontStyle: '800', color: '#fff6e6', stroke: '#2a1a33', strokeThickness: 8, resolution: 1 })
         .setOrigin(0.5)
         .setAlpha(0.32)
-        .setDepth(5);
-      this.#names.add(label);
+        .setDepth(afloat ? -1.05 : 5);
+      (afloat ? this.#entities : this.#names).add(label);
     }
     this.#vaultMark();
     this.#mission = data?.mission === true ? new MissionView(this, this.#entities, this.#names, sortDepth, this.#reduced) : null;
     this.#traffic = new Traffic(this, this.#entities, sortDepth, this.#reduced, this.#mission === null ? 44 : 12);
     this.#tip = new TipLife(this, this.#entities, sortDepth, this.#reduced, this.#mission !== null);
+    this.#docks = new DockLife(this, this.#entities, sortDepth, this.#reduced, this.#mission !== null);
     if (this.#mission === null) drawFerryDock(this, this.#entities, 'city', sortDepth, this.#reduced);
     // A few townsfolk wander between the city's squares and stalls; on a story night the streets are empty.
     const spots = [
@@ -312,6 +340,8 @@ export class CityScene extends Phaser.Scene {
       this.#traffic = null;
       this.#tip?.destroy();
       this.#tip = null;
+      this.#docks?.destroy();
+      this.#docks = null;
     });
   }
 
@@ -476,6 +506,7 @@ export class CityScene extends Phaser.Scene {
     const people: PersonSeen[] = [];
     for (const c of this.#cars.values()) if (c !== mine) cars.push({ x: c.pos.x, y: c.pos.y, heading: c.heading, color: c.color, style: styleForColor(c.color), occupied: c.driver !== '', alpha: 1 });
     this.#traffic?.seen(cars, ships);
+    this.#docks?.seen(ships);
     const { ship } = FERRY_TUNING.stops.city;
     if (this.#mission === null) ships.push({ kind: 'ferry', seed: FERRY_TUNING.paint, x: ship.x, y: ship.y, heading: ship.heading === 'e' ? 0 : ship.heading === 's' ? Math.PI / 2 : ship.heading === 'w' ? Math.PI : -Math.PI / 2 });
     this.#townsfolk?.seen(people);
@@ -817,7 +848,10 @@ export class CityScene extends Phaser.Scene {
     cars.length = 0;
     for (const c of this.#cars.values()) cars.push({ x: c.pos.x, y: c.pos.y, heading: c.heading });
     this.#traffic?.update(time, delta, people, sees, cars);
-    if (drawn) this.#tip?.update(time, delta, people, this.cameras.main.worldView);
+    if (drawn) {
+      this.#tip?.update(time, delta, people, this.cameras.main.worldView);
+      this.#docks?.update(time, delta, people, this.cameras.main.worldView);
+    }
     this.#mission?.update(time, delta, (this.#myId === null ? undefined : this.#avatars.get(this.#myId))?.pos ?? eye);
     if (!this.#hidden) this.#updateSigns(time, eye);
     const k = lerpFactor(0.12, delta);
@@ -962,18 +996,11 @@ export class CityScene extends Phaser.Scene {
         drawBuilding(gr, b);
       });
       const { c0, r0, c1, r1 } = b.box;
-      const wall: Wall = {
-        g,
-        depth,
-        faded: 0.18,
-        seed: b.seed,
-        left: worldToScreen(c0, r1 + 1).x,
-        right: worldToScreen(c1 + 1, r0).x,
-        top: worldToScreen(c0, r0).y - (b.height + 120) * ART_SCALE,
-        bottom: worldToScreen(c1 + 1, r1 + 1).y,
-      };
+      const back = worldToScreen(c0, r0);
+      const around: Box = { g, left: worldToScreen(c0, r1 + 1).x, right: worldToScreen(c1 + 1, r0).x, top: back.y - (b.height + ROOF_ROOM) * ART_SCALE, bottom: worldToScreen(c1 + 1, r1 + 1).y };
+      const wall: Wall = { ...around, depth, faded: 0.18, seed: b.seed, ...(b.district === 'docks' ? { top: back.y - (b.height + DOCKS_ROOF_ROOM) * ART_SCALE, peak: back.x } : {}) };
       walls.push(wall);
-      boxes.push(wall);
+      boxes.push(around);
       this.#walls.add(wall);
       const door = this.#mission === null ? doorBySeed(b.seed) : null;
       if (door !== null) {
@@ -987,7 +1014,7 @@ export class CityScene extends Phaser.Scene {
     for (let r = cy * CHUNK; r < (cy + 1) * CHUNK; r++) {
       for (let c = cx * CHUNK; c < (cx + 1) * CHUNK; c++) {
         const t = tileAt(CITY_MAP, c, r);
-        if (tipOwns(c, r)) continue;
+        if (tipOwns(c, r) || dockOwns(c, r)) continue;
         const depth = sortDepth(c + 0.5, r + 0.5);
         const seed = c * 31 + r * 17;
         const foot = worldToScreen(c + 0.5, r + 0.5);
@@ -1017,11 +1044,13 @@ export class CityScene extends Phaser.Scene {
             CITY_MAP,
             c,
             r,
+            // No rails at the ferry landing, nor along the promenade where it is beach.
             (cc, rr) =>
-              cc + 0.5 >= FERRY_LANDING.left - 0.5 &&
-              cc + 0.5 <= FERRY_LANDING.left + FERRY_LANDING.width + 0.5 &&
-              rr + 0.5 >= FERRY_LANDING.top - 0.5 &&
-              rr + 0.5 <= FERRY_LANDING.top + FERRY_LANDING.height + 0.5,
+              (isSeafrontDeck(cc, rr) && seafrontColumn(cc)?.bridge !== true) ||
+              (cc + 0.5 >= FERRY_LANDING.left - 0.5 &&
+                cc + 0.5 <= FERRY_LANDING.left + FERRY_LANDING.width + 0.5 &&
+                rr + 0.5 >= FERRY_LANDING.top - 0.5 &&
+                rr + 0.5 <= FERRY_LANDING.top + FERRY_LANDING.height + 0.5),
             (g, _d, minX, maxX, minY, maxY) => {
               props.push(g);
               boxes.push({ g, left: minX, right: maxX, top: minY, bottom: maxY });
@@ -1030,21 +1059,27 @@ export class CityScene extends Phaser.Scene {
         }
       }
     }
-    for (const piece of tipPieces(cx, cy, sortDepth)) {
+    for (const piece of [...tipPieces(cx, cy, sortDepth), ...dockPieces(cx, cy, sortDepth)]) {
       const g = add(piece.depth, piece.draw);
-      const { left, right, top, bottom, depth, faded } = piece;
-      boxes.push({ g, left, right, top, bottom });
+      const { left, right, top, bottom, depth, faded, spill = 0, peak } = piece;
+      boxes.push({ g, left: left - spill, right: right + spill, top: top - spill, bottom });
       if (faded === null) continue;
-      const wall: Wall = { g, left, right, top, bottom, depth, faded };
+      const wall: Wall = { g, left, right, top, bottom, depth, faded, ...(peak === undefined ? {} : { peak }) };
       walls.push(wall);
       this.#walls.add(wall);
     }
-    // Kerbs and road paint lie on the ground, under everything that stands on it.
+    // What lies on the ground goes under everything that stands on it, and is skipped while its block is off camera.
+    const flat = (g: Phaser.GameObjects.Graphics, depth: number, c0 = cx * CHUNK, r0 = cy * CHUNK, size = CHUNK): void => {
+      g.setDepth(depth);
+      this.#entities.add(g);
+      props.push(g);
+      const left = worldToScreen(c0, r0 + size).x - FLAT_REACH;
+      const right = worldToScreen(c0 + size, r0).x + FLAT_REACH;
+      boxes.push({ g, left, right, top: worldToScreen(c0, r0).y - FLAT_REACH, bottom: worldToScreen(c0 + size, r0 + size).y + FLAT_REACH });
+    };
     const street = new Phaser.GameObjects.Graphics(this);
     drawStreetMarkings(street, cx, cy);
-    street.setDepth(-2);
-    this.#entities.add(street);
-    props.push(street);
+    flat(street, -2);
     // Flower beds are a hand's height, so one graphics object under everything else holds a whole chunk's worth.
     const beds = new Phaser.GameObjects.Graphics(this);
     let planted = false;
@@ -1055,18 +1090,16 @@ export class CityScene extends Phaser.Scene {
         planted = true;
       }
     }
-    if (planted) {
-      beds.setDepth(-1);
-      this.#entities.add(beds);
-      props.push(beds);
-    } else beds.destroy();
-    for (const [draw, depth] of [[drawShoreRocks, -1.4], [drawTipVerge, -1.2]] as const) {
-      const g = new Phaser.GameObjects.Graphics(this);
-      if (draw(g, cx, cy)) {
-        g.setDepth(depth);
-        this.#entities.add(g);
-        props.push(g);
-      } else g.destroy();
+    if (planted) flat(beds, -1);
+    else beds.destroy();
+    for (const [draw, depth, across] of FLAT_LAYERS) {
+      const size = CHUNK / across;
+      for (let i = 0; i < across * across; i++) {
+        const [bx, by] = [cx * across + (i % across), cy * across + Math.floor(i / across)];
+        const g = new Phaser.GameObjects.Graphics(this);
+        if (draw(g, bx, by, size)) flat(g, depth, bx * size, by * size, size);
+        else g.destroy();
+      }
     }
     this.#chunks.set(key, { ground, walls, key: painted.key, props, boxes });
   }
@@ -1353,5 +1386,6 @@ function drawPile(g: Phaser.GameObjects.Graphics, face: Phaser.GameObjects.Image
 
 // Whether a wall is drawn over a guardian standing at screen point `s` with sort depth `depth`.
 function hides(w: Wall, s: { x: number; y: number }, depth: number): boolean {
-  return w.depth > depth && s.x > w.left - 14 * ART_SCALE && s.x < w.right + 14 * ART_SCALE && s.y - GUARDIAN_HEIGHT < w.bottom && s.y > w.top;
+  const fall = w.peak === undefined ? 0 : Math.abs(s.x - w.peak) * (TILE_H / TILE_W);
+  return w.depth > depth && s.x > w.left - 14 * ART_SCALE && s.x < w.right + 14 * ART_SCALE && s.y - GUARDIAN_HEIGHT < w.bottom && s.y > w.top + fall;
 }

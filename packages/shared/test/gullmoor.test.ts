@@ -5,6 +5,7 @@ import {
   CITY_BUILDINGS,
   CITY_MAP,
   CITY_SPAWNS,
+  DOCK_CAFE,
   DIG_REACH,
   GATE_SPOT,
   HEAPS,
@@ -45,7 +46,7 @@ describe('Gullmoor', () => {
     expect(tipPartAt(60, 60)).toBeNull();
   });
 
-  it('makes every piece of big scrap solid on its own tiles of the moor or the yard', () => {
+  it('makes every piece of big scrap solid on its own tiles of the moor or the yard, and nothing else there', () => {
     const owner = new Set<string>();
     expect(new Set(SCRAP.map((s) => s.kind))).toEqual(new Set(SCRAP_KINDS));
     for (const s of SCRAP) {
@@ -56,7 +57,8 @@ describe('Gullmoor', () => {
         owner.add(`${String(c)},${String(r)}`);
       }
     }
-    expect(CITY_MAP.rows.join('').split('S').length - 1).toBe(owner.size);
+    const solid = CITY_MAP.rows.flatMap((row, r) => Array.from(row, (t, c) => ({ t, c, r }))).filter(({ t, c, r }) => t === 'S' && districtAt({ x: c + 0.5, y: r + 0.5 })?.id === 'gullmoor');
+    expect(solid.length).toBe(owner.size);
   });
 
   it('opens the salvage shop onto the yard, on foot from the seafront', () => {
@@ -72,7 +74,8 @@ describe('Gullmoor', () => {
   });
 
   it('adds the shop without renumbering any other building', () => {
-    const others = CITY_BUILDINGS.filter((b) => b.seed !== SALVAGE_SHOP.seed).map((b) => b.seed);
+    const added: readonly number[] = [SALVAGE_SHOP.seed, DOCK_CAFE.seed];
+    const others = CITY_BUILDINGS.filter((b) => !added.includes(b.seed)).map((b) => b.seed);
     expect(others).toEqual(others.map((_, i) => i + 1));
     expect(Math.max(...others)).toBeLessThan(SALVAGE_SHOP.seed);
   });

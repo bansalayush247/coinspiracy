@@ -7,6 +7,7 @@ import { ART_SCALE, TILE_W } from '../game/iso.js';
 import { P, fan, prism } from '../game/isoShapes.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { solidOf } from '../game/solid.js';
+import { letters, lettersAspect } from './strokeFont.js';
 
 type G = Phaser.GameObjects.Graphics;
 type L3 = readonly [number, number, number];
@@ -243,6 +244,7 @@ class Draft {
     readonly heading: ShipHeading,
     readonly h: HullSpec,
     readonly wake: boolean,
+    readonly name = '',
   ) {
     const n = this.world(0, 1);
     this.near = n.x + n.y > 0 ? 1 : -1;
@@ -782,7 +784,17 @@ function fishing(rand: () => number): Design {
         });
       }
       d.over.push(() => {
-        for (const u of [-0.45, -0.1, 0.25]) {
+        // A named boat wears her name forward, where an unnamed one hangs another tyre.
+        if (d.name !== '') {
+          const high = 2.7;
+          const long = (high * lettersAspect(d.name)) / 39;
+          const ahead = d.world(1, 0).x > 0;
+          letters(d.g, d.name, (a, b) => {
+            const u = ahead ? 0.56 - long + a * long : 0.56 - a * long;
+            return d.at(u, d.near * halfBeam(hull, (u + l) / hull.length) * 1.015, fd * 0.46 + hull.sheer * Math.max(0, 2 * ((u + l) / hull.length) - 1) ** 2 * 0.6 + b * high);
+          }, 0.55, 0xf6f1e4);
+        }
+        for (const u of d.name === '' ? [-0.45, -0.1, 0.25] : [-0.6, -0.36]) {
           const p = d.at(u, d.near * halfBeam(hull, (u + l) / hull.length) * 1.01, fd * 0.55);
           d.g.fillStyle(SOOT, 1);
           d.g.fillEllipse(p.x, p.y, 4 * S, 4.6 * S);
@@ -808,11 +820,11 @@ export const SHIP_HULLS: Readonly<Record<ShipKind, { readonly length: number; re
 /**
  * Draws a ship of `kind` around its middle with its bow toward `heading`; `seed` picks its colours and variant,
  * so every screen paints the same ship the same way. `wake` paints a still wake; leave it off for a docked ship
- * or one whose live wake is drawn separately.
+ * or one whose live wake is drawn separately. A fishing boat heading east or west can wear a `name`, in capitals.
  */
-export function drawShip(g: G, kind: ShipKind, heading: ShipHeading, seed: number, wake = true): void {
+export function drawShip(g: G, kind: ShipKind, heading: ShipHeading, seed: number, wake = true, name = ''): void {
   const design = DESIGNS[kind](rng(seed * 7919 + 101));
-  const d = new Draft(g, heading, design.hull, wake);
+  const d = new Draft(g, heading, design.hull, wake, name);
   design.build(d);
   g.clear();
   d.paint();

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { tileAt, type CitadelMap } from '@byzantine-council/shared';
 import { P, fan, prism } from '../beach/beachArt.js';
+import { bridgeKindAt, type BridgeKind } from './bridgeKind.js';
 import { hex, jitter, type Ctx } from './groundPaint.js';
 import { ART_SCALE, TILE_H } from './iso.js';
 import { lit, shade } from './palette.js';
@@ -8,29 +9,11 @@ import { lit, shade } from './palette.js';
 type G = Phaser.GameObjects.Graphics;
 
 export type BridgeSide = 'n' | 's' | 'w' | 'e';
-export type BridgeKind = 'timber' | 'road';
 
 const WATER_LIKE = new Set(['~', '#']);
 const ROAD_TILES = new Set([':']);
 
 const isWater = (t: string): boolean => WATER_LIKE.has(t);
-
-/**
- * A bridge tile is a road bridge when `:` street tiles lie along the axis spanning across water;
- * otherwise it is a timber footbridge or pier.
- */
-export function bridgeKindAt(map: CitadelMap, c: number, r: number): BridgeKind {
-  const at = (cc: number, rr: number): string => tileAt(map, cc, rr);
-  for (let k = 1; k <= 4; k++) {
-    if (ROAD_TILES.has(at(c - k, r)) || ROAD_TILES.has(at(c + k, r))) {
-      if (isWater(at(c, r - 1)) || isWater(at(c, r + 1)) || at(c, r - 1) === '=' || at(c, r + 1) === '=') return 'road';
-    }
-    if (ROAD_TILES.has(at(c, r - k)) || ROAD_TILES.has(at(c, r + k))) {
-      if (isWater(at(c - 1, r)) || isWater(at(c + 1, r)) || at(c - 1, r) === '=' || at(c + 1, r) === '=') return 'road';
-    }
-  }
-  return 'timber';
-}
 
 /** Sides of a `=` tile that open onto water along the span (never blocking a walking entry or pier tip). */
 export function bridgeWaterSides(
@@ -313,7 +296,10 @@ function lampHood(g: G, x: number, y: number, half: number, z: number, tall: num
   }
 }
 
-/** Draws 3D bridge edge architecture: timber pilings in the water + wooden/rope rails or stone parapets. */
+/**
+ * Draws 3D bridge edge architecture: timber pilings in the water + wooden/rope rails or stone parapets. A timber rail
+ * ends at a post of its own at the ends named by `stops`.
+ */
 export function drawBridgeEdge(
   g: G,
   c: number,
@@ -321,6 +307,7 @@ export function drawBridgeEdge(
   side: BridgeSide,
   kind: BridgeKind,
   lantern: boolean | 'start' | 'end' | 'both',
+  stops: false | 'start' | 'end' | 'both' = false,
 ): void {
   const s = ART_SCALE;
   const along = (u: number, vOff = 0): [number, number] => {
@@ -421,8 +408,13 @@ export function drawBridgeEdge(
   prism(g, px - 0.052, py - 0.052, px + 0.052, py + 0.052, postH, 2.4, 0x9b6845, 0xc79263);
 
   // Horizontal wooden top rail & gentle catenary hemp rope across the tile span.
-  const [ax, ay] = along(0, 0.02);
-  const [bx, by] = along(1, 0.02);
+  const [ax, ay] = along(stops === 'start' || stops === 'both' ? 0.06 : 0, 0.02);
+  const [bx, by] = along(stops === 'end' || stops === 'both' ? 0.94 : 1, 0.02);
+  for (const [ex, ey, ends] of [[ax, ay, stops === 'start' || stops === 'both'], [bx, by, stops === 'end' || stops === 'both']] as const) {
+    if (!ends) continue;
+    prism(g, ex - 0.042, ey - 0.042, ex + 0.042, ey + 0.042, 0, 21, 0x86573a, 0xb07c52);
+    prism(g, ex - 0.052, ey - 0.052, ex + 0.052, ey + 0.052, 21, 2.4, 0x9b6845, 0xc79263);
+  }
   const topA = P(ax, ay, 19);
   const topB = P(bx, by, 19);
   g.lineStyle(3.2 * s, 0x734930, 1);
@@ -450,11 +442,13 @@ export function drawBridgeEdge(
   }
 }
 
-/** One side of a bridge or pier tile that has water beside it: what its railing is made of, and where it carries a lantern. */
+/** One side of a bridge or pier tile that has water beside it: what its railing is made of, and where it carries a lantern and ends. */
 export interface BridgeEdge {
   readonly side: BridgeSide;
   readonly kind: BridgeKind;
   readonly lantern: boolean | 'start' | 'end' | 'both';
+  /** The ends where the railing stops instead of running on along the next tile. */
+  readonly stops: false | 'start' | 'end' | 'both';
 }
 
 /** The railings a bridge or pier tile has, for `drawBridgeEdge`; `exclude` names sides something else already closes. */
@@ -472,9 +466,15 @@ export function bridgeEdges(map: CitadelMap, c: number, r: number, exclude?: (c:
     if (endDry) return 'end';
     return false;
   };
+  // Where the next tile along has no rail on this side, this one's stops.
+  const stopsAt = (side: BridgeSide): false | 'start' | 'end' | 'both' => {
+    const goesOn = (k: number): boolean => bridgeWaterSides(map, side === 'n' || side === 's' ? c + k : c, side === 'n' || side === 's' ? r : r + k, exclude).includes(side);
+    const [start, end] = [!goesOn(-1), !goesOn(1)];
+    return start && end ? 'both' : start ? 'start' : end ? 'end' : false;
+  };
   return sides.map((side) => {
     const ends = endKind(side);
-    return { side, kind, lantern: ends !== false && (kind === 'road' || (c + r) % 2 === 0) ? ends : false };
+    return { side, kind, lantern: ends !== false && (kind === 'road' || (c + r) % 2 === 0) ? ends : false, stops: stopsAt(side) };
   });
 }
 
@@ -488,9 +488,9 @@ export function addBridgePropsForTile(
   exclude?: (c: number, r: number, side: BridgeSide) => boolean,
   onAdd?: (g: G, depth: number, minX: number, maxX: number, minY: number, maxY: number) => void,
 ): void {
-  for (const { side, kind, lantern } of bridgeEdges(map, c, r, exclude)) {
+  for (const { side, kind, lantern, stops } of bridgeEdges(map, c, r, exclude)) {
     const g = new Phaser.GameObjects.Graphics(scene);
-    drawBridgeEdge(g, c, r, side, kind, lantern);
+    drawBridgeEdge(g, c, r, side, kind, lantern, stops);
     const depth = bridgeSideDepth(c, r, side);
     g.setDepth(depth);
     layer.add(g);

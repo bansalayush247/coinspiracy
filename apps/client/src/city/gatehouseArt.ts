@@ -5,7 +5,7 @@ import { rng } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { at, drum, fill, groundShadow, mound, rod, slab, tyre, type G, type Pt, type V3 } from './scrapShapes.js';
-import { letters } from './scrapyardArt.js';
+import { letters } from './strokeFont.js';
 
 const S = ART_SCALE;
 const GREEN = 0x4d8a68;

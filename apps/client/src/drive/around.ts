@@ -40,6 +40,10 @@ export interface ShipSeen {
   readonly x: number;
   readonly y: number;
   readonly heading: number;
+  /** How much larger than the ships out at sea she is drawn; as large if left out. */
+  readonly scale?: number;
+  /** The name painted on her bow, in capitals. */
+  readonly name?: string;
 }
 
 /** Coins somebody dropped in the street. */

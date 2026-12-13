@@ -2,13 +2,14 @@
 // grid, a river, the harbour basin and the Shallows islets. The server and every client build the same map.
 import type { Box } from '../isletMap.js';
 import type { CitadelMap, Vec2 } from '../map.js';
+import { APRON, CONTAINER_STACKS, COOP, DOCK_CAFE, DOCK_GEAR, DOCK_GROUND, LOOSE_CARGO, TERMINAL } from './docks.js';
 import { SALVAGE_SHOP, SCRAP, TIP_GROUND } from './gullmoor.js';
 
 export const CITY_WIDTH = 128;
 export const CITY_HEIGHT = 128;
 
 // Legend: # void edge, ~ sea or river, . pavement, : road, , park grass, d dirt, = bridge or pier (all walkable);
-// B building, T tree, L street lamp, C container or crates, M rubbish mound, S big scrap (all blocking).
+// B building, T tree, L street lamp, C container or crates, M rubbish mound, S big scrap or dock gear (all blocking).
 export const CITY_WALKABLE = Object.freeze(['.', ':', ',', 'd', '=']);
 
 export const DISTRICT_IDS = ['gullmoor', 'mint', 'heights', 'docks', 'council', 'signet', 'saltmarket', 'lowtide', 'shallows'] as const;
@@ -266,6 +267,16 @@ function build(): CityLayout {
   for (const { box } of SCRAP) fill(box, 'S');
   fill(SALVAGE_SHOP.box, 'B');
   buildings.push(Object.freeze({ kind: 'shop', district: 'gullmoor', box: SALVAGE_SHOP.box, height: SALVAGE_SHOP.height, seed: SALVAGE_SHOP.seed }));
+  // So are the Reef Docks: the yards' stacks in lanes, the fenced terminal and its apron, the co-op's gear and its café.
+  for (let r = DOCK_GROUND.r0; r <= DOCK_GROUND.r1; r++) for (let c = DOCK_GROUND.c0; c <= DOCK_GROUND.c1; c++) if (at(c, r) === 'C') set(c, r, '.');
+  fill(COOP, '.');
+  fill(APRON, 'S');
+  paint(TERMINAL, 'S');
+  for (const { box } of CONTAINER_STACKS) fill(box, 'C');
+  for (const { c, r } of LOOSE_CARGO) set(c, r, 'C');
+  for (const { box } of DOCK_GEAR) fill(box, 'S');
+  fill(DOCK_CAFE.box, 'B');
+  buildings.push(Object.freeze({ kind: 'shop', district: 'docks', box: DOCK_CAFE.box, height: DOCK_CAFE.height, seed: DOCK_CAFE.seed }));
   // Palms and crates on the Shallows islets.
   for (const b of CITY_SHALLOWS_ISLETS) for (let r = b.r0; r <= b.r1; r += 3) for (let c = b.c0; c <= b.c1; c += 4) if (at(c, r) === '.' && (c * 7 + r) % 3 === 0) set(c, r, 'T');
   // The void rim.

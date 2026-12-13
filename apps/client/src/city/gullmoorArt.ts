@@ -19,6 +19,10 @@ export interface TipPiece {
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
+  /** How far parts too thin to hide anyone, such as a mast, reach past that box, in world pixels. */
+  readonly spill?: number;
+  /** For a thing shaped like a box, where its back corner lies across the screen: its top falls away to either side of it. */
+  readonly peak?: number;
 }
 
 type DepthOf = (x: number, y: number) => number;

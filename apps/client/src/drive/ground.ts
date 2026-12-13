@@ -2,11 +2,12 @@
 // few at a time as the car comes near, the sharpest under its bonnet. Every spot shows the best picture that is ready, so
 // nothing is ever missing.
 import { CITY_HEIGHT, CITY_WIDTH, tipPartAt } from '@byzantine-council/shared/city';
+import { dockFloorAt } from '../city/docksGround.js';
 import { parkGround, seaLayer } from '../city/cityArt.js';
 import { isShallowsBeach } from '../city/cityBeach.js';
 import { inlandSandOpacity, isSeafrontDeck } from '../city/citySeafront.js';
 import type { Ctx } from '../game/groundPaint.js';
-import { dryQuarters, isDeck, isStreet, isWet, onRoadLine, tileAt } from './groundLevels.js';
+import { dryQuarters, isDeck, isMole, isRoadBridge, isStreet, isWet, tileAt } from './groundLevels.js';
 import { GroundPainter } from './groundPicture.js';
 import { GROUND_GRADES, distance, wanted, type Grade, type Square } from './groundReach.js';
 import { groundMesh } from './groundShape.js';
@@ -53,9 +54,10 @@ function easel(side: number): Easel {
 
 function kindAt(c: number, r: number): number {
   if (isWet(c, r)) return GROUND_KINDS.water;
-  if (isDeck(c, r)) return onRoadLine(c, r) ? GROUND_KINDS.asphalt : GROUND_KINDS.planks;
+  if (isDeck(c, r)) return isMole(c, r) ? GROUND_KINDS.concrete : isRoadBridge(c, r) ? GROUND_KINDS.asphalt : GROUND_KINDS.planks;
   if (isShallowsBeach(c, r) || isSeafrontDeck(c, r)) return GROUND_KINDS.sand;
   if (isStreet(c, r)) return GROUND_KINDS.asphalt;
+  if (dockFloorAt(c, r)) return GROUND_KINDS.concrete;
   // Where sand drifts in from the beach its grain goes first: fine specks look right on turf, blades on sand do not.
   if ([[0, 0], [1, 0], [0, 1], [1, 1]].some(([dx = 0, dy = 0]) => inlandSandOpacity(c + dx, r + dy) > 0.4)) return GROUND_KINDS.sand;
   const tip = tipPartAt(c, r);
