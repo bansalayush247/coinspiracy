@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import type { Vec2 } from '@byzantine-council/shared';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_LANES, COLLISION_TUNING, SHIP_ROUTES, boxesOverlap, greenFor, lanePoint, type CarPose, type GroundBox, type Lane, type ShipRoute } from '@byzantine-council/shared/city';
+import type { CarSeen, ShipSeen } from '../drive/around.js';
 import { ART_SCALE, worldToScreen } from '../game/iso.js';
 import { CAR_PAINTS, carHalfLength, carHalfWidth, drawModernCar, type CarStyle } from './carArt.js';
 import { SHIP_HULLS, drawShip, type ShipHeading } from './shipArt.js';
@@ -133,6 +134,15 @@ export class Traffic {
     }
   }
 
+  /** Adds every car and ship to the lists for the view from the driver's seat, on this screen or not. */
+  seen(cars: CarSeen[], ships: ShipSeen[]): void {
+    for (const car of this.#cars) {
+      const alpha = Math.min(1, Math.min(Math.abs(car.s - car.lane.from), Math.abs(car.lane.to - car.s)) / FADE, car.shown);
+      if (alpha > 0) cars.push({ ...lanePoint(car.lane, car.s), heading: laneHeading(car.lane), color: car.color, style: car.style, occupied: false, alpha });
+    }
+    for (const { route, seed, pos, heading } of this.#ships) ships.push({ kind: route.kind, seed, x: pos.x, y: pos.y, heading: SHIP_TURN[heading ?? 'e'] });
+  }
+
   // For browser tests: where the ships are and how many cars are on screen.
   snapshot(): { ships: { kind: string; x: number; y: number; shown: boolean }[]; carsShown: number; carsMoving: number } {
     return {
@@ -251,6 +261,8 @@ export class Traffic {
     }
   }
 }
+
+const SHIP_TURN: Readonly<Record<ShipHeading, number>> = { e: 0, s: Math.PI / 2, w: Math.PI, n: -Math.PI / 2 };
 
 // A traffic car's body at `s` along its lane, grown by `margin` all round.
 const laneBox = (car: Car, s: number, margin: number): GroundBox => {

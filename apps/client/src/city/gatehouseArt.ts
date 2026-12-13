@@ -23,9 +23,6 @@ export interface LotPart {
 /** The top of the chimney on Mags' cabin, where its smoke starts. */
 export const cabinChimney = ({ c0, r0 }: Box): V3 => [c0 + 2.8, r0 + 7.07, 2.6];
 
-/** Where Mags' cabin stands on the lot, in tiles. */
-export const cabinBox = ({ c0, r0 }: Box): Box => ({ c0: c0 + 2, r0: r0 + 6, c1: c0 + 5, r1: r0 + 8 });
-
 /** Good footing for a gull round the lot, in tiles, and which part of it each is on. */
 export const gatehouseLookouts = ({ c0, r0, r1 }: Box): readonly (readonly [spot: V3, part: number])[] => [
   [[c0 + 3.6, r0 + 7.57, 2.05], 4], [[c0 + 5.5, r0 + 7.57, 2.05], 4], [[c0 + 7.2, r1 + 0.9, 2.38], 6], [[c0 + 8.3, r1 + 0.9, 2.38], 6], [[c0 + 0.1, r1 + 0.9, 0.88], 6],

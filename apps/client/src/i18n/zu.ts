@@ -792,7 +792,7 @@ export const zu: Messages = {
   'city.getOut': 'Phuma',
   'city.vaultSafe': 'I-vault ye-Mint. Izinhlamvu zemali ezingaphakathi azikwazi ukushaywa ziphume kuwe.',
   'city.vaultEmpty': 'I-vault ye-Mint. Letha izinhlamvu zemali ezivela emigwaqweni enodlame ukuze ziphephe lapha.',
-  'city.driving': 'Uyashayela. W noma ↑ ukuze uhambe, S noma ↓ ukuze ubhulekhe futhi uhlehle, A/D noma ←/→ ukuze ujikise; ku-stick, khomba lapho uya khona. E ukuze uphume.',
+  'city.driving': 'Uyashayela. W noma ↑ ukuze uhambe, S noma ↓ ukuze ubhulekhe futhi uhlehle, A/D noma ←/→ ukuze ujikise; ku-stick, phushela phezulu ukuze uhambe naseceleni ukuze ujikise. E ukuze uphume.',
   'city.viewDriver': 'Ukubuka komshayeli',
   'city.viewCity': 'Ukubuka kwedolobha',
   'city.horn': 'Uphondo',

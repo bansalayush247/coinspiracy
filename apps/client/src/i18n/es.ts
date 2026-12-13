@@ -792,7 +792,7 @@ export const es: Messages = {
   'city.getOut': 'Bajar',
   'city.vaultSafe': 'La bóveda del Mint Hall. Las monedas que guardes aquí no te las pueden quitar a golpes.',
   'city.vaultEmpty': 'La bóveda del Mint Hall. Trae monedas de las calles peligrosas para guardarlas seguras aquí.',
-  'city.driving': 'Manejando. W o ↑ para acelerar, S o ↓ para frenar y retroceder, A/D o ←/→ para girar; con el joystick, apunta hacia donde ir. E para bajarte.',
+  'city.driving': 'Manejando. W o ↑ para acelerar, S o ↓ para frenar y retroceder, A/D o ←/→ para girar; con el joystick, empuja hacia arriba para avanzar y hacia los lados para girar. E para bajarte.',
   'city.viewDriver': 'Vista del conductor',
   'city.viewCity': 'Vista de la ciudad',
   'city.horn': 'Bocina',

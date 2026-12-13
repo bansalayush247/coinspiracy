@@ -1,7 +1,7 @@
 // Runs a visit to Port Concord: the city room, the HUD, the minimap and district arrivals.
 import { Callbacks } from '@colyseus/sdk';
 import { cssColor, shade } from '../game/palette.js';
-import { renderDriverView } from './driverView.js';
+import { CarView } from './carView.js';
 import { tipGroundColor } from './gullmoorGround.js';
 import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, shopTradeOf, spotAt, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
@@ -19,7 +19,6 @@ import { el, h } from '../ui/dom.js';
 import { FerryButton, markFerryOnMinimap } from '../ferry/ferryDock.js';
 import type { FerryLook } from '../ferry/FerryScene.js';
 import { formatNumber, onLocaleChange, t, type PlainKey } from '../i18n/index.js';
-import { quality } from '../game/quality.js';
 import type { CityScene } from './CityScene.js';
 import { boardNotices, boardOf, shelfBooks } from './reading.js';
 import { openFriendChat } from './friends.js';
@@ -133,9 +132,7 @@ export class CityController {
   readonly #driveHornBtn = el('city-drive-horn', HTMLButtonElement);
   readonly #driveLightsBtn = el('city-drive-lights', HTMLButtonElement);
   readonly #driveRadioBtn = el('city-drive-radio', HTMLButtonElement);
-  readonly #cockpit = el('city-cockpit', HTMLDivElement);
-  readonly #driverCanvas = el('city-driver-canvas', HTMLCanvasElement);
-  readonly #mirrorDir = el('city-mirror-dir', HTMLElement);
+  readonly #carView: CarView;
   #headlights = false;
   #radioIdx = 0;
   readonly #deposit = el('city-deposit', HTMLButtonElement);
@@ -184,6 +181,17 @@ export class CityController {
     private readonly scene: CityScene,
     private readonly input: PlayerInput,
   ) {
+    this.#carView = new CarView(
+      scene,
+      () => ({ headlights: this.#headlights, radio: this.#radioIdx !== 0 }),
+      (shown) => {
+        this.#hud.classList.toggle('at-wheel', shown);
+        input.atWheel = shown;
+      },
+      () => {
+        if (scene.driveView === 'driver') this.#toggleDriveView();
+      },
+    );
     paintMinimap(el('city-minimap', HTMLCanvasElement));
     markFerryOnMinimap(el('city-minimap', HTMLCanvasElement));
     el('city-leave', HTMLButtonElement).addEventListener('click', () => {
@@ -421,6 +429,7 @@ export class CityController {
     this.#deposit.disabled = false;
     this.#atVault = false;
     this.#setDriving(false);
+    this.#carView.close();
     this.#ride.hidden = true;
     this.#door.hidden = true;
     this.#use.hidden = true;
@@ -442,47 +451,14 @@ export class CityController {
     const room = this.#room;
     const pos = this.scene.predictedPosition();
     if (room === null || pos === null) return;
-    const carInfo = this.#inCar ? this.scene.myCarInfo() : null;
-    audio.setEngine(carInfo?.speed ?? null);
-    if (carInfo !== null) {
-      const { speed, heading } = carInfo;
+    const driven = this.#inCar ? this.scene.driven : null;
+    audio.setEngine(driven?.speed ?? null);
+    if (driven !== null) {
+      const { speed } = driven;
       this.#driveGear.textContent = speed > 0.15 ? 'D' : speed < -0.15 ? 'R' : 'P';
       this.#driveSpeed.textContent = `${String(Math.round(Math.abs(speed) * 7))} km/h`;
       const steer = this.input.pedals()?.steer ?? 0;
       this.#driveWheel.style.transform = `rotate(${String(Math.round(steer * 38))}deg)`;
-      const dirs = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'] as const;
-      const idx = ((Math.round((heading * 4) / Math.PI) % 8) + 8) % 8;
-      this.#mirrorDir.textContent = dirs[idx] ?? 'N';
-      const showDriver = this.scene.driveView === 'driver';
-      this.#cockpit.hidden = !showDriver;
-      if (showDriver) {
-        // Laid out at 65% of the window, as designed, but painted at the screen's own resolution so it stays sharp.
-        const w = Math.max(320, Math.floor(window.innerWidth * 0.65));
-        const h = Math.max(200, Math.floor(window.innerHeight * 0.65));
-        const sharp = quality.current === 'low' ? 1 : Math.min(2.4, (window.innerWidth / w) * Math.min(window.devicePixelRatio || 1, 1.5));
-        const bw = Math.round(w * sharp);
-        const bh = Math.round(h * sharp);
-        if (this.#driverCanvas.width !== bw || this.#driverCanvas.height !== bh) {
-          this.#driverCanvas.width = bw;
-          this.#driverCanvas.height = bh;
-        }
-        const ctx = this.#driverCanvas.getContext('2d');
-        if (ctx !== null) {
-          ctx.setTransform(bw / w, 0, 0, bh / h, 0, 0);
-          renderDriverView(ctx, w, h, {
-            x: carInfo.x,
-            y: carInfo.y,
-            heading: carInfo.heading,
-            speed,
-            steer,
-            carColor: carInfo.color,
-            cars: carInfo.cars,
-            people: this.scene.others(),
-            headlights: this.#headlights,
-            time: performance.now(),
-          });
-        }
-      }
     }
     const near = this.scene.others().filter((o) => !o.npc).length;
     const total = room.state.population;
@@ -524,7 +500,7 @@ export class CityController {
     }
     this.#deposit.hidden = !vaultHere || this.#coins === 0;
     this.#ferry.update(pos, this.scene.inside === 0 && !this.scene.meDown && !this.#inCar);
-    drawDots(this.#dots, pos, this.scene.others(), carInfo?.heading ?? null);
+    drawDots(this.#dots, pos, this.scene.others(), driven?.heading ?? null);
   }
 
   // Inside, the HUD names the building and its district; back out, it goes back to naming the district on the street.
@@ -965,9 +941,9 @@ export class CityController {
     if (on === this.#inCar) return;
     this.#inCar = on;
     this.#driveHud.hidden = !on;
-    this.#cockpit.hidden = !on || this.scene.driveView !== 'driver';
-    this.#updateDriveViewLabel();
     this.scene.driving = on;
+    this.#carView.wanted = on && this.scene.driveView === 'driver';
+    this.#updateDriveViewLabel();
     if (!on) {
       audio.setEngine(null);
       if (this.#radioIdx !== 0) {
@@ -984,8 +960,7 @@ export class CityController {
 
   #toggleDriveView(): void {
     if (!this.#inCar) return;
-    this.scene.toggleDriveView();
-    this.#cockpit.hidden = this.scene.driveView !== 'driver';
+    this.#carView.wanted = this.scene.toggleDriveView() === 'driver';
     this.#updateDriveViewLabel();
   }
 

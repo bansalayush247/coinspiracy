@@ -792,7 +792,7 @@ export const sw: Messages = {
   'city.getOut': 'Shuka',
   'city.vaultSafe': 'Hazina ya Mint. Sarafu zilizomo ndani haziwezi kuporwa kwa ngumi.',
   'city.vaultEmpty': 'Hazina ya Mint. Leta sarafu kutoka mitaa hatari uzihifadhi salama hapa.',
-  'city.driving': 'Unaendesha. W au ↑ kuongeza mwendo, S au ↓ kufunga breki na kurudi nyuma, A/D au ←/→ kugeuza usukani; kwenye kijiti, elekeza unakotaka kwenda. E kushuka.',
+  'city.driving': 'Unaendesha. W au ↑ kuongeza mwendo, S au ↓ kufunga breki na kurudi nyuma, A/D au ←/→ kugeuza usukani; kwenye kijiti, sukuma juu kwenda mbele na pembeni kugeuza usukani. E kushuka.',
   'city.viewDriver': 'Mwonekano wa dereva',
   'city.viewCity': 'Mwonekano wa jiji',
   'city.horn': 'Honi',

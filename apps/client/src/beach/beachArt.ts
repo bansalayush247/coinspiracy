@@ -8,6 +8,7 @@ import { BEACH_LANDMARKS, BEACH_MAP, HOME_HUT, SHOP_BOOTHS } from '@byzantine-co
 import { addBridgePropsForTile, bridgeKindAt, paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
 import { hex, jitter, paintCliffs, paintPlanks, rng, softPatch, type Ctx } from '../game/groundPaint.js';
 import { ART_SCALE, TILE_H, TILE_W, mapScreenBounds } from '../game/iso.js';
+import { P, fan, prism } from '../game/isoShapes.js';
 import { lit, mix, seatColors, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
 import { drawGuardian } from '../game/guardianArt.js';
@@ -27,30 +28,12 @@ export const BEACH_GROUND = 'beach-ground';
 const PAD_TOP = 40;
 const PAD_BOTTOM = 260;
 export { BEACH_SEA } from '../game/shorePaint.js';
+export { P, fan, prism };
 
 type G = Phaser.GameObjects.Graphics;
 interface Pt {
   readonly x: number;
   readonly y: number;
-}
-export function P(x: number, y: number, z = 0): Pt {
-  return { x: (x - y) * (TILE_W / 2), y: (x + y) * (TILE_H / 2) - z * ART_SCALE };
-}
-export function fan(g: G, color: number, pts: readonly Pt[], alpha = 1): void {
-  const [a] = pts;
-  if (a === undefined) return;
-  g.fillStyle(color, alpha);
-  for (let i = 1; i < pts.length - 1; i++) {
-    const b = pts[i];
-    const c = pts[i + 1];
-    if (b !== undefined && c !== undefined) g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
-  }
-}
-export function prism(g: G, x0: number, y0: number, x1: number, y1: number, z0: number, h: number, col: number, top?: number): void {
-  const z1 = z0 + h;
-  fan(g, lit(col, 0.05), [P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)]);
-  fan(g, shade(col), [P(x1, y1, z0), P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1)]);
-  fan(g, top ?? lit(col, 0.3), [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)]);
 }
 
 // How the painter shades a map: water depth per tile (0 shallow, 1 deep) and shadow-casting heights.
@@ -762,7 +745,8 @@ function drawBoothFront(g: G, c: number, r: number, color: number, shop: BeachSh
   }
 }
 
-function palmRand(seed: number, k: number): number {
+/** The `k`th of the fixed random numbers a palm's seed gives it, from 0 to 1. */
+export function palmRand(seed: number, k: number): number {
   const x = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
   return x - Math.floor(x);
 }
@@ -1039,6 +1023,7 @@ export function drawUmbrella(g: G, c: number, r: number, color: number): void {
     g.lineBetween(top.x, top.y, r0.x, r0.y);
   }
   // Wooden finial cap on top.
+  const cap = P(c + 0.5, r + 0.5, 73.5);
   g.fillStyle(0x9b6d46, 1);
-  g.fillCircle(top.x, top.y - 1.5 * s, 2.5 * s);
+  g.fillCircle(cap.x, cap.y, 2.5 * s);
 }

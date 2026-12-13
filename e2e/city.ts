@@ -451,6 +451,15 @@ async function main(): Promise<void> {
       await rook.keyboard.press('e');
       await rook.waitForFunction(() => document.getElementById('city-ride')?.textContent.startsWith('Get out') === true, undefined, { timeout: 5_000 }).catch(() => undefined);
       check(walker.car === parked.id, 'pressing E gets into the car');
+      const seat = rook.locator('#city-cockpit');
+      const opens = (): Promise<boolean> => seat.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false);
+      check(await opens(), 'the view from the driver’s seat opens over the city');
+      const sharp = await rook.evaluate(() => ['city-driver-canvas', 'city-cabin-canvas'].map((id) => (document.getElementById(id) as HTMLCanvasElement).width / window.innerWidth));
+      check(sharp.every((k) => k >= 0.75), `it is drawn at the screen’s own sharpness (${sharp.map((k) => k.toFixed(2)).join(' and ')} pixels to each)`);
+      await rook.keyboard.press('v');
+      check(await seat.waitFor({ state: 'hidden', timeout: 5_000 }).then(() => true).catch(() => false), 'V looks down on the city again');
+      await rook.keyboard.press('v');
+      check(await opens(), 'and V goes back to the driver’s seat');
       const from = { x: walker.x, y: walker.y };
       await rook.keyboard.down('ArrowUp');
       await rook.waitForTimeout(1400);
@@ -463,6 +472,7 @@ async function main(): Promise<void> {
       await rook.keyboard.press('e');
       await rook.waitForTimeout(400);
       check(walker.car === '', 'pressing E again gets out');
+      check(await seat.isHidden(), 'and leaves the driver’s seat behind');
       walker.x = 61.5;
       walker.y = 96.5;
       await rook.waitForTimeout(1200);

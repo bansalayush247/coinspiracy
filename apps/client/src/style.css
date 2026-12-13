@@ -1794,11 +1794,19 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 .city-drive-hint { font-size: var(--fs-sm); color: var(--c-cream-muted); white-space: nowrap; opacity: 0.85; }
 .city-cockpit { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
 .city-driver-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* The compass tape on the windscreen already shows the heading, so the mirror label would only repeat it. */
-.city-cockpit-mirror { display: none; }
 @media (prefers-reduced-motion: reduce) { .city-drive-wheel { transition: none; } }
 @media (max-width: 1080px) { .city-drive-hint { display: none; } }
 @media (pointer: coarse) { .city-drive-view small, .city-drive-hint { display: none; } }
 @media (max-width: 760px) {
   .city-drive { bottom: calc(var(--inset-b) + var(--hud-btn) + var(--hud-gap)); flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - var(--inset-l) - var(--inset-r)); border-radius: var(--r-xl); padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); }
+}
+/* At the wheel the dashboard shows the speed, the map and the district, so only the buttons stay, clear of the dials. */
+.city-hud.at-wheel > .city-top, .city-hud.at-wheel > .city-punch { visibility: hidden; }
+.at-wheel .city-drive-wheel, .at-wheel .city-drive-gear, .at-wheel .city-drive-speed { display: none; }
+.at-wheel > .city-drive { left: calc(var(--inset-l) + var(--hud-btn) + var(--hud-gap)); bottom: var(--inset-b); transform: none; flex-wrap: nowrap; max-width: none; }
+.at-wheel > .city-ride { bottom: calc(var(--inset-b) + var(--hud-btn) + var(--hud-gap)); }
+@media (pointer: fine) { .at-wheel > .city-ride { visibility: hidden; } }
+@media (max-width: 760px) and (orientation: portrait) {
+  .at-wheel > .city-drive { left: 50%; bottom: calc(var(--inset-b) + var(--hud-btn) + var(--hud-gap)); transform: translateX(-50%); flex-wrap: wrap; max-width: calc(100% - var(--inset-l) - var(--inset-r)); }
+  .at-wheel > .city-ride { bottom: calc(var(--inset-b) + 2 * var(--hud-btn) + 2 * var(--hud-gap) + 2 * var(--sp-2)); }
 }

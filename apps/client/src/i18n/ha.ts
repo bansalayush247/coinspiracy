@@ -792,7 +792,7 @@ export const ha: Messages = {
   'city.getOut': 'Fita',
   'city.vaultSafe': 'Taskar Mint. Kuɗin da ke ciki ba za a iya naushe su daga gare ka ba.',
   'city.vaultEmpty': 'Taskar Mint. Kawo tsabar kuɗi daga tituna masu haɗari don ka ajiye su lafiya a nan.',
-  'city.driving': 'Kana tuƙi. W ko ↑ don gudu, S ko ↓ don taka birki da ja da baya, A/D ko ←/→ don juyawa; a sandar sarrafawa, nuna inda za ka. E don sauka.',
+  'city.driving': 'Kana tuƙi. W ko ↑ don gudu, S ko ↓ don taka birki da ja da baya, A/D ko ←/→ don juyawa; a sandar sarrafawa, tura sama don tafiya, gefe don juyawa. E don sauka.',
   'city.viewDriver': 'Ganin direba',
   'city.viewCity': 'Ganin birni',
   'city.horn': 'Ƙaho',

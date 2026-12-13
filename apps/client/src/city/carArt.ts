@@ -3,8 +3,8 @@
 // and driven cars stay inside the body the server collides with; only ambient buses are longer.
 import type Phaser from 'phaser';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH } from '@byzantine-council/shared/city';
-import { P, fan } from '../beach/beachArt.js';
 import { ART_SCALE, TILE_W } from '../game/iso.js';
+import { P, fan } from '../game/isoShapes.js';
 import { lit, mix, shade } from '../game/palette.js';
 
 type G = Phaser.GameObjects.Graphics;

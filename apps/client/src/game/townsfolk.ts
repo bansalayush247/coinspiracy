@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import type { CitadelMap, Vec2 } from '@byzantine-council/shared';
 import { findPath } from '@byzantine-council/shared/pathfinding';
+import type { PersonSeen } from '../drive/around.js';
 import { EVERYDAY_COSTUMES, drawCostume, type Costume } from './costumes.js';
 import { drawGuardian, type Wear } from './guardianArt.js';
 import { ART_SCALE, isoDepth, worldToScreen } from './iso.js';
@@ -60,6 +61,12 @@ export class Townsfolk {
   // Adds where the walkers are to `out`, so traffic can stop for them.
   collectPositions(out: Vec2[]): void {
     if (this.#visible) for (const w of this.#walkers) out.push(w.pos);
+  }
+
+  /** Adds every walker to the list for the view from the driver's seat. */
+  seen(out: PersonSeen[]): void {
+    if (!this.#visible) return;
+    for (const w of this.#walkers) out.push({ who: w, x: w.pos.x, y: w.pos.y, look: { robe: seatColors(w.seat), wear: w.wear, costume: w.costume }, hop: 0, down: false, name: null, accent: '' });
   }
 
   // Hides the walkers a viewer cannot see, such as those behind a building.

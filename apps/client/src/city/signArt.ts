@@ -6,7 +6,8 @@ import { sceneDpr } from '../game/hidpi.js';
 import { TILE_H, TILE_W } from '../game/iso.js';
 import { buildingFront } from './cityArt.js';
 
-type Door = (typeof BUILDING_DOORS)[number];
+/** A building's entrance, which its sign belongs to. */
+export type Door = (typeof BUILDING_DOORS)[number];
 type Ctx = CanvasRenderingContext2D;
 type Paint = (ctx: Ctx, w: number, h: number) => void;
 
@@ -66,19 +67,23 @@ interface Pt3 {
   readonly z: number;
 }
 
-interface Face {
+/** One board of a sign: flat on the front wall, or hanging out from it. `at` is its top corner; tiles, and art pixels up. */
+export interface Face {
   readonly kind: 'south' | 'blade';
   readonly at: Pt3;
+  /** How long and how tall it is, in tiles and in art pixels, and how thick in tiles. */
   readonly w: number;
   readonly h: number;
   readonly t: number;
   readonly edgeH?: number;
   readonly edge: string;
   readonly shadow: boolean;
+  /** Paints it on a canvas `w` tiles of 64 pixels wide and `h` art pixels of 2 tall. */
   readonly paint: Paint;
 }
 
-interface Plan {
+/** A whole sign: its boards, and whatever else it hangs by. */
+export interface Plan {
   readonly faces: readonly Face[];
   readonly extra?: (ctx: Ctx, pt: (x: number, y: number, z: number) => { x: number; y: number }) => void;
   readonly extraPts?: readonly Pt3[];
@@ -125,8 +130,8 @@ export function makeSign(scene: Phaser.Scene, door: Door): Phaser.GameObjects.Im
   return img;
 }
 
-// The boards, iron and cords that make up one building's sign, placed on its front face.
-function planFor(door: Door): Plan {
+/** The boards, iron and cords that make up one building's sign, placed on its front face. */
+export function planFor(door: Door): Plan {
   const b = door.building;
   const name = buildingName(b.seed);
   const x0 = b.box.c0 + 0.05;

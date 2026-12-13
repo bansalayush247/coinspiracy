@@ -792,7 +792,7 @@ export const en = {
   'city.getOut': 'Get out',
   'city.vaultSafe': 'The Mint vault. Coins inside can’t be punched out of you.',
   'city.vaultEmpty': 'The Mint vault. Bring coins from the rough streets to keep them safe here.',
-  'city.driving': 'Driving. W or ↑ for gas, S or ↓ to brake and reverse, A/D or ←/→ to steer; on the stick, point where to go. E to get out.',
+  'city.driving': 'Driving. W or ↑ for gas, S or ↓ to brake and reverse, A/D or ←/→ to steer; on the stick, push up to go and sideways to steer. E to get out.',
   'city.viewDriver': 'Driver view',
   'city.viewCity': 'City view',
   'city.horn': 'Horn',

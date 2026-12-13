@@ -2,10 +2,11 @@
 // a soft shadow on the water, a bow wave and a foam wake. Each ship's seed picks its colours and its variant.
 import type Phaser from 'phaser';
 import type { ShipKind } from '@byzantine-council/shared/city';
-import { P, fan, prism } from '../beach/beachArt.js';
 import { rng } from '../game/groundPaint.js';
 import { ART_SCALE, TILE_W } from '../game/iso.js';
+import { P, fan, prism } from '../game/isoShapes.js';
 import { lit, mix, shade } from '../game/palette.js';
+import { solidOf } from '../game/solid.js';
 
 type G = Phaser.GameObjects.Graphics;
 type L3 = readonly [number, number, number];
@@ -76,6 +77,8 @@ const WATER = 0x2f86b5;
 const WATER_SHADOW = 0x0b2238;
 const GLASS = 0x26374d;
 const GLASS_LIT = 0x46698c;
+/** The paints ships' windows are drawn in: in shade and in light. */
+export const SHIP_GLASS = [GLASS, GLASS_LIT] as const;
 const GLINT = 0xc4e4f4;
 const SOOT = 0x1d1b22;
 const ROPE = 0x3b3530;
@@ -268,6 +271,8 @@ class Draft {
 
   // How a face whose outward normal is (nu, nv) in the ship's frame is lit.
   light(nu: number, nv: number): number {
+    // A ship seen from every side is drawn four times, so no side may carry the light of one heading.
+    if (solidOf(this.g) !== null) return 0.45;
     const n = this.world(nu, nv);
     return sunOn(n.x, n.y);
   }

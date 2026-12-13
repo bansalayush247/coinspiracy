@@ -6,6 +6,7 @@ import { P } from '../beach/beachArt.js';
 import { rng } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
+import { solidOf } from '../game/solid.js';
 import { addModernCar } from './carArt.js';
 import { ROUND, TALL, at, drum, fill, groundShadow, mound, rod, slab, toned, tyre, type FaceBrush, type G, type Pt, type V3 } from './scrapShapes.js';
 
@@ -552,7 +553,9 @@ export function drawTurbineTower(g: G, c: number, r: number): void {
     const a = Math.PI - (i / steps) * Math.PI;
     return { x: p.x + Math.cos(a) * rad, y: p.y + (Math.sin(a) * rad) / 2 };
   };
-  for (let i = 0; i < steps; i++) {
+  const solid = solidOf(g);
+  if (solid !== null) solid.drum(x, y, 0.07 * TALL, (TURBINE.height - 0.07) * TALL, 0.16, 0.08, 0xe9ebe9, null);
+  else for (let i = 0; i < steps; i++) {
     const a = Math.PI - ((i + 0.5) / steps) * Math.PI;
     const [cs, sn] = [Math.cos(a) * Math.SQRT1_2, Math.sin(a) * Math.SQRT1_2];
     fill(g, toned(0xe9ebe9, [cs + sn, sn - cs, 0]), [ring(0, i), ring(0, i + 1), ring(1, i + 1), ring(1, i)]);
@@ -567,9 +570,11 @@ export function drawTurbineTower(g: G, c: number, r: number): void {
     }
     g.strokePath();
   }
-  const door = at(x - 0.02, y + 0.14, 0.09);
-  g.fillStyle(0x59636d, 1);
-  g.fillRoundedRect(door.x - 4.4 * S, door.y - 17 * S, 8.8 * S, 17 * S, { tl: 4 * S, tr: 4 * S, bl: 0, br: 0 });
+  // The door bends round the tower's south side.
+  for (const way of [-0.28, 0, 0.28]) {
+    const edge = (turn: number, z: number): Pt => at(x + Math.sin(way + turn) * 0.164, y + Math.cos(way + turn) * 0.164, z);
+    fill(g, 0x59636d, [edge(-0.14, 0.09), edge(0.14, 0.09), edge(0.14, way > 0 ? 0.41 : 0.46), edge(-0.14, way < 0 ? 0.41 : 0.46)]);
+  }
   slab(g, { at: [x - Math.cos(TURBINE.yaw) * 0.1, y - Math.sin(TURBINE.yaw) * 0.1, TURBINE.height], size: [0.82, 0.28, 0.28], yaw: TURBINE.yaw }, 0xeef0ee, ({ side, quad }) => {
     if (side !== 'top') quad(0.1, 0.12, 0.9, 0.22, 0x5b8fca);
   });

@@ -1,9 +1,12 @@
 // Small solids for Gullmoor's scrap: boxes that can lie at any angle, drums, tyres, rods and faceted mounds. All measured
 // in tiles, heights too, and shaded by which way each face looks, like the city's buildings.
 import type Phaser from 'phaser';
-import { P } from '../beach/beachArt.js';
-import { ART_SCALE, TILE_W } from '../game/iso.js';
+import { ART_SCALE, TALL, TILE_W } from '../game/iso.js';
+import { P } from '../game/isoShapes.js';
 import { lit, shade } from '../game/palette.js';
+import { solidOf } from '../game/solid.js';
+
+export { TALL };
 
 export type G = Phaser.GameObjects.Graphics;
 
@@ -16,8 +19,6 @@ export interface Pt {
 /** A point or direction in tiles: east, south and up. */
 export type V3 = readonly [number, number, number];
 
-/** Art pixels a height of one tile takes, so a solid keeps its proportions however it lies. */
-export const TALL = ((TILE_W / 2) * Math.SQRT2 * Math.cos(Math.PI / 6)) / ART_SCALE;
 /** Screen pixels a flat circle one tile in radius reaches to either side. */
 export const ROUND = (TILE_W / 2) * Math.SQRT2;
 
@@ -39,6 +40,11 @@ export function toned(color: number, n: V3): number {
 
 /** Fills a convex outline. */
 export function fill(g: G, color: number, pts: readonly Pt[], alpha = 1): void {
+  const solid = solidOf(g);
+  if (solid !== null) {
+    solid.face(color, pts, alpha);
+    return;
+  }
   const [a] = pts;
   if (a === undefined) return;
   g.fillStyle(color, alpha);
@@ -94,7 +100,7 @@ export function slab(g: G, { at: base, size, yaw = 0, pitch = 0, roll = 0 }: Sla
     ['top', turn([0, 0, 1]), corner(-1, 1, 1), ex, ey, 1],
   ] as const;
   for (const [side, n, origin, across, up, dir] of faces) {
-    if (dot(n, EYE) <= 0.002) continue;
+    if (solidOf(g) === null && dot(n, EYE) <= 0.002) continue;
     const rise = side === 'top' ? -1 : 1;
     const put = (u: number, v: number): Pt => spot(add(add(origin, across, u * dir), up, v * rise));
     const quad = (u0: number, v0: number, u1: number, v1: number, c: number, alpha = 1): void => {
@@ -114,6 +120,11 @@ export function slab(g: G, { at: base, size, yaw = 0, pitch = 0, roll = 0 }: Sla
 
 /** An upright drum standing at `x`, `y` and height `z`. */
 export function drum(g: G, x: number, y: number, z: number, radius: number, height: number, color: number, lid = color): void {
+  const solid = solidOf(g);
+  if (solid !== null) {
+    solid.drum(x, y, z * TALL, height * TALL, radius, radius, color, lit(lid, 0.3));
+    return;
+  }
   const edge = (a: number, h: number): Pt => {
     const c = at(x, y, h);
     return { x: c.x + Math.cos(a) * radius * ROUND, y: c.y + (Math.sin(a) * radius * ROUND) / 2 };
@@ -145,6 +156,14 @@ export function tyre(g: G, c: V3, radius: number, lean = 0, yaw = 0, color = 0x3
     return spot(add(add(add(c, across, Math.cos(a) * r), up, Math.sin(a) * r), axle, k * out));
   });
   for (let i = 0; i <= 4; i++) fill(g, shade(color, 0.3 - i * 0.04), ring(radius, (i / 4 - 0.5) * thick));
+  if (solidOf(g) !== null) {
+    // The tread between its two walls, which the flat drawing never needs.
+    const [near, far] = [ring(radius, thick / 2), ring(radius, -thick / 2)];
+    near.forEach((p, i) => {
+      const [q, r, s] = [near[(i + 1) % near.length], far[(i + 1) % far.length], far[i]];
+      if (q !== undefined && r !== undefined && s !== undefined) fill(g, shade(color, i % 2 === 0 ? 0.26 : 0.34), [p, q, r, s]);
+    });
+  }
   const n: V3 = [axle[0] * out, axle[1] * out, axle[2] * out];
   fill(g, toned(lit(color, 0.16), n), ring(radius * 0.94, thick / 2));
   fill(g, toned(color, n), ring(radius * 0.74, thick / 2));
@@ -177,7 +196,7 @@ export function mound(g: G, x: number, y: number, radius: number, height: number
     const steep = Math.sqrt(1 - flat * flat);
     for (const { i, a } of wedges) {
       const n: V3 = [Math.cos(a) * steep, Math.sin(a) * steep, flat];
-      if (dot(n, EYE) < -0.1) continue;
+      if (solidOf(g) === null && dot(n, EYE) < -0.1) continue;
       const tint = rand() * 0.1 - 0.05;
       const tone = tint > 0 ? lit(color, tint) : shade(color, -tint);
       const far = ring === 2 ? [[x, y, z + height * 1.02] as V3] : [point(ring + 1, i + 1), point(ring + 1, i)];

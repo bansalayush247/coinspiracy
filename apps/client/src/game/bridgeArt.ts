@@ -304,6 +304,15 @@ export function bridgeSideDepth(c: number, r: number, side: BridgeSide): number 
   }
 }
 
+// A lamp's pointed hood, closed on all four sides, its far sides drawn first.
+function lampHood(g: G, x: number, y: number, half: number, z: number, tall: number, col: number): void {
+  const corners = [[x - half, y + half], [x - half, y - half], [x + half, y - half], [x + half, y + half]] as const;
+  for (const i of [0, 1, 2, 3]) {
+    const [a, b] = [corners[i], corners[(i + 1) % 4]];
+    if (a !== undefined && b !== undefined) fan(g, i === 3 ? lit(col, 0.16) : col, [P(...a, z), P(...b, z), P(x, y, z + tall)]);
+  }
+}
+
 /** Draws 3D bridge edge architecture: timber pilings in the water + wooden/rope rails or stone parapets. */
 export function drawBridgeEdge(
   g: G,
@@ -378,7 +387,7 @@ export function drawBridgeEdge(
       g.fillStyle(0xffd27a, 0.24);
       g.fillCircle(glowAt.x, glowAt.y, 17 * s);
       prism(g, lx - 0.045, ly - 0.045, lx + 0.045, ly + 0.045, 39, 6.5, 0xffe49e, 0x453e42);
-      fan(g, 0x332e33, [P(lx - 0.065, ly + 0.065, 45.5), P(lx + 0.065, ly + 0.065, 45.5), P(lx, ly, 51)]);
+      lampHood(g, lx, ly, 0.065, 45.5, 5.5, 0x332e33);
     }
     return;
   }
@@ -437,12 +446,36 @@ export function drawBridgeEdge(
     g.fillStyle(0xffd27a, 0.22);
     g.fillCircle(glowAt.x, glowAt.y, 15 * s);
     prism(g, px - 0.04, py - 0.04, px + 0.04, py + 0.04, postH + 2.4, 6, 0xffe096, 0x56463f);
-    fan(g, 0x3e3536, [
-      P(px - 0.055, py + 0.055, postH + 8.4),
-      P(px + 0.055, py + 0.055, postH + 8.4),
-      P(px, py, postH + 13),
-    ]);
+    lampHood(g, px, py, 0.055, postH + 8.4, 4.6, 0x3e3536);
   }
+}
+
+/** One side of a bridge or pier tile that has water beside it: what its railing is made of, and where it carries a lantern. */
+export interface BridgeEdge {
+  readonly side: BridgeSide;
+  readonly kind: BridgeKind;
+  readonly lantern: boolean | 'start' | 'end' | 'both';
+}
+
+/** The railings a bridge or pier tile has, for `drawBridgeEdge`; `exclude` names sides something else already closes. */
+export function bridgeEdges(map: CitadelMap, c: number, r: number, exclude?: (c: number, r: number, side: BridgeSide) => boolean): readonly BridgeEdge[] {
+  const sides = bridgeWaterSides(map, c, r, exclude);
+  if (sides.length === 0) return [];
+  const kind = bridgeKindAt(map, c, r);
+  const at = (cc: number, rr: number): string => tileAt(map, cc, rr);
+  const endKind = (side: BridgeSide): false | 'start' | 'end' | 'both' => {
+    const horiz = side === 'n' || side === 's';
+    const startDry = horiz ? at(c - 1, r) !== '=' && at(c - 1, r) !== '~' : at(c, r - 1) !== '=' && at(c, r - 1) !== '~';
+    const endDry = horiz ? at(c + 1, r) !== '=' && at(c + 1, r) !== '~' : at(c, r + 1) !== '=' && at(c, r + 1) !== '~';
+    if (startDry && endDry) return 'both';
+    if (startDry) return 'start';
+    if (endDry) return 'end';
+    return false;
+  };
+  return sides.map((side) => {
+    const ends = endKind(side);
+    return { side, kind, lantern: ends !== false && (kind === 'road' || (c + r) % 2 === 0) ? ends : false };
+  });
 }
 
 /** Helper to mount bridge edge graphics in a Phaser scene layer with optional Wall culling boxes. */
@@ -455,23 +488,8 @@ export function addBridgePropsForTile(
   exclude?: (c: number, r: number, side: BridgeSide) => boolean,
   onAdd?: (g: G, depth: number, minX: number, maxX: number, minY: number, maxY: number) => void,
 ): void {
-  const sides = bridgeWaterSides(map, c, r, exclude);
-  if (sides.length === 0) return;
-  const kind = bridgeKindAt(map, c, r);
-  const at = (cc: number, rr: number): string => tileAt(map, cc, rr);
-  const endKind = (side: BridgeSide): false | 'start' | 'end' | 'both' => {
-    const horiz = side === 'n' || side === 's';
-    const startDry = horiz ? at(c - 1, r) !== '=' && at(c - 1, r) !== '~' : at(c, r - 1) !== '=' && at(c, r - 1) !== '~';
-    const endDry = horiz ? at(c + 1, r) !== '=' && at(c + 1, r) !== '~' : at(c, r + 1) !== '=' && at(c, r + 1) !== '~';
-    if (startDry && endDry) return 'both';
-    if (startDry) return 'start';
-    if (endDry) return 'end';
-    return false;
-  };
-  for (const side of sides) {
+  for (const { side, kind, lantern } of bridgeEdges(map, c, r, exclude)) {
     const g = new Phaser.GameObjects.Graphics(scene);
-    const ends = endKind(side);
-    const lantern = ends !== false && (kind === 'road' || (c + r) % 2 === 0) ? ends : false;
     drawBridgeEdge(g, c, r, side, kind, lantern);
     const depth = bridgeSideDepth(c, r, side);
     g.setDepth(depth);

@@ -109,7 +109,6 @@ function toneAt(part: TipPart, x: number, y: number): number {
 }
 
 let field: HTMLCanvasElement | null = null;
-let fieldPixels: ImageData | null = null;
 
 // The whole of Gullmoor's ground as one soft picture, painted once: solid over the blocks, thinning out over the
 // pavements, and solid again over the sea's edge so rounded corners of the shore fill in the same earth.
@@ -139,18 +138,7 @@ function groundField(): HTMLCanvasElement {
   }
   ctx.putImageData(image, 0, 0);
   field = canvas;
-  fieldPixels = image;
   return canvas;
-}
-
-/** The painted ground at a point of Gullmoor as red, green and blue, for the driver's view; null off its blocks. */
-export function tipGroundRgb(x: number, y: number): readonly [number, number, number] | null {
-  if (tipPartAt(Math.floor(x), Math.floor(y)) === null) return null;
-  groundField();
-  const { x0, y0, res } = FIELD;
-  const i = (Math.floor((y - y0) * res) * (fieldPixels?.width ?? 0) + Math.floor((x - x0) * res)) * 4;
-  const [r, g, b] = [fieldPixels?.data[i], fieldPixels?.data[i + 1], fieldPixels?.data[i + 2]];
-  return r === undefined || g === undefined || b === undefined ? null : [r, g, b];
 }
 
 /** Whether Gullmoor's own painter lays a tile's ground, or drifts over its paving. */
@@ -186,13 +174,13 @@ export function paintTipTile(ctx: Ctx, c: number, r: number): void {
   ctx.restore();
 }
 
-/** Paints Gullmoor's ground over a chunk in one go, so no tile's edge shows: the blocks, then what has drifted over the paving. */
-export function paintTipGround(ctx: Ctx, c0: number, r0: number): void {
+/** Paints Gullmoor's ground over a square of tiles in one go, so no tile's edge shows: the blocks, then what has drifted over the paving. */
+export function paintTipGround(ctx: Ctx, c0: number, r0: number, size: number): void {
   if (c0 > FIELD.x1 || r0 > FIELD.y1) return;
   const cover = new Path2D();
   const floors: [number, number][] = [];
-  for (let r = r0 - 1; r <= r0 + CHUNK; r++) {
-    for (let c = c0 - 1; c <= c0 + CHUNK; c++) {
+  for (let r = r0 - 1; r <= r0 + size; r++) {
+    for (let c = c0 - 1; c <= c0 + size; c++) {
       const ground = tileOf(c, r) === '~' || tileOf(c, r) === ':' ? null : tipGroundAt(c, r);
       if (ground === null) continue;
       cover.rect(c - 0.01, r - 0.01, 1.02, 1.02);
@@ -200,6 +188,11 @@ export function paintTipGround(ctx: Ctx, c0: number, r0: number): void {
     }
   }
   if (floors.length === 0) return;
+  // The picture is see-through right at its rim, so plain earth goes under it.
+  for (const [c, r] of floors) {
+    ctx.fillStyle = hex(tipGroundColor(c, r) ?? 0);
+    ctx.fillRect(c, r, 1, 1);
+  }
   ctx.save();
   ctx.clip(cover);
   drawField(ctx);
@@ -224,8 +217,8 @@ function paintStones(ctx: Ctx, c: number, r: number, rand: () => number): void {
   }
 }
 
-/** Ruts and the gatehouse yard's slabs over one chunk's ground. */
-export function paintTipDetail(ctx: Ctx, c0: number, r0: number): void {
+/** Ruts and the gatehouse yard's slabs over a square of tiles. */
+export function paintTipDetail(ctx: Ctx, c0: number, r0: number, size: number): void {
   if (c0 > FIELD.x1 || r0 > FIELD.y1) return;
   ctx.save();
   ctx.lineCap = 'butt';
@@ -249,7 +242,7 @@ export function paintTipDetail(ctx: Ctx, c0: number, r0: number): void {
   }
   ctx.setLineDash([]);
   const { gate } = TIP_GROUND;
-  if (gate.c1 >= c0 - 1 && gate.c0 <= c0 + CHUNK && gate.r1 >= r0 - 1 && gate.r0 <= r0 + CHUNK) {
+  if (gate.c1 >= c0 - 1 && gate.c0 <= c0 + size && gate.r1 >= r0 - 1 && gate.r0 <= r0 + size) {
     ctx.strokeStyle = 'rgba(70,62,58,0.4)';
     ctx.lineWidth = 0.03;
     ctx.beginPath();

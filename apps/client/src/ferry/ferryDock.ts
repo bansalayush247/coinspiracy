@@ -82,8 +82,8 @@ export function boardLabel(scene: Phaser.Scene, x: number, y: number): Phaser.Ga
   return label;
 }
 
-// The boarding spot painted on the boards: a dashed ring with a soft fill and three chevrons pointing at the ferry.
-function drawBoardingSpot(g: Phaser.GameObjects.Graphics, toShip: number): void {
+/** The boarding spot painted on the boards, about its middle: a dashed ring with a soft fill and three chevrons pointing at the ferry. */
+export function drawBoardingSpot(g: Phaser.GameObjects.Graphics, toShip: number): void {
   const s = ART_SCALE;
   const rx = (FERRY_TUNING.reach * TILE_W * Math.SQRT2) / 2;
   const ry = rx / 2;

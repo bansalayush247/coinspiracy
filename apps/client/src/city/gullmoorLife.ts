@@ -14,7 +14,7 @@ import { CRANE_SPOTS, craneAt } from './craneCycle.js';
 import { cabinChimney, gatehouseLookouts } from './gatehouseArt.js';
 import { lotPartDepth } from './gullmoorArt.js';
 import { onTrack, shoreRocks } from './gullmoorGround.js';
-import { Flock, type Gull, type Perch } from './gulls.js';
+import { Flock, WHEELING, wheelingAt, type Gull, type Perch } from './gulls.js';
 import { AERIAL_LAMP, BALES_TOP, TURBINE, craneHook, drawCraneBoom, drawCraneCar, drawCraneHouse, drawCraneMagnet, drawTurbineRotor, wrecksTop } from './scrapyardArt.js';
 import { TALL, at, type G, type V3 } from './scrapShapes.js';
 import { heapLookout, hummockKindAt } from './tipHeaps.js';
@@ -23,7 +23,6 @@ type DepthOf = (x: number, y: number) => number;
 
 const S = ART_SCALE;
 const GULLS = { high: 24, low: 10, night: 8 } as const;
-const WHEELING = 6;
 // Over everything that stands on the ground.
 const SKY_DEPTH = 900_000;
 // Smoke and fire are redrawn this often, in milliseconds.
@@ -193,14 +192,9 @@ export class TipLife {
     this.#shadows.clear();
     if (this.night) return;
     for (let i = 0; i < WHEELING; i++) {
-      const spin = i % 2 === 0 ? 1 : -1;
-      const a = spin * seconds * (0.16 + i * 0.013) + i * 1.9;
-      const [rx, ry] = [4.6 + i * 1.1, 3.4 + i * 0.7];
-      const [x, y] = [18 + Math.sin(seconds * 0.05 + i) * 3 + Math.cos(a) * rx, 16.5 + Math.cos(seconds * 0.04) * 4 + Math.sin(a) * ry];
-      const p = P(x, y, 178 + i * 17 + Math.sin(seconds * 0.6 + i) * 8);
-      const across = -spin * (Math.sin(a) * rx + Math.cos(a) * ry);
-      const beat = Math.sin(seconds * 0.5 + i * 2.1) > 0.55 ? Math.sin(seconds * 10 + i) * 0.8 : 0.24 + Math.sin(seconds * 1.6 + i) * 0.08;
-      drawFlyingGull(this.#wheeling, p.x, p.y, (13.5 - i * 0.5) * S, beat, across >= 0 ? 1 : -1);
+      const { x, y, z, beat, facing, size } = wheelingAt(i, seconds);
+      const p = P(x, y, z);
+      drawFlyingGull(this.#wheeling, p.x, p.y, size * S, beat, facing);
       const below = P(x + 1.2, y);
       this.#shadows.fillStyle(0x24183c, 0.12);
       this.#shadows.fillEllipse(below.x, below.y, 26 * S, 7 * S);

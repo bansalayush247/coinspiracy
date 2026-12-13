@@ -33,6 +33,8 @@ export class PlayerInput {
   #origin = { x: 0, y: 0 };
   #enabled = false;
   readonly #abort = new AbortController();
+  /** While looking through a windscreen the stick is the pedals and the wheel, instead of pointing somewhere on the map. */
+  atWheel = false;
 
   constructor(
     private readonly zone: HTMLElement,
@@ -102,9 +104,13 @@ export class PlayerInput {
     return { x: k.dx, y: k.dy };
   }
 
-  /** Pedal and wheel from the keys (up/W gas, down/S brake and reverse, left/right steer), or null when no key is held. */
+  /** Pedal and wheel from the keys (up/W gas, down/S brake and reverse, left/right steer), or at the wheel from the stick; null when neither is held. */
   pedals(): { throttle: number; steer: number } | null {
-    if (!this.#enabled || this.#held.size === 0) return null;
+    if (!this.#enabled) return null;
+    if (this.#held.size === 0) {
+      const { dx, dy } = this.#stick;
+      return this.atWheel && (dx !== 0 || dy !== 0) ? { throttle: -dy, steer: dx } : null;
+    }
     const throttle = (this.#held.has('up') ? 1 : 0) - (this.#held.has('down') ? 1 : 0);
     const steer = (this.#held.has('right') ? 1 : 0) - (this.#held.has('left') ? 1 : 0);
     return { throttle, steer };

@@ -4,8 +4,8 @@ import Phaser from 'phaser';
 import { PLAYER_RADIUS, TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-council/shared';
 import { canStand } from '@byzantine-council/shared/pathfinding';
 import { BUILDING_DOORS, INTERIOR_ORIGIN, LOCKED_DOORS, doorBySeed, frontDoorBySeed, layoutFor, roomMap, type RoomSpot } from '@byzantine-council/shared/city';
-import { carBlockedByMap, carsBlockCar, pushClear, touchesCar, type CarBody, type CarPose, type CrowdBody } from '@byzantine-council/shared/city';
-import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, MAX_HEALTH, SCRAP, VAULT_DOOR, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
+import { carBlockedByMap, carsBlockCar, driveControls, pushClear, touchesCar, type CarBody, type CarPose, type CrowdBody } from '@byzantine-council/shared/city';
+import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, FERRY_TUNING, MAX_HEALTH, SCRAP, VAULT_DOOR, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
 import type { Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
 import { TalkBubble } from '../game/bubbles.js';
@@ -16,16 +16,17 @@ import { robeColors, sameWear, wearOf } from '../game/wear.js';
 import { turnToward } from '../game/facing.js';
 import { fairZoom, sceneDpr, viewSize } from '../game/hidpi.js';
 import { INTERP_DELAY_MS, InterpBuffer, lerpFactor } from '../game/interpolation.js';
-import { ART_SCALE, TILE_H, TILE_W, isoDepth, screenToWorld, worldToScreen } from '../game/iso.js';
+import { ART_SCALE, TALL, TILE_H, TILE_W, isoDepth, screenToWorld, worldToScreen } from '../game/iso.js';
 import { COLORS, cssColor, seatColors } from '../game/palette.js';
 import { PhysicsFx, makeFxTextures } from '../game/physics.js';
 import { CorrectionSmoother, Predictor, type PendingInput } from '../game/prediction.js';
 import { Townsfolk } from '../game/townsfolk.js';
+import type { CarSeen, DriveScene, PersonSeen, ShipSeen } from '../drive/around.js';
 import { roomBackdrop } from './interiorArt.js';
 import { InteriorView } from './interiorView.js';
 import { MissionView } from './missionView.js';
 import { makeSign } from './signArt.js';
-import { drawModernCar } from './carArt.js';
+import { drawModernCar, styleForColor } from './carArt.js';
 import { CarPredictor, type DriveInput, type NumberedDrive } from './carPrediction.js';
 import { CAR_COLORS, Traffic } from './traffic.js';
 import { drawFerryDock } from '../ferry/ferryDock.js';
@@ -34,7 +35,8 @@ import { Surf } from './surf.js';
 import { tipOwns, tipPieces } from './gullmoorArt.js';
 import { drawShoreRocks, drawTipVerge } from './gullmoorGround.js';
 import { TipLife } from './gullmoorLife.js';
-import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawFlowerBed, drawStreetLamp, drawStreetMarkings, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
+import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawFlowerBed, drawStreetLamp, drawStreetMarkings, drawVaultMark, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
+import { PILE_FACE, PILE_SPOTS, pileOf } from './coinPile.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
 import { addOcean, fitOcean } from '../game/ocean.js';
 import { shadowScale, startJump, stepHop } from '../game/jump.js';
@@ -205,6 +207,9 @@ export class CityScene extends Phaser.Scene {
   readonly #cars = new Map<string, DrivenCar>();
   #driving = false;
   #driveView: 'driver' | 'city' = 'driver';
+  #hidden = false;
+  /** Called at the end of every frame, once everything has moved. */
+  onFrame: (() => void) | null = null;
   #following: Phaser.GameObjects.GameObject | null = null;
   #driveCam: Phaser.GameObjects.Container | null = null;
   #driveZoom = 1;
@@ -454,24 +459,58 @@ export class CityScene extends Phaser.Scene {
     return this.#driveView;
   }
 
-  /** Current pose, speed, color, and nearby cars for the first-person driver view, or null if not driving. */
-  myCarInfo(): { readonly x: number; readonly y: number; readonly speed: number; readonly heading: number; readonly color: number; readonly cars: readonly { readonly x: number; readonly y: number; readonly heading: number; readonly color: number }[] } | null {
-    if (this.#myId === null) return null;
-    const myCar = [...this.#cars.values()].find((c) => c.driver === this.#myId);
-    if (myCar === undefined) return null;
-    const cars: { x: number; y: number; heading: number; color: number }[] = [];
-    for (const c of this.#cars.values()) {
-      if (c === myCar) continue;
-      cars.push({ x: c.pos.x, y: c.pos.y, heading: c.heading, color: c.color });
+  /** The way this client's car points and how fast it goes, in tiles a second and negative in reverse; null when not driving. */
+  get driven(): { readonly heading: number; readonly speed: number } | null {
+    const mine = [...this.#cars.values()].find((c) => c.driver === this.#myId);
+    return mine === undefined || this.#myId === null ? null : { heading: mine.heading, speed: this.#carPredictor?.body.speed ?? mine.body.speed };
+  }
+
+  /** The driven car and everything moving round it, for the view from the driver's seat; null when not driving. */
+  driveScene(): DriveScene | null {
+    const me = this.#myId === null ? undefined : this.#avatars.get(this.#myId);
+    const mine = [...this.#cars.values()].find((c) => c.driver === this.#myId);
+    if (me === undefined || mine === undefined) return null;
+    const speed = this.#carPredictor?.body.speed ?? mine.body.speed;
+    const cars: CarSeen[] = [];
+    const ships: ShipSeen[] = [];
+    const people: PersonSeen[] = [];
+    for (const c of this.#cars.values()) if (c !== mine) cars.push({ x: c.pos.x, y: c.pos.y, heading: c.heading, color: c.color, style: styleForColor(c.color), occupied: c.driver !== '', alpha: 1 });
+    this.#traffic?.seen(cars, ships);
+    const { ship } = FERRY_TUNING.stops.city;
+    if (this.#mission === null) ships.push({ kind: 'ferry', seed: FERRY_TUNING.paint, x: ship.x, y: ship.y, heading: ship.heading === 'e' ? 0 : ship.heading === 's' ? Math.PI / 2 : ship.heading === 'w' ? Math.PI : -Math.PI / 2 });
+    this.#townsfolk?.seen(people);
+    const drops = [...this.#piles.values()].map(({ pos, amount }) => ({ ...pos, amount }));
+    for (const a of this.#avatars.values()) {
+      if (a.isMe || a.inCar) continue;
+      people.push({ who: a, x: a.pos.x, y: a.pos.y, look: { robe: robeColors(a.seat, a.wear), wear: a.wear, costume: null }, hop: (a.hop * 0.5) / (TALL * ART_SCALE), down: a.down, name: a.label.text, accent: a.npc ? '#ff9c85' : '#fff1de' });
     }
     return {
-      x: myCar.pos.x,
-      y: myCar.pos.y,
-      speed: this.#carPredictor?.body.speed ?? myCar.body.speed,
-      heading: this.#carPredictor?.body.heading ?? myCar.heading,
-      color: myCar.color,
+      x: mine.pos.x,
+      y: mine.pos.y,
+      heading: mine.heading,
+      speed,
+      ...driveControls(mine.heading, speed, this.#driveInput()),
+      color: mine.color,
+      robe: robeColors(me.seat, me.wear),
       cars,
+      people,
+      ships,
+      drops,
     };
+  }
+
+  /** Stops drawing the city while the view from the driver's seat covers it; everything in it keeps moving. */
+  set hidden(on: boolean) {
+    if (this.#hidden === on) return;
+    this.#hidden = on;
+    const cam = this.cameras.main;
+    cam.setVisible(!on);
+    if (on || this.#inside !== 0) return;
+    const at = [...this.#cars.values()].find((c) => c.driver === this.#myId)?.pos ?? this.predictedPosition();
+    if (at === null) return;
+    const s = worldToScreen(at.x, at.y);
+    cam.centerOn(s.x, s.y);
+    this.#stream(true);
   }
 
   #placeCars(renderTime: number, delta: number): void {
@@ -656,7 +695,7 @@ export class CityScene extends Phaser.Scene {
 
   addDrop(id: string, drop: CityDrop): void {
     const g = new Phaser.GameObjects.Graphics(this);
-    const face = new Phaser.GameObjects.Image(this, 0, 0, COIN).setDisplaySize(15 * ART_SCALE, 15 * ART_SCALE);
+    const face = new Phaser.GameObjects.Image(this, 0, 0, COIN).setDisplaySize(PILE_FACE.radius * 2 * ART_SCALE, PILE_FACE.radius * 2 * ART_SCALE);
     const s = worldToScreen(drop.x, drop.y);
     const c = new Phaser.GameObjects.Container(this, s.x, s.y, [g, face]).setDepth(sortDepth(drop.x, drop.y) - 0.5);
     const pile: Pile = { c, g, face, pos: { x: drop.x, y: drop.y }, amount: drop.amount };
@@ -740,13 +779,14 @@ export class CityScene extends Phaser.Scene {
     this.#stepLocal(delta);
     this.#physics.update(delta);
     this.#townsfolk?.update(time, delta, this.#reduced);
-    if (this.#inside === 0) this.#surf?.update(time, this.cameras.main.worldView);
-    if (this.#inside === 0 && time > this.#streamAt) {
+    const drawn = this.#inside === 0 && !this.#hidden;
+    if (drawn) this.#surf?.update(time, this.cameras.main.worldView);
+    if (drawn && time > this.#streamAt) {
       this.#streamAt = time + 200;
       this.#stream(false);
     }
     // At most one new chunk painted per frame, so walking never stutters.
-    const next = this.#queue.shift();
+    const next = this.#hidden ? undefined : this.#queue.shift();
     if (next !== undefined) this.#load(next);
     const renderTime = performance.now() - INTERP_DELAY_MS;
     for (const a of this.#avatars.values()) {
@@ -762,8 +802,10 @@ export class CityScene extends Phaser.Scene {
       this.#place(a, time);
     }
     this.#placeCars(renderTime, delta);
-    this.#cull();
-    this.#seeThrough(delta);
+    if (!this.#hidden) {
+      this.#cull();
+      this.#seeThrough(delta);
+    }
     const eye = this.predictedPosition();
     const sees = (p: Vec2): boolean => eye === null || inSight(eye, p);
     this.#townsfolk?.cull(sees);
@@ -775,11 +817,12 @@ export class CityScene extends Phaser.Scene {
     cars.length = 0;
     for (const c of this.#cars.values()) cars.push({ x: c.pos.x, y: c.pos.y, heading: c.heading });
     this.#traffic?.update(time, delta, people, sees, cars);
-    if (this.#inside === 0) this.#tip?.update(time, delta, people, this.cameras.main.worldView);
+    if (drawn) this.#tip?.update(time, delta, people, this.cameras.main.worldView);
     this.#mission?.update(time, delta, (this.#myId === null ? undefined : this.#avatars.get(this.#myId))?.pos ?? eye);
-    this.#updateSigns(time, eye);
+    if (!this.#hidden) this.#updateSigns(time, eye);
     const k = lerpFactor(0.12, delta);
     this.cameras.main.setLerp(k, k);
+    this.onFrame?.();
   }
 
   // Whether a name tag sits over a building's sign, so the tag can step back and let the sign be read.
@@ -1253,13 +1296,7 @@ export class CityScene extends Phaser.Scene {
     const s = worldToScreen(VAULT_DOOR.x, VAULT_DOOR.y);
     const g = this.add.graphics().setPosition(s.x, s.y).setDepth(sortDepth(VAULT_DOOR.x, VAULT_DOOR.y) - 1);
     this.#entities.add(g);
-    const w = 3 * 64 * ART_SCALE;
-    g.fillStyle(0xffd27a, 0.22);
-    g.fillEllipse(0, 0, w, w / 2);
-    g.lineStyle(3 * ART_SCALE, 0xffd27a, 0.9);
-    g.strokeEllipse(0, 0, w, w / 2);
-    g.lineStyle(2 * ART_SCALE, 0xfff6e6, 0.7);
-    g.strokeEllipse(0, 0, w * 0.7, w * 0.35);
+    const w = drawVaultMark(g);
     const label = this.add
       .text(s.x, s.y + w / 4 + 10 * ART_SCALE, 'VAULT', { fontFamily: FONT, fontSize: '22px', fontStyle: '900', color: '#ffd27a', stroke: '#2a1a33', strokeThickness: 6 })
       .setOrigin(0.5)
@@ -1295,14 +1332,12 @@ function drawHealth(g: Phaser.GameObjects.Graphics, health: number, down: boolea
 
 // A pile of gold coins whose height grows with the amount, topped by one standing ₿ coin.
 function drawPile(g: Phaser.GameObjects.Graphics, face: Phaser.GameObjects.Image, amount: number): void {
-  const stacks = amount >= 500 ? 5 : amount >= 100 ? 3 : amount >= 30 ? 2 : 1;
-  const height = Math.min(6, 1 + Math.floor(Math.log2(Math.max(1, amount)) / 2));
-  const spots = [[0, 0], [-7, 3], [7, 3], [-4, -3], [5, -4]];
+  const { stacks, height } = pileOf(amount);
   g.clear();
   g.fillStyle(0x2a1a33, 0.25);
   g.fillEllipse(0, 2 * ART_SCALE, 26 * ART_SCALE, 9 * ART_SCALE);
   for (let i = 0; i < stacks; i++) {
-    const [sx = 0, sy = 0] = spots[i] ?? [];
+    const [sx = 0, sy = 0] = PILE_SPOTS[i] ?? [];
     const levels = Math.max(1, height - i);
     for (let l = 0; l < levels; l++) {
       const x = sx * ART_SCALE;
@@ -1313,7 +1348,7 @@ function drawPile(g: Phaser.GameObjects.Graphics, face: Phaser.GameObjects.Image
       g.fillEllipse(x, y, 9 * ART_SCALE, 4 * ART_SCALE);
     }
   }
-  face.setPosition(2 * ART_SCALE, -((height - 1) * 2.4 + 6.5) * ART_SCALE);
+  face.setPosition(2 * ART_SCALE, -((height - 1) * 2.4 + PILE_FACE.over) * ART_SCALE);
 }
 
 // Whether a wall is drawn over a guardian standing at screen point `s` with sort depth `depth`.

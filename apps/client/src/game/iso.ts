@@ -5,6 +5,8 @@ export const TILE_W = 128;
 export const TILE_H = 64;
 // The concept art was drawn on 64 px tiles; heights scale with the tile size.
 export const ART_SCALE = TILE_W / 64;
+/** Art pixels a height of one tile takes, so a solid keeps its proportions however it lies. */
+export const TALL = ((TILE_W / 2) * Math.SQRT2 * Math.cos(Math.PI / 6)) / ART_SCALE;
 
 export function worldToScreen(wx: number, wy: number, out: { x: number; y: number } = { x: 0, y: 0 }): Vec2 {
   out.x = (wx - wy) * (TILE_W / 2);

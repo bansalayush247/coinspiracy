@@ -120,3 +120,30 @@ export class Flock {
     gull.wings = working ? Math.sin(flight.age * 17) : 0.22 + 0.1 * Math.sin(flight.age * 3);
   }
 }
+
+/** How many gulls ride the warm air high over the tip. */
+export const WHEELING = 6;
+
+/** A gull on the warm air: where it is in tiles, its height in art pixels, its wings (-1 down to 1 up) and the way it flies on screen. */
+export interface WheelingGull extends Vec2 {
+  readonly z: number;
+  readonly beat: number;
+  readonly facing: 1 | -1;
+  /** Half its span, in art pixels. */
+  readonly size: number;
+}
+
+/** Where the `i`th wheeling gull is, on a slow ring over the tip that drifts a little with the wind. */
+export function wheelingAt(i: number, seconds: number): WheelingGull {
+  const spin = i % 2 === 0 ? 1 : -1;
+  const a = spin * seconds * (0.16 + i * 0.013) + i * 1.9;
+  const [rx, ry] = [4.6 + i * 1.1, 3.4 + i * 0.7];
+  return {
+    x: 18 + Math.sin(seconds * 0.05 + i) * 3 + Math.cos(a) * rx,
+    y: 16.5 + Math.cos(seconds * 0.04) * 4 + Math.sin(a) * ry,
+    z: 178 + i * 17 + Math.sin(seconds * 0.6 + i) * 8,
+    beat: Math.sin(seconds * 0.5 + i * 2.1) > 0.55 ? Math.sin(seconds * 10 + i) * 0.8 : 0.24 + Math.sin(seconds * 1.6 + i) * 0.08,
+    facing: -spin * (Math.sin(a) * rx + Math.cos(a) * ry) >= 0 ? 1 : -1,
+    size: 13.5 - i * 0.5,
+  };
+}

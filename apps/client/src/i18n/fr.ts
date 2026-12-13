@@ -792,7 +792,7 @@ export const fr: Messages = {
   'city.getOut': 'Descendre',
   'city.vaultSafe': 'Le coffre de la Monnaie. Les pièces qui s’y trouvent ne peuvent pas t’être arrachées à coups de poing.',
   'city.vaultEmpty': 'Le coffre de la Monnaie. Apporte des pièces des rues dangereuses pour les mettre en sûreté ici.',
-  'city.driving': 'Au volant. W ou ↑ pour accélérer, S ou ↓ pour freiner et reculer, A/D ou ←/→ pour tourner ; avec le joystick, vise là où tu veux aller. E pour descendre.',
+  'city.driving': 'Au volant. W ou ↑ pour accélérer, S ou ↓ pour freiner et reculer, A/D ou ←/→ pour tourner ; avec le joystick, pousse vers le haut pour avancer et sur les côtés pour tourner. E pour descendre.',
   'city.viewDriver': 'Vue conducteur',
   'city.viewCity': 'Vue de la ville',
   'city.horn': 'Klaxon',
