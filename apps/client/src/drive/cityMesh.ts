@@ -2,15 +2,17 @@
 // railings, rocks, the ferry pier, Gullmoor's scrap and the Reef Docks, replayed from the drawings the city view is made of.
 import type Phaser from 'phaser';
 import { tileAt } from '@byzantine-council/shared';
-import { CHUNK, CITY_BUILDINGS, CITY_MAP, FERRY_TUNING, SCRAP, VAULT_DOOR, doorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
+import { CHUNK, CITY_BUILDINGS, CITY_MAP, FERRY_TUNING, SCRAP, VAULT_GATE, doorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
 import { drawBeachRock, drawUmbrella } from '../beach/beachArt.js';
 import { cityTreeKind, drawBuilding, drawContainer, drawEntranceMarker, drawFlowerBed, drawTreePit, drawVaultMark, hasFlowerBed, streetTree } from '../city/cityArt.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from '../city/citySeafront.js';
 import { CRANE_SPOTS } from '../city/craneCycle.js';
 import { dockOwns } from '../city/docksArt.js';
 import { tipOwns, tipPieces } from '../city/gullmoorArt.js';
+import { drawMarketStall } from '../city/stallArt.js';
 import { drawShoreRocks, drawTipVerge } from '../city/gullmoorGround.js';
 import { craneHook, drawCraneBoom, drawCraneHouse, drawCraneMagnet } from '../city/scrapyardArt.js';
+import { drawVaultGate } from '../city/vaultGateArt.js';
 import { CITY_PIER, drawBoardingSpot, drawDepartureBoard, drawPierDeck, drawPierKit } from '../ferry/ferryDock.js';
 import { bridgeEdges, drawBridgeEdge } from '../game/bridgeArt.js';
 import { TALL } from '../game/iso.js';
@@ -18,6 +20,7 @@ import { lit, shade } from '../game/palette.js';
 import { addDocks } from './docksMesh.js';
 import { addPalm, addTree } from './greenery.js';
 import { MeshWriter, packColor, packTraits } from './mesh.js';
+import { PERSON_SCALE } from './movers.js';
 import { buildSolid, withFarSides } from './solidBuild.js';
 import { addLimb, addShade } from './roundShapes.js';
 import { signFrames, signedDoors } from './signs.js';
@@ -57,7 +60,11 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
   for (const b of CITY_BUILDINGS) {
     if (!here(b.box.c1, b.box.r1) || b.kind === 'gatehouse') continue;
     const base = ground((b.box.c0 + b.box.c1 + 1) / 2, b.box.r1 + 1.3);
-    const pen = new SolidPen().draw((g) => { drawBuilding(g, b); });
+    const pen = new SolidPen().draw((g) => {
+      // A stall is there to be looked over by the people beside it, who are smaller here than on the map.
+      if (b.kind === 'stall') drawMarketStall(g, b.box, b.seed, PERSON_SCALE);
+      else drawBuilding(g, b);
+    });
     yield;
     const shapes = ALL_ROUND.has(b.kind) ? pen.shapes : withFarSides(pen.shapes, pen.blocks, !ONE_PORCH.has(b.kind));
     yield;
@@ -70,7 +77,10 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
     yield;
   }
 
-  if (here(Math.floor(VAULT_DOOR.x), Math.floor(VAULT_DOOR.y))) mark(drawVaultMark, VAULT_DOOR.x, VAULT_DOOR.y);
+  if (here(Math.floor(VAULT_GATE.x), Math.floor(VAULT_GATE.y))) {
+    solid(drawVaultGate, 0, 0, ground(VAULT_GATE.x, VAULT_GATE.y));
+    mark(drawVaultMark, VAULT_GATE.x, VAULT_GATE.y);
+  }
 
   for (let r = cy * CHUNK; r < (cy + 1) * CHUNK; r++) {
     for (let c = cx * CHUNK; c < (cx + 1) * CHUNK; c++) {

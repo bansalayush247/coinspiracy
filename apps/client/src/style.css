@@ -1765,7 +1765,11 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 .city-drive-view:hover:not(:disabled) { background: var(--fill-3); border-color: var(--line-strong); }
 .city-drive-view small { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: rgba(255, 241, 222, 0.12); border: 1px solid rgba(255, 241, 222, 0.2); font-size: 10px; font-weight: 700; opacity: 0.9; margin-left: 2px; }
 .city-drive-hint { font-size: var(--fs-sm); color: var(--c-cream-muted); white-space: nowrap; opacity: 0.85; }
-.city-cockpit { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+.city-cockpit { position: fixed; inset: 0; overflow: hidden; pointer-events: auto; z-index: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.city-cockpit:active { cursor: grabbing; }
+.city-cockpit canvas { pointer-events: none; }
+.city-cabin { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; will-change: transform; }
+.city-cabin canvas { position: absolute; display: block; }
 .city-driver-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 @media (prefers-reduced-motion: reduce) { .city-drive-wheel { transition: none; } }
 @media (max-width: 1080px) { .city-drive-hint { display: none; } }

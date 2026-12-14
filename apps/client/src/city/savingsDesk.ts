@@ -1,5 +1,5 @@
 // Money on the city HUD (pocket coins are shown apart, by the controller) and the two windows that move savings:
-// the hardware wallet desk at home and the Mint counter, which pays out sats held past the eSats cap.
+// the hardware wallet desk at home and the Mint counter, which takes in pockets and pays out sats held past the eSats cap.
 import { HARDWARE_WALLET_ID, SAVINGS_TUNING, priceOf, type SavingsView } from '@byzantine-council/shared/economy';
 import type { SavingsOp, SavingsResult } from '@byzantine-council/shared/city';
 import { formatNumber, t, type PlainKey } from '../i18n/index.js';
@@ -11,6 +11,12 @@ import { RollingNumber, replay } from '../ui/motion.js';
 export interface Money {
   readonly balance: number;
   readonly savings: SavingsView;
+}
+
+/** The coins a guardian brings to the Mint counter, and how to hand them in. */
+export interface Pocket {
+  readonly coins: number;
+  readonly vault: () => void;
 }
 
 /** Asks the server to move sats; `amount` only for saving to or spending from the hardware wallet. */
@@ -70,11 +76,17 @@ export function openKeyDesk(money: Money, send: SendMove): void {
   pickPanel().choose(t('desk.title'), t('desk.hint', { esats: n(balance), cap: n(savings.cap), cold: n(savings.cold) }), options, t('desk.eyebrow'));
 }
 
-/** The Mint counter: take held sats into eSats as far as the cap allows, or send them all to the hardware wallet. */
-export function openMintSavings(money: Money, send: SendMove): void {
+/** The Mint counter: vault what is in the pocket, take held sats into eSats as far as the cap allows, or send them all to the hardware wallet. */
+export function openMintSavings(money: Money, send: SendMove, pocket: Pocket): void {
   const { balance, savings } = money;
   const room = Math.max(0, savings.cap - balance);
   const options: PickOption[] = [];
+  if (pocket.coins > 0) {
+    options.push({ label: `${t('city.vault')} · ${n(pocket.coins)}`, color: SAVE, pick: () => {
+      pickPanel().close();
+      pocket.vault();
+    } });
+  }
   if (savings.held > 0 && room > 0) options.push({ label: t('mint.collect', { n: n(Math.min(savings.held, room)) }), color: SPEND, pick: () => { send('collect'); } });
   if (savings.held > 0 && savings.hardware) options.push({ label: t('mint.withdraw', { n: n(savings.held) }), color: SAVE, pick: () => { send('withdraw'); } });
   options.push({ label: t('desk.done'), color: DONE, pick: () => { pickPanel().close(); } });

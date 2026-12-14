@@ -2,6 +2,7 @@
 // Types only, so the city scene can fill them in without loading the view.
 import type { ShipKind } from '@byzantine-council/shared/city';
 import type { CarStyle } from '../city/carArt.js';
+import type { Glance } from './look.js';
 import type { PersonLook } from './movers.js';
 
 /** A car in the street: the middle of it in tiles, and its heading in radians, 0 facing east and turning south. */
@@ -72,8 +73,9 @@ export interface DriveScene {
   readonly drops: readonly DropSeen[];
 }
 
-/** What the driver has switched on. */
+/** What the driver has switched on, and what they asked to look at. */
 export interface DriveSwitches {
   readonly headlights: boolean;
   readonly radio: boolean;
+  readonly glance: Glance;
 }

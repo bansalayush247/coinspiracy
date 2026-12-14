@@ -991,9 +991,8 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     if (spot !== undefined) this.#addDrop(spot.x, spot.y, LOOSE_COIN_MIN + this.random.int(LOOSE_COIN_MAX - LOOSE_COIN_MIN + 1), now, true);
   }
 
-  // Inside the Mint Hall at its counter, where a deposit is taken just as at the hall's walls.
   // Moves sats between eSats, the hardware wallet and the Mint's hold. The desk at home moves to and from the device;
-  // the Mint counter (or the vault door) pays out what the Mint holds. One move at a time per guardian, through the
+  // the Mint counter (or the vault's gate) pays out what the Mint holds. One move at a time per guardian, through the
   // profile store, so a double tap can never move the same sats twice.
   async #moveSavings(sessionId: string, payload: SavingsPayload): Promise<void> {
     const sim = this.#sims.get(sessionId);
@@ -1078,6 +1077,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     return this.#exchange;
   }
 
+  // Inside the Mint Hall at its counter, where a deposit is taken just as at the vault's gate outside.
   #atTeller(sim: Sim, me: CityPlayer): boolean {
     return sim.room !== null && doorBySeed(me.inside)?.room === 'mintHall' && spotAt(me, sim.room.layout)?.kind === 'counter';
   }

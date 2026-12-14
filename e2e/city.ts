@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { type Browser, type Page } from 'playwright-core';
 import { createGameServer } from '../apps/server/src/app.js';
 import type { CityRoom } from '../apps/server/src/city/CityRoom.js';
-import { BUILDING_DOORS, CITY_MAP, DOOR_TUNING, HOMES_TUNING, LOCKED_DOORS, buildingName, friendOf, PUNCH_COOLDOWN_MS, ROUGH_STREETS, SALVAGE_SHOP, VAULT_DOOR, districtAt, layoutFor, shopTradeOf, toWorld } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, CITY_MAP, DOOR_TUNING, HOMES_TUNING, LOCKED_DOORS, buildingName, friendOf, PUNCH_COOLDOWN_MS, ROUGH_STREETS, SALVAGE_SHOP, VAULT_GATE, districtAt, layoutFor, shopTradeOf, toWorld } from '@byzantine-council/shared/city';
 import { canStand } from '@byzantine-council/shared/pathfinding';
 import { MemoryProfileStore, type ProfileData } from '../apps/server/src/profile/store.js';
 import { profileIdFromCookieHeader } from '../apps/server/src/profile/session.js';
@@ -159,8 +159,10 @@ async function main(): Promise<void> {
         if (door === undefined) continue;
         walker.x = door.at.x;
         walker.y = door.at.y;
+        if (name === 'mint-hall') walker.pocket = 25;
         await rook.waitForTimeout(900);
         const offered = await rook.isVisible('#city-door');
+        if (name === 'mint-hall') check(!(await rook.isVisible('#city-deposit')), 'the Mint Hall’s entrance only offers the way in, even with coins in the pocket');
         const doorLabel = (await rook.textContent('#city-door')) ?? '';
         if (name === 'shop' || name === 'fish-hall' || name === 'electronics') await rook.screenshot({ path: `${INTERIOR_SHOTS}${name === 'shop' ? 'door-sign' : `${name}-door`}.png` });
         await rook.keyboard.press('e');
@@ -351,13 +353,18 @@ async function main(): Promise<void> {
         if (name === 'mint-hall') {
           check((await standOn('board')).startsWith('Notice'), 'the notice board offers today’s quests');
           await board('the Mint Hall board', 'mint-board');
-          walker.pocket = 25;
-          await standOn('counter');
-          check(await rook.isVisible('#city-deposit'), 'the Mint Hall counter takes deposits');
+          check((await standOn('counter')).startsWith('Vault and savings') && !(await rook.isVisible('#city-deposit')), 'the Mint Hall counter has one prompt for pockets and savings');
           await rook.screenshot({ path: `${INTERIOR_SHOTS}mint-counter.png` });
-          walker.pocket = 0;
+          await rook.keyboard.press('e');
+          const offer = await rook.waitForSelector('#pick .pick-option', { timeout: 5000 }).then(() => rook.textContent('#pick .pick-option')).catch(() => '');
+          check((offer ?? '').includes('Vault my pocket · 25'), `its window offers to vault the pocket first (${offer ?? ''})`);
+          await rook.waitForTimeout(400);
+          await rook.screenshot({ path: `${INTERIOR_SHOTS}mint-pocket.png` });
+          await rook.click('#pick .pick-option');
+          check(await toasted('Vaulted 25 play sats'), 'and the pocket goes into the vault');
+          await acts(rook, 'Rook', false);
+          await seed((d) => ({ ...d, wallet: notes(4_900) }));
           await rook.waitForTimeout(500);
-          check((await rook.textContent('#city-shop'))?.startsWith('Savings at the Mint') === true, 'the Mint counter offers savings once the pocket is empty');
           await rook.keyboard.press('e');
           const held = await rook.waitForSelector('#pick:not([hidden])', { timeout: 5000 }).then(() => rook.textContent('#pick')).catch(() => '');
           check((held ?? '').includes('holding 300'), `the Mint says what it is holding (${(held ?? '').slice(0, 80)})`);
@@ -506,6 +513,45 @@ async function main(): Promise<void> {
       check(await seat.waitFor({ state: 'hidden', timeout: 5_000 }).then(() => true).catch(() => false), 'V looks down on the city again');
       await rook.keyboard.press('v');
       check(await opens(), 'and V goes back to the driver’s seat');
+      // How far the driver's head is turned, and the wheel as it is painted, whichever way they look.
+      const turned = (): Promise<number> => rook.evaluate(() => Number(/rotateY\((-?[\d.e-]+)rad\)/.exec(document.getElementById('city-cabin')?.style.transform ?? '')?.[1] ?? 0));
+      // The share of the wheel that has plainly changed since the first look at it: a browser redraws the same picture
+      // with slightly different edges. Counted in the page, as the picture is too big to send for.
+      const moved = (): Promise<number> => rook.evaluate(() => {
+        const canvas = document.getElementById('city-cabin-canvas') as HTMLCanvasElement;
+        const k = canvas.width / canvas.offsetWidth;
+        const [x, y, w, h] = [innerWidth * 0.54 - canvas.offsetLeft, innerHeight * 0.74 - canvas.offsetTop, innerWidth * 0.26, innerHeight * 0.24].map((v) => Math.round(v * k)) as [number, number, number, number];
+        const now = canvas.getContext('2d')?.getImageData(x, y, w, h).data ?? new Uint8ClampedArray(1);
+        const page = globalThis as unknown as { wheelAtRest?: Uint8ClampedArray };
+        const still = (page.wheelAtRest ??= now);
+        return now.filter((v, n) => Math.abs(v - (still[n] ?? 0)) > 40).length / now.length;
+      });
+      await moved();
+      await rook.keyboard.down('ArrowLeft');
+      await rook.waitForTimeout(700);
+      const parkedMoved = await moved();
+      check(walker.x === parked.x && parkedMoved < 0.002, `the wheel of a parked car stays still with left held (${(parkedMoved * 100).toFixed(2)}% changed)`);
+      check((await turned()) < -0.8, 'and the driver looks out of the left window instead');
+      await rook.screenshot({ path: `${SHOTS}city-look-left.png` });
+      // macOS does not say that a key was let go while Command was down.
+      await rook.keyboard.down('Meta');
+      await rook.keyboard.up('Meta');
+      await rook.waitForTimeout(1500);
+      check((await turned()) === 0, 'letting go faces forward again, even for a key macOS never reports');
+      await rook.keyboard.up('ArrowLeft');
+      await rook.keyboard.down('x');
+      await rook.waitForTimeout(700);
+      check((await turned()) > 0.8, 'X looks out of the right window');
+      await rook.keyboard.up('x');
+      await rook.waitForTimeout(1500);
+      await rook.mouse.move(640, 300);
+      await rook.mouse.down();
+      await rook.mouse.move(400, 300, { steps: 5 });
+      await rook.waitForTimeout(500);
+      check((await turned()) < -0.3, 'dragging the view to the left looks that way');
+      await rook.mouse.up();
+      await rook.waitForTimeout(1500);
+      check((await turned()) === 0, 'and it faces forward again when let go');
       const from = { x: walker.x, y: walker.y };
       await rook.keyboard.down('ArrowUp');
       await rook.waitForTimeout(1400);
@@ -514,11 +560,19 @@ async function main(): Promise<void> {
       await rook.keyboard.up('ArrowUp');
       const drove = Math.hypot(walker.x - from.x, walker.y - from.y);
       check(drove > 3, `holding the gas drives the car down the street (${drove.toFixed(1)} tiles)`);
+      await rook.keyboard.down('ArrowDown');
+      await rook.keyboard.down('ArrowLeft');
+      const into = await rook.waitForFunction(() => Number(/rotateY\((-?[\d.e-]+)rad\)/.exec(document.getElementById('city-cabin')?.style.transform ?? '')?.[1] ?? 0) < -0.15, undefined, { timeout: 3_000 }).then(() => true).catch(() => false);
+      const steered = await moved();
+      check(into && steered > 0.02, `steering left on the move turns the wheel and the driver’s eyes that way (${(steered * 100).toFixed(1)}% changed)`);
+      await rook.keyboard.up('ArrowLeft');
+      await rook.keyboard.up('ArrowDown');
       await rook.waitForTimeout(1200);
       // The colour the dashboard is covered in, read off the cabin below the map.
       const cover = (): Promise<number[]> => rook.evaluate(() => {
         const canvas = document.getElementById('city-cabin-canvas') as HTMLCanvasElement;
-        return [...(canvas.getContext('2d')?.getImageData(Math.round(canvas.width * 0.38), Math.round(canvas.height * 0.985), 1, 1).data ?? [])];
+        const k = canvas.width / canvas.offsetWidth;
+        return [...(canvas.getContext('2d')?.getImageData(Math.round((innerWidth * 0.38 - canvas.offsetLeft) * k), Math.round((innerHeight * 0.985 - canvas.offsetTop) * k), 1, 1).data ?? [])];
       });
       const first = await cover();
       await rook.keyboard.press('e');
@@ -608,13 +662,14 @@ async function main(): Promise<void> {
     check(((await rook.textContent('#city-pocket')) ?? '') === '150', `the winner scoops up the dropped pocket (${(await rook.textContent('#city-pocket')) ?? ''})`);
     await rook.screenshot({ path: `${SHOTS}city-knockout.png` });
     await dani.screenshot({ path: `${SHOTS}city-down-phone.png` });
-    // Carry the winnings to the Mint Hall door and put them in the vault.
+    // Carry the winnings to the vault's gate on the side of the Mint Hall and put them in.
     if (me !== undefined) {
-      me.x = VAULT_DOOR.x;
-      me.y = VAULT_DOOR.y;
+      me.x = VAULT_GATE.x;
+      me.y = VAULT_GATE.y;
     }
     await rook.locator('#city-deposit').waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
-    check(await rook.isVisible('#city-deposit'), 'the vault button appears at the Mint Hall door');
+    check(await rook.isVisible('#city-deposit'), 'the vault button appears at the vault’s gate');
+    check(!(await rook.isVisible('#city-door')) && !(await rook.isVisible('#city-ride')), 'and nothing else there answers to the same key');
     await rook.waitForTimeout(1200);
     await rook.screenshot({ path: `${SHOTS}city-vault.png` });
     await rook.keyboard.press('e');

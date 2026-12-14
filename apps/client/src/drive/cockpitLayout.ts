@@ -1,6 +1,7 @@
 // Where everything in the cabin sits on the page, for a wide window, a phone on its side and a phone held upright. Port
 // Concord drives on the left, so the driver sits on the right: wheel and dials to the right of the middle, map and
 // mirror to the left of it.
+import { mostTurn, roomFor, spareFor } from './look.js';
 import type { Rect } from './types.js';
 
 /** A round part of the cabin: its middle and radius in CSS pixels. */
@@ -30,6 +31,12 @@ export interface CockpitLayout {
   readonly u: number;
   /** How far down the page the horizon lies, 0 to 1. */
   readonly horizon: number;
+  /** The width of the view from one edge of the page to the other, in radians. */
+  readonly fov: number;
+  /** The sheet the front of the cabin is painted on, in the page's own places: past its edges is what a turned head brings into view. */
+  readonly sheet: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
+  /** How long the cabin's side walls are, from the edges of that sheet to behind the driver. */
+  readonly wall: number;
   /** Where the page's own driving buttons begin; nothing the driver reads may reach below this line. */
   readonly clear: number;
   /** The lower edge of the roof lining. */
@@ -57,6 +64,12 @@ export interface CockpitLayout {
   readonly mirrors: readonly Rect[];
 }
 
+// Everything of a layout but the room round it, which is worked out from the rest.
+type Laid = Omit<CockpitLayout, 'fov' | 'sheet' | 'wall'>;
+
+// How wide the view is, across a wide page and an upright one.
+const FOV = { wide: (74 * Math.PI) / 180, tall: (54 * Math.PI) / 180 } as const;
+
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 // Room the drive bar takes in style.css: one row on the page's edge, or on an upright phone up to two rows above the
@@ -73,18 +86,29 @@ export function cabinShape(w: number, h: number): CabinShape {
 /** Lays the cabin out for a page of this size. */
 export function cockpitLayout(w: number, h: number): CockpitLayout {
   const shape = cabinShape(w, h);
-  if (shape === 'tall') return tall(w, h, h - STACKED_BAR);
-  return shape === 'wide' ? wide(w, h, h - BAR) : short(w, h, h - BAR);
+  const laid = shape === 'tall' ? tall(w, h, h - STACKED_BAR) : shape === 'wide' ? wide(w, h, h - BAR) : short(w, h, h - BAR);
+  const fov = w > h ? FOV.wide : FOV.tall;
+  // Rounded to four, so that the sheet's edges fall between two pixels on nearly every screen.
+  const even = (v: number): number => Math.ceil(v / 4) * 4;
+  const side = even(20 * laid.u);
+  const room = roomFor(w, h, fov, laid.horizon);
+  const more = spareFor(room, w / 2 + side) - 1;
+  return {
+    ...laid,
+    fov,
+    sheet: { x0: -side, y0: -even(h * laid.horizon * more), x1: w + side, y1: h + even(h * (1 - laid.horizon) * more) },
+    wall: Math.ceil(room.far + (w / 2 + side) * Math.tan(mostTurn(fov) + fov / 2 - Math.PI / 2 + 0.08)),
+  };
 }
 
-function wide(w: number, h: number, clear: number): CockpitLayout {
+function wide(w: number, h: number, clear: number): Laid {
   const u = clamp(Math.min(w / 1440, h / 900), 0.6, 2);
   const mid = w / 2;
   const cowl = clear - 133 * u;
   const wheel = { x: mid + 244 * u, y: cowl + 175 * u, r: 190 * u };
   const side = { w: 112 * u, h: 68 * u, y: cowl - 148 * u };
   const foot = Math.max(0.118 * w, side.w + 40 * u);
-  const pillar = { head: foot * 0.34, footWidth: 30 * u, headWidth: 46 * u };
+  const pillar = { head: foot * 0.34, footWidth: 26 * u, headWidth: 36 * u };
   return {
     w, h, shape: 'wide', u, clear, cowl,
     horizon: 0.42,
@@ -108,7 +132,7 @@ function wide(w: number, h: number, clear: number): CockpitLayout {
   };
 }
 
-function short(w: number, h: number, clear: number): CockpitLayout {
+function short(w: number, h: number, clear: number): Laid {
   const u = clamp(Math.min(w / 844, h / 390) * 0.6, 0.48, 0.8);
   const k = u / 0.6;
   const mid = w / 2;
@@ -116,7 +140,7 @@ function short(w: number, h: number, clear: number): CockpitLayout {
   const wheel = { x: mid + 150 * k, y: cowl + 93 * k, r: 97 * k };
   const side = { w: 70 * k, h: 42 * k, y: cowl - 78 * k };
   const foot = Math.max(0.112 * w, side.w + 24 * k);
-  const pillar = { head: foot * 0.4, footWidth: 17 * k, headWidth: 26 * k };
+  const pillar = { head: foot * 0.4, footWidth: 15 * k, headWidth: 21 * k };
   return {
     w, h, shape: 'short', u, clear, cowl,
     horizon: 0.36,
@@ -140,7 +164,7 @@ function short(w: number, h: number, clear: number): CockpitLayout {
   };
 }
 
-function tall(w: number, h: number, clear: number): CockpitLayout {
+function tall(w: number, h: number, clear: number): Laid {
   const u = clamp((Math.min(w, h * 0.56) / 390) * 0.66, 0.5, 1.1);
   const k = u / 0.66;
   const cowl = clear - 118 * k;

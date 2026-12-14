@@ -10,7 +10,7 @@ import { CITY_MAP } from './map.js';
 import type { Mark, Script } from './script.js';
 import type { StoryAct, StorySpot } from './story.js';
 import raw from './tuning/envelope.json' with { type: 'json' };
-import { VAULT_DOOR } from './vault.js';
+import { MINT_ENTRANCE } from './vault.js';
 
 const PointSchema = z.strictObject({ x: z.number(), y: z.number() });
 
@@ -47,7 +47,7 @@ export const ENVELOPE_STEPS = ['call', 'seal', 'counter', 'toShop', 'till', 'don
 /** Where the crew starts: the east end of the Mint Hall steps. */
 export const HALL_STEPS_EAST: Vec2 = Object.freeze(ENVELOPE_TUNING.hallSteps);
 /** The Mint's counter, at the hall's front door, where Ivy stands. */
-export const COUNTER: Vec2 = VAULT_DOOR;
+export const COUNTER: Vec2 = MINT_ENTRANCE;
 
 /** The writing desks on the steps; each seals one envelope. */
 export const DESKS: readonly StorySpot[] = Object.freeze(ENVELOPE_TUNING.desks.map((d) => Object.freeze({ at: Object.freeze(d.at), label: d.label })));

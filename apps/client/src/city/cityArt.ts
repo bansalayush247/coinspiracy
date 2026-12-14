@@ -29,6 +29,8 @@ import { paintTipDetail, paintTipGround, paintTipTile, tipGroundAt, tipGroundCol
 import { coastEdge, coastTileCorners, coastTileOutline, coastWater as isWater, type CoastCorner } from './cityCoast.js';
 import { drawLighthouse } from './lighthouseArt.js';
 import { dockEdgeAt } from './quayArt.js';
+import { drawMarketStall } from './stallArt.js';
+import { HALL_PLINTH, drawVaultGate } from './vaultGateArt.js';
 import { drawDockWarehouse } from './warehouseArt.js';
 import {
   FERRY_LANDING,
@@ -1192,9 +1194,12 @@ function drawFacadeDoor(g: G, b: CityBuilding): void {
   panel(-half - 0.055, half + 0.055, 0, 2, style.finish === 'sliding' ? 0x8296a0 : 0xb59470);
 }
 
-/** The gold ring on the ground in front of the Mint's vault, about its middle; returns how wide it is. */
+// How far the vault's ring reaches from its middle, in tiles: as far as the pavement between the hall and the road goes.
+const VAULT_RING = 0.84;
+
+/** The gold ring on the ground before the Mint's vault gate, about its middle; returns how wide it is. */
 export function drawVaultMark(g: G): number {
-  const w = 3 * 64 * ART_SCALE;
+  const w = 2 * VAULT_RING * (TILE_W / 2) * Math.SQRT2;
   g.fillStyle(0xffd27a, 0.22);
   g.fillEllipse(0, 0, w, w / 2);
   g.lineStyle(3 * ART_SCALE, 0xffd27a, 0.9);
@@ -1235,8 +1240,11 @@ export function drawBuilding(g: G, b: CityBuilding): void {
     }
     case 'mintHall': {
       // A stone hall with a colonnade, steps and a green copper dome.
-      prism(g, x0, y0, x1, y1, 0, 14, 0xc8bca8, 0xddd0bc);
-      prism(g, x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5, 14, b.height - 60, 0xeadfcc);
+      const { inset, high } = HALL_PLINTH;
+      prism(g, x0, y0, x1, y1, 0, high, 0xc8bca8, 0xddd0bc);
+      prism(g, x0 + inset, y0 + inset, x1 - inset, y1 - inset, high, b.height - 60, 0xeadfcc);
+      // In 3D whatever is on one wall is put on the one opposite too, and there is only one gate, so the car view adds it.
+      if (solidOf(g) === null) drawVaultGate(g);
       const cx = (x0 + x1) / 2;
       drawFacadeDoor(g, b);
       for (let x = x0 + 0.7; x < x1 - 0.5; x += 0.6) {
@@ -1399,17 +1407,9 @@ export function drawBuilding(g: G, b: CityBuilding): void {
       flatRoof(g, box, b.height, 0x2a1a3a, b.seed);
       return;
     }
-    case 'stall': {
-      for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const) prism(g, x - 0.04, y - 0.04, x + 0.04, y + 0.04, 0, 70, 0x7a4e3e);
-      prism(g, x0 + 0.1, y0 + 0.2, x1 - 0.1, y1 - 0.1, 0, 28, 0xb8784e, 0xd69a68);
-      const stripes = Math.round((x1 - x0) * 4);
-      for (let i = 0; i < stripes; i++) {
-        const a = x0 + (i * (x1 - x0)) / stripes;
-        const e = x0 + ((i + 1) * (x1 - x0)) / stripes;
-        fan(g, i % 2 === 0 ? 0xf4ece0 : pick([0xe0525a, 0x3fa7b5, 0xffa45c], b.seed), [P(a, y0 - 0.05, 82), P(e, y0 - 0.05, 82), P(e, y1 + 0.15, 66), P(a, y1 + 0.15, 66)]);
-      }
+    case 'stall':
+      drawMarketStall(g, box, b.seed);
       return;
-    }
     case 'house':
     case 'mansion':
       drawResidence(g, b, { x0: x0 + 0.1, y0: y0 + 0.1, x1: x1 - 0.1, y1: y1 - 0.1 }, wall, roof);

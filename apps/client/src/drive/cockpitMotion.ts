@@ -8,6 +8,8 @@ const IDLE = 0.8;
 const GEARS = 3;
 const WHEEL_TURN = 1.55;
 const HAND_TURN = 0.46;
+// From this speed, in tiles a second, the wheel follows the driver as quickly as it ever does.
+const ROLLING = 0.8;
 const SIGNAL_AFTER = 0.22;
 const SIGNAL_HOLD = 0.7;
 const SWAY = 7;
@@ -21,7 +23,7 @@ export interface Driving {
   readonly throttle: number;
 }
 
-const toward = (from: number, to: number, rate: number, dt: number): number => to + (from - to) * Math.exp(-rate * dt);
+const toward = (from: number, to: number, rate: number, dt: number): number => from + (to - from) * (1 - Math.exp(-rate * dt));
 
 /** Engine revs in thousands: climbing through three gears with the speed, and a little more with the pedal down. */
 export function revsAt(speed: number, throttle: number): number {
@@ -53,18 +55,26 @@ export class CabinMotion {
   #idle = 0;
   #last: Driving | null = null;
 
+  /** Straightens the wheel at once, for a driver who has just got in. */
+  straighten(): void {
+    this.wheel = 0;
+    this.grip = 0;
+  }
+
   /** Moves everything on to this frame; `calm` keeps it all from swinging and shaking. */
   step(now: Driving, calm: boolean): void {
     const last = this.#last ?? now;
     this.#last = now;
     const dt = Math.max(0, Math.min(0.1, now.seconds - last.seconds));
     this.dt = dt;
-    this.wheel = toward(this.wheel, now.steer * WHEEL_TURN, 8, dt);
-    this.grip = toward(this.grip, now.steer * HAND_TURN, 8, dt);
+    // It turns only as fast as the car rolls, so that on one standing still it stays just as it was left.
+    const rolling = Math.min(1, Math.abs(now.speed) / ROLLING);
+    this.wheel = toward(this.wheel, now.steer * WHEEL_TURN, 8 * rolling, dt);
+    this.grip = toward(this.grip, now.steer * HAND_TURN, 8 * rolling, dt);
     this.kmh = toward(this.kmh, this.reading(now.speed), 7, dt);
     this.revs = toward(this.revs, revsAt(now.speed, now.throttle), 8, dt);
     this.travelled += now.speed * dt;
-    this.#indicate(now.steer, dt);
+    this.#indicate(rolling > 0.05 || now.throttle !== 0 ? now.steer : 0, dt);
     if (dt === 0) return;
     if (calm) {
       this.swing = 0;

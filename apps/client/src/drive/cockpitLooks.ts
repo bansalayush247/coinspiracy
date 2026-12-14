@@ -65,6 +65,10 @@ export interface CabinLook {
   readonly shelf: 'letter' | 'gauges' | 'cactus' | 'meter' | 'level' | 'plant' | 'hat' | 'dog';
   /** Whether a string of little lamps hangs along the top of the windscreen. */
   readonly lamps: boolean;
+  /** What works the side windows, or a bar to hold on to. */
+  readonly door: 'switches' | 'crank' | 'grab';
+  /** Whether there is a window behind the doors. */
+  readonly rear: boolean;
 }
 
 const ROUND = { flat: 0, square: 2 } as const;
@@ -79,7 +83,7 @@ const COUNCIL: CabinLook = {
   panel: 'walnut', sewn: true, vents: 'louvres', radio: 'knobs', dials: 'round',
   face: { lit: 0xfffaf0, mid: 0xfaf0da, edge: 0xdcc9a0, ink: 0x2a1a33, needle: 0xe2492c, glow: 0xffc76b, haze: 0xff9a3c },
   wheel: { ...ROUND, thick: 21, rim: 'wood', spoke: 'rods', spokes: THREE, hub: 'seal' },
-  charm: 'council', shelf: 'letter', lamps: false,
+  charm: 'council', shelf: 'letter', lamps: false, door: 'switches', rear: true,
 };
 
 // A quick little hatchback: black, carbon and red.
@@ -91,7 +95,7 @@ const SPORT: CabinLook = {
   panel: 'carbon', sewn: true, vents: 'jets', radio: 'touch', dials: 'race',
   face: { lit: 0x2e3038, mid: 0x1b1c22, edge: 0x0c0c10, ink: 0xf4f4f6, needle: 0xff3a34, glow: 0xff6a5c, haze: 0xff2a20 },
   wheel: { thick: 25, flat: 0.2, square: 2, rim: 'leather', spoke: 'blades', spokes: THREE, hub: 'flag' },
-  charm: 'dice', shelf: 'gauges', lamps: false,
+  charm: 'dice', shelf: 'gauges', lamps: false, door: 'switches', rear: true,
 };
 
 // An electric saloon: pale cloth, glass and a line of light, with nothing more than it needs.
@@ -103,7 +107,7 @@ const ELECTRIC: CabinLook = {
   panel: 'cloth', sewn: false, vents: 'slots', radio: 'touch', dials: 'glass',
   face: { lit: 0x1c2c3d, mid: 0x101c29, edge: 0x0a121b, ink: 0xeaf7ff, needle: 0x4fc3ff, glow: 0x8fdcff, haze: 0x2a9be0 },
   wheel: { thick: 22, flat: 0, square: 2.8, rim: 'smooth', spoke: 'bar', spokes: [Math.PI * 0.5, Math.PI * 1.5], hub: 'ring' },
-  charm: 'crane', shelf: 'cactus', lamps: false,
+  charm: 'crane', shelf: 'cactus', lamps: false, door: 'switches', rear: true,
 };
 
 // The city's taxi: pleated red vinyl, a beaded wheel and a fare to pay.
@@ -115,7 +119,7 @@ const CAB: CabinLook = {
   panel: 'pleats', sewn: true, vents: 'grilles', radio: 'keys', dials: 'round',
   face: { lit: 0x33373f, mid: 0x23262d, edge: 0x14161b, ink: 0xffe9a8, needle: 0xffc42e, glow: 0xb6f08a, haze: 0x5fc04a },
   wheel: { ...ROUND, thick: 20, rim: 'beads', spoke: 'bar', spokes: [Math.PI * 0.58, Math.PI * 1.42], hub: 'checks' },
-  charm: 'marigolds', shelf: 'meter', lamps: false,
+  charm: 'marigolds', shelf: 'meter', lamps: false, door: 'crank', rear: true,
 };
 
 // A car for bad roads: rubber, canvas and bolts, with orange where a hand should go.
@@ -127,7 +131,7 @@ const RUGGED: CabinLook = {
   panel: 'tread', sewn: true, vents: 'louvres', radio: 'grille', dials: 'square',
   face: { lit: 0x2d352c, mid: 0x1e241e, edge: 0x111511, ink: 0xf1f4e4, needle: 0xff8a2a, glow: 0xa8f0a0, haze: 0x49b04a },
   wheel: { ...ROUND, thick: 28, rim: 'grips', spoke: 'blades', spokes: [Math.PI * 0.42, Math.PI * 0.78, Math.PI * 1.22, Math.PI * 1.58], hub: 'bolts' },
-  charm: 'whistle', shelf: 'level', lamps: false,
+  charm: 'whistle', shelf: 'level', lamps: false, door: 'grab', rear: true,
 };
 
 // A van somebody half lives in: birch, mint green, a plant and a string of lamps.
@@ -139,7 +143,7 @@ const CAMPER: CabinLook = {
   panel: 'birch', sewn: false, vents: 'louvres', radio: 'knobs', dials: 'single',
   face: { lit: 0xfffdf4, mid: 0xf6f1df, edge: 0xd8d2b8, ink: 0x2f5a50, needle: 0xe8684a, glow: 0xffdf9a, haze: 0xffb45c },
   wheel: { ...ROUND, thick: 14, rim: 'enamel', spoke: 'rods', spokes: [Math.PI * 0.62, Math.PI * 1.38], hub: 'horn' },
-  charm: 'shells', shelf: 'plant', lamps: true,
+  charm: 'shells', shelf: 'plant', lamps: true, door: 'crank', rear: false,
 };
 
 // A working pickup: saddle leather over bare painted steel.
@@ -151,7 +155,7 @@ const RANCH: CabinLook = {
   panel: 'steel', sewn: true, vents: 'grilles', radio: 'grille', dials: 'square',
   face: { lit: 0xfff6e2, mid: 0xf2e4c6, edge: 0xc9b48a, ink: 0x3a2417, needle: 0xc23a1c, glow: 0xffb070, haze: 0xff7a30 },
   wheel: { ...ROUND, thick: 24, rim: 'laced', spoke: 'drilled', spokes: [Math.PI * 0.4, Math.PI * 0.72, Math.PI * 1.28, Math.PI * 1.6], hub: 'star' },
-  charm: 'horseshoe', shelf: 'hat', lamps: false,
+  charm: 'horseshoe', shelf: 'hat', lamps: false, door: 'crank', rear: false,
 };
 
 // A hatchback that never left the seventies.
@@ -163,7 +167,7 @@ const RETRO: CabinLook = {
   panel: 'stripes', sewn: false, vents: 'jets', radio: 'keys', dials: 'strip',
   face: { lit: 0xfff8e4, mid: 0xf7e9c8, edge: 0xdcc592, ink: 0x4a2413, needle: 0xf2641d, glow: 0xffb45a, haze: 0xff8420 },
   wheel: { ...ROUND, thick: 15, rim: 'halves', spoke: 'drilled', spokes: THREE, hub: 'flower' },
-  charm: 'mirrorBall', shelf: 'dog', lamps: false,
+  charm: 'mirrorBall', shelf: 'dog', lamps: false, door: 'crank', rear: true,
 };
 
 const BY_COLOR: ReadonlyMap<number, CabinLook> = new Map([

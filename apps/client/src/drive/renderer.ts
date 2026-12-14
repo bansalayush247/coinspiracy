@@ -1,13 +1,15 @@
 // Draws the city as the driver sees it, on the graphics card: the ground with its painted plan, every shape that stands
 // on it, the sea, the sky by the hour, and the same again in the mirrors.
 import { CLOUD_SHEET, Program, cloudTexture, colourTexture, finestSlant, grainTexture, gridTexture, openGl, paintClouds, paintGrain, paintSwell, pictureTexture, shoreTexture, swellTexture, type Painting } from './gl.js';
-import { NEAR, Sharpness, lensFor, mirrorSight, sighting, type Lens } from './lens.js';
+import { NEAR, Sharpness, lensFor, sighting, type Lens } from './lens.js';
 import {
   BOARD_FRAGMENT,
   BOARD_VERTEX,
   CLOUD_FRAGMENT,
   CLOUD_VERTEX,
   GROUND_FRAGMENT,
+  MASK_FRAGMENT,
+  MASK_VERTEX,
   SCENE_BLOCK,
   SCENE_FIELDS,
   SEA_FRAGMENT,
@@ -20,7 +22,7 @@ import {
   UNITS,
   type SceneField,
 } from './shaders.js';
-import { GROUND_KINDS, VERTEX_BYTES, type Board, type Daylight, type DriveFrame, type DriveWorld, type GpuMesh, type GpuPicture, type GroundPatch, type MeshData, type Placed } from './types.js';
+import { GROUND_KINDS, VERTEX_BYTES, type Board, type Daylight, type DriveFrame, type DriveWorld, type GpuMesh, type GpuPicture, type GroundPatch, type MeshData, type Mirror, type Placed } from './types.js';
 
 type Gl = WebGL2RenderingContext;
 
@@ -199,6 +201,8 @@ class Sighted<T> {
 const SEA_RINGS = [0.3, 1, 2.5, 6, 14, 32, 75, 180, 500, 6000] as const;
 const SEA_SPOKES = 48;
 const BOARD_FLOATS = 5;
+// A strip of triangles between a mirror's box and its glass: each corner of both, and the first again.
+const MASK_POINTS = 10;
 const CLOUD_FLOATS = 8;
 
 // The sea's sheet, finer near the eye, around the spot under it.
@@ -251,6 +255,7 @@ class Kit {
   readonly sky: Program;
   readonly cloud: Program;
   readonly board: Program;
+  readonly mask: Program;
   readonly scene: WebGLBuffer;
   readonly stride: number;
   /** How finely the card keeps pictures seen almost edge on, as the road is. */
@@ -261,6 +266,8 @@ class Kit {
   readonly cloudCount: number;
   readonly boardVao: WebGLVertexArrayObject;
   readonly boardBuffer: WebGLBuffer;
+  readonly maskVao: WebGLVertexArrayObject;
+  readonly maskBuffer: WebGLBuffer;
   readonly bareVao: WebGLVertexArrayObject;
   readonly #gl: Gl;
   readonly #buffers: WebGLBuffer[] = [];
@@ -277,6 +284,7 @@ class Kit {
     this.sky = new Program(gl, SKY_VERTEX, SKY_FRAGMENT);
     this.cloud = new Program(gl, CLOUD_VERTEX, CLOUD_FRAGMENT);
     this.board = new Program(gl, BOARD_VERTEX, BOARD_FRAGMENT);
+    this.mask = new Program(gl, MASK_VERTEX, MASK_FRAGMENT);
 
     const sheet = seaSheet();
     this.seaVao = this.#sheet([[2, 0]], 8, sheet.points);
@@ -290,6 +298,8 @@ class Kit {
     this.cloudCount = clouds.length / CLOUD_FLOATS;
     this.boardVao = this.#sheet([[3, 0], [2, 12]], BOARD_FLOATS * 4, new Float32Array(BOARD_FLOATS * 4));
     this.boardBuffer = this.#buffers.at(-1) ?? gl.createBuffer();
+    this.maskVao = this.#sheet([[2, 0]], 8, new Float32Array(MASK_POINTS * 2));
+    this.maskBuffer = this.#buffers.at(-1) ?? gl.createBuffer();
     this.bareVao = gl.createVertexArray();
     gl.bindVertexArray(null);
 
@@ -311,7 +321,7 @@ class Kit {
   }
 
   get #programs(): readonly Program[] {
-    return [this.shape, this.ground, this.sea, this.sky, this.cloud, this.board];
+    return [this.shape, this.ground, this.sea, this.sky, this.cloud, this.board, this.mask];
   }
 
   /** Whether it can draw; the browser takes a moment to build the programs. Throws if it cannot build them. */
@@ -353,7 +363,7 @@ class Kit {
     for (const program of this.#programs) program.delete();
     for (const buffer of [...this.#buffers, this.scene]) gl.deleteBuffer(buffer);
     for (const texture of this.#textures) gl.deleteTexture(texture);
-    for (const vao of [this.seaVao, this.cloudVao, this.boardVao, this.bareVao]) gl.deleteVertexArray(vao);
+    for (const vao of [this.seaVao, this.cloudVao, this.boardVao, this.maskVao, this.bareVao]) gl.deleteVertexArray(vao);
   }
 }
 
@@ -389,6 +399,7 @@ export class DriveRenderer {
   readonly #ground = new Sighted<GroundPatch>();
   readonly #boards = new Sighted<Board>();
   #boardPoints = new Float32Array(BOARD_FLOATS * 4 * 32);
+  readonly #maskPoints = new Float32Array(MASK_POINTS * 2);
 
   readonly #lost = (e: Event): void => {
     // Without this the browser never gives it back.
@@ -512,10 +523,10 @@ export class DriveRenderer {
     const lenses: Lens[] = [main];
     this.#tell(kit, 0, frame, main, (this.#canvas.width / 2) * main.across);
     for (let i = 0; i < mirrors; i++) {
-      const glass = frame.mirrors[i];
-      if (glass === undefined) break;
-      const sight = mirrorSight(frame.eye, frame.fov, glass, this.#cssW);
-      const lens = lensFor(sight.eye, sight.fov, MIRROR_HORIZON, Math.max(1, glass.w), Math.max(1, glass.h), true);
+      const mirror = frame.mirrors[i];
+      if (mirror === undefined) break;
+      const { glass } = mirror;
+      const lens = lensFor(mirror.eye, mirror.fov, MIRROR_HORIZON, Math.max(1, glass.w), Math.max(1, glass.h), true);
       lenses.push(lens);
       this.#tell(kit, i + 1, frame, lens, ((glass.w * pixels) / 2) * Math.abs(lens.across));
     }
@@ -525,16 +536,17 @@ export class DriveRenderer {
     const reach = Math.max(DETAIL_REACH.least, Math.min(DETAIL_REACH.most, ((this.#canvas.width / 2) * main.across) / DETAIL_PIXELS));
     gl.disable(gl.SCISSOR_TEST);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    this.#pass(kit, 0, frame, main, Infinity, reach);
+    this.#pass(kit, 0, frame, main, Infinity, reach, null);
     gl.enable(gl.SCISSOR_TEST);
     for (let i = 0; i < mirrors; i++) {
-      const glass = frame.mirrors[i];
+      const mirror = frame.mirrors[i];
       const lens = lenses[i + 1];
-      if (glass === undefined || lens === undefined || glass.w < 1 || glass.h < 1) continue;
+      if (mirror === undefined || lens === undefined || mirror.glass.w < 1 || mirror.glass.h < 1) continue;
+      const { glass } = mirror;
       const [x, y, w, h] = [glass.x * pixels, gl.drawingBufferHeight - (glass.y + glass.h) * pixels, glass.w * pixels, glass.h * pixels].map(Math.round) as [number, number, number, number];
       gl.viewport(x, y, w, h);
       gl.scissor(x, y, w, h);
-      this.#pass(kit, i + 1, frame, lens, MIRROR_REACH, 0);
+      this.#pass(kit, i + 1, frame, lens, MIRROR_REACH, 0, mirror);
     }
     gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
@@ -595,7 +607,7 @@ export class DriveRenderer {
       scene[i + 3] = d;
     };
     const { eye } = frame;
-    const [cos, sin] = [Math.cos(eye.heading), Math.sin(eye.heading)];
+    const [cos, sin] = [Math.cos(frame.heading), Math.sin(frame.heading)];
     const lamps = this.#light[at('uTint') + 3] ?? 0;
     set('uEye', lens.x, lens.y, lens.z, frame.seconds);
     set('uAhead', lens.aheadX, lens.aheadY, lens.cosRoll, lens.sinRoll);
@@ -662,13 +674,35 @@ export class DriveRenderer {
     return mesh.wet;
   }
 
-  #pass(kit: Kit, view: number, frame: DriveFrame, lens: Lens, reach: number, details: number): void {
+  // Closes off what lies in a mirror's box but outside its glass, so that the picture already there stays.
+  #closeOff(kit: Kit, { glass, corners }: Mirror): void {
+    if (corners === null) return;
+    const gl = this.#gl;
+    const at = this.#maskPoints;
+    for (let i = 0; i < MASK_POINTS / 2; i++) {
+      const [x, y] = corners[i % 4] ?? [0, 0];
+      const [outX, outY] = [i % 4 === 1 || i % 4 === 2 ? 1 : -1, i % 4 < 2 ? 1 : -1];
+      // A pixel and a half wider than the glass, whose edge is under the mirror's frame.
+      at.set([outX * 1.1, outY * 1.1, ((x - glass.x) / glass.w) * 2 - 1 + (outX * 3) / glass.w, 1 - ((y - glass.y) / glass.h) * 2 + (outY * 3) / glass.h], i * 4);
+    }
+    kit.mask.use();
+    gl.bindVertexArray(kit.maskVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, kit.maskBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, at, gl.STREAM_DRAW);
+    gl.colorMask(false, false, false, false);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, MASK_POINTS);
+    gl.colorMask(true, true, true, true);
+  }
+
+  #pass(kit: Kit, view: number, frame: DriveFrame, lens: Lens, reach: number, details: number, mirror: Mirror | null): void {
     const gl = this.#gl;
     gl.bindBufferRange(gl.UNIFORM_BUFFER, 0, kit.scene, view * kit.stride, SCENE_FLOATS * 4);
     this.#look(frame, lens, reach);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // The sky covers all that nothing else does, so a mirror that hangs aslant need not be cleared of colour first.
+    gl.clear(mirror === null || mirror.corners === null ? gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT : gl.DEPTH_BUFFER_BIT);
+    if (mirror !== null) this.#closeOff(kit, mirror);
 
     const show = this.#shapes(kit);
     show(1, 0);

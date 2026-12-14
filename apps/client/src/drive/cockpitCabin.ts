@@ -3,17 +3,14 @@
 import { mix } from '../game/palette.js';
 import { dashEdges, paintDash, stitch, strokeLine } from './cockpitDash.js';
 import { pillarAt, type CockpitLayout, type Side } from './cockpitLayout.js';
-import { along, metal, css, fillShape, linear, radial, TRIM, type Cabin, type Ctx } from './cockpitPaint.js';
+import { along, css, fillShape, linear, metal, radial, TRIM, type Cabin, type Ctx, type Pt } from './cockpitPaint.js';
 import { PANEL, paintPanel } from './cockpitPanel.js';
 import type { Rect } from './types.js';
 
-/** Paints everything in the cabin that stays put. */
+/** Paints everything on the front of the cabin that stays put, apart from the pillars. */
 export function paintCabin(ctx: Ctx, l: CockpitLayout, carColor: number, cab: Cabin): void {
   paintGlass(ctx, l, cab);
-  for (const side of [-1, 1] as const) {
-    if (l.shape !== 'tall') paintDoor(ctx, l, side, cab);
-    paintPillar(ctx, l, side, cab);
-  }
+  if (l.shape !== 'tall') for (const side of [-1, 1] as const) paintDoor(ctx, l, side, cab);
   paintRoof(ctx, l, cab);
   const [, left, right] = l.mirrors;
   if (left !== undefined) paintSideMirror(ctx, l, left, -1, carColor, cab);
@@ -27,6 +24,13 @@ export function paintCabin(ctx: Ctx, l: CockpitLayout, carColor: number, cab: Ca
 // The windscreen itself: tinted along the top, with a black printed edge fading into dots.
 function paintGlass(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
   const { w, u, roof, cowl } = l;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pillarAt(l, -1, roof).outer, roof - 4);
+  ctx.lineTo(pillarAt(l, 1, roof).outer, roof - 4);
+  ctx.lineTo(pillarAt(l, 1, cowl + 12 * u).outer, cowl + 12 * u);
+  ctx.lineTo(pillarAt(l, -1, cowl + 12 * u).outer, cowl + 12 * u);
+  ctx.clip();
   ctx.fillStyle = linear(ctx, 0, roof, 0, roof + 58 * u, [[0, css(0x24505e, 0.34)], [0.5, css(0x24505e, 0.12)], [1, css(0x24505e, 0)]]);
   ctx.fillRect(0, roof - 2, w, 60 * u);
   ctx.fillStyle = css(TRIM.rubber, 0.82);
@@ -43,25 +47,27 @@ function paintGlass(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
   // The dashboard's own reflection, low in the glass.
   ctx.fillStyle = linear(ctx, 0, cowl - 40 * u, 0, cowl, [[0, css(cab.tone(cab.trim.coverLit), 0)], [1, css(cab.tone(cab.trim.coverLit), 0.16)]]);
   ctx.fillRect(0, cowl - 40 * u, w, 50 * u);
+  ctx.restore();
 }
 
-function paintPillar(ctx: Ctx, l: CockpitLayout, side: Side, cab: Cabin): void {
-  const { u } = l;
-  const top = pillarAt(l, side, -4);
+/** Paints a windscreen pillar, with the lining's curve into it. It is drawn apart from the rest, so that it can be seen through. */
+export function paintPillar(ctx: Ctx, l: CockpitLayout, side: Side, cab: Cabin): void {
+  const { u, roof, sheet } = l;
+  const top = pillarAt(l, side, sheet.y0);
   const foot = pillarAt(l, side, l.cowl + 30 * u);
   const low = l.cowl + 30 * u;
   const at = (a: number, b: number, t: number): number => a + (b - a) * t;
   const strip = (from: number, to: number, fill: string | CanvasGradient): void => {
     fillShape(ctx, fill, [
-      [at(top.outer, top.inner, from), -4],
-      [at(top.outer, top.inner, to), -4],
+      [at(top.outer, top.inner, from), sheet.y0],
+      [at(top.outer, top.inner, to), sheet.y0],
       [at(foot.outer, foot.inner, to), low],
       [at(foot.outer, foot.inner, from), low],
     ]);
   };
   const midY = l.cowl * 0.5;
   const m = pillarAt(l, side, midY);
-  const slope = (foot.inner - top.inner) / (low + 4);
+  const slope = (foot.inner - top.inner) / (low - sheet.y0);
   const len = Math.hypot(1, slope);
   const nx = 1 / len;
   const ny = -slope / len;
@@ -75,30 +81,34 @@ function paintPillar(ctx: Ctx, l: CockpitLayout, side: Side, cab: Cabin): void {
   strip(0, 0.07, css(TRIM.rubber, 0.9));
   strip(0.9, 1, css(TRIM.rubber, 0.92));
   strip(0.86, 0.9, css(mix(cab.sky, 0xffffff, 0.2), 0.5 * cab.shine));
+  // The lining rounds down into it instead of meeting it at a corner.
+  const bend = 34 * u;
+  const a = pillarAt(l, side, roof);
+  const b = pillarAt(l, side, roof + bend);
+  const s = -side;
+  ctx.fillStyle = css(cab.tone(mix(cab.trim.lining, TRIM.ink, 0.35)));
+  ctx.beginPath();
+  ctx.moveTo(a.inner - s * 6 * u, roof - 2);
+  ctx.lineTo(a.inner + s * bend * 1.2, roof - 2);
+  ctx.quadraticCurveTo(a.inner + s * 3 * u, roof, b.inner - s * 3 * u, roof + bend);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Paints the roof lining's lower edge from `x0` to `x1`: the same along the windscreen and over the side windows. */
+export function paintLining(ctx: Ctx, l: CockpitLayout, x0: number, x1: number, cab: Cabin): void {
+  const { u, roof, sheet } = l;
+  ctx.fillStyle = linear(ctx, 0, 0, 0, roof, [[0, css(cab.tone(mix(cab.trim.lining, TRIM.ink, 0.5)))], [0.7, css(cab.tone(cab.trim.lining))], [1, css(cab.tone(cab.trim.liningLit))]]);
+  ctx.fillRect(x0, sheet.y0, x1 - x0, roof - sheet.y0);
+  ctx.fillStyle = css(TRIM.rubber);
+  ctx.fillRect(x0, roof - 2.5 * u, x1 - x0, 3.5 * u);
+  ctx.fillStyle = css(mix(cab.sky, 0xffffff, 0.2), 0.4 * cab.shine);
+  ctx.fillRect(x0, roof - 3.6 * u, x1 - x0, 1.1 * u);
 }
 
 function paintRoof(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
-  const { w, u, roof } = l;
-  // The lining rounds down into each pillar instead of meeting it at a corner.
-  const bend = 34 * u;
-  for (const side of [-1, 1] as const) {
-    const a = pillarAt(l, side, roof);
-    const b = pillarAt(l, side, roof + bend);
-    const s = -side;
-    ctx.fillStyle = css(cab.tone(mix(cab.trim.lining, TRIM.ink, 0.35)));
-    ctx.beginPath();
-    ctx.moveTo(a.inner - s * 6 * u, roof - 2);
-    ctx.lineTo(a.inner + s * bend * 1.2, roof - 2);
-    ctx.quadraticCurveTo(a.inner + s * 3 * u, roof, b.inner - s * 3 * u, roof + bend);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.fillStyle = linear(ctx, 0, 0, 0, roof, [[0, css(cab.tone(mix(cab.trim.lining, TRIM.ink, 0.5)))], [0.7, css(cab.tone(cab.trim.lining))], [1, css(cab.tone(cab.trim.liningLit))]]);
-  ctx.fillRect(0, 0, w, roof);
-  ctx.fillStyle = css(TRIM.rubber);
-  ctx.fillRect(0, roof - 2.5 * u, w, 3.5 * u);
-  ctx.fillStyle = css(mix(cab.sky, 0xffffff, 0.2), 0.4 * cab.shine);
-  ctx.fillRect(0, roof - 3.6 * u, w, 1.1 * u);
+  const { w, u, roof, sheet } = l;
+  paintLining(ctx, l, sheet.x0, sheet.x1, cab);
   if (cab.look.lamps) paintLamps(ctx, l, cab);
   if (l.shape === 'tall') return;
   const k = l.shape === 'wide' ? u : u * 1.1;
@@ -136,7 +146,7 @@ function paintLamps(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
 
 // A sun visor folded up against the lining.
 function paintVisor(ctx: Ctx, x: number, width: number, l: CockpitLayout, cab: Cabin): void {
-  const { u, roof } = l;
+  const { u, roof, sheet } = l;
   const bottom = roof + 9 * u;
   const r = 9 * u;
   ctx.save();
@@ -145,24 +155,25 @@ function paintVisor(ctx: Ctx, x: number, width: number, l: CockpitLayout, cab: C
   ctx.shadowOffsetY = 2 * u;
   ctx.fillStyle = linear(ctx, 0, 0, 0, bottom, [[0, css(cab.tone(cab.trim.lining))], [0.75, css(cab.tone(mix(cab.trim.liningLit, TRIM.cream, 0.12)))], [1, css(cab.tone(cab.trim.lining))]]);
   ctx.beginPath();
-  ctx.roundRect(x, -r, width, bottom + r, r);
+  ctx.roundRect(x, sheet.y0 - r, width, bottom + r - sheet.y0, r);
   ctx.fill();
   ctx.restore();
   ctx.setLineDash([4 * u, 3 * u]);
   ctx.strokeStyle = css(cab.tone(TRIM.cream), 0.34);
   ctx.lineWidth = 1.1 * u;
   ctx.beginPath();
-  ctx.roundRect(x + 4 * u, -r, width - 8 * u, bottom + r - 4.5 * u, r * 0.6);
+  ctx.roundRect(x + 4 * u, sheet.y0 - r, width - 8 * u, bottom + r - sheet.y0 - 4.5 * u, r * 0.6);
   ctx.stroke();
   ctx.setLineDash([]);
 }
 
 // The small console in the roof that holds the compass.
 function paintConsole(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
-  const { u, compass: c } = l;
+  const { u, compass: c, sheet } = l;
   const bottom = c.y + c.h + 7 * u;
   const path = new Path2D();
-  path.moveTo(c.x - 26 * u, -2);
+  path.moveTo(c.x - 26 * u, sheet.y0 - 2);
+  path.lineTo(c.x + c.w + 26 * u, sheet.y0 - 2);
   path.lineTo(c.x + c.w + 26 * u, -2);
   path.quadraticCurveTo(c.x + c.w + 12 * u, 2 * u, c.x + c.w + 10 * u, bottom - 9 * u);
   path.quadraticCurveTo(c.x + c.w + 8 * u, bottom, c.x + c.w - 4 * u, bottom);
@@ -307,25 +318,48 @@ function paintMirrorArm(ctx: Ctx, l: CockpitLayout, side: Side, innerX: number, 
 // The height of a door's top edge at each place across the page: it falls away as it comes nearer.
 function doorTop(l: CockpitLayout, side: Side): (x: number) => number {
   const inner = pillarAt(l, side, l.cowl + 10 * l.u).inner;
-  const reach = side < 0 ? inner + 4 : l.w + 4 - inner;
-  return (x) => l.cowl + (14 + 24 * Math.max(0, Math.abs(x - inner) / Math.max(1, reach)) ** 1.4) * l.u;
+  const reach = Math.abs((side < 0 ? l.sheet.x0 : l.sheet.x1) - inner);
+  return (x) => l.cowl + (14 + 34 * Math.max(0, Math.abs(x - inner) / Math.max(1, reach)) ** 1.5) * l.u;
 }
 
-function paintDoor(ctx: Ctx, l: CockpitLayout, side: Side, cab: Cabin): void {
-  const { u, w, h, cowl } = l;
-  const foot = pillarAt(l, side, cowl + 10 * u);
-  const edgeX = side < 0 ? -4 : w + 4;
-  const sill = doorTop(l, side);
-  const line = along(foot.inner, edgeX, sill, 12);
-  fillShape(ctx, linear(ctx, 0, cowl + 12 * u, 0, cowl + 130 * u, [
+/** How high the door's top and the strip on it are where the front of the cabin meets its side wall, and how deep that strip is. */
+export function doorMeets(l: CockpitLayout, side: Side): { readonly sill: number; readonly strip: number; readonly depth: number } {
+  const { u, sheet } = l;
+  const x = side < 0 ? sheet.x0 : sheet.x1;
+  if (l.shape === 'tall') {
+    const sill = dashEdges(l).top(x);
+    return { sill, strip: sill + 58 * u, depth: 54 * u };
+  }
+  const { x0, x1, lip } = dashEdges(l);
+  return { sill: doorTop(l, side)(x), strip: lip(side < 0 ? x0 : x1) + 40 * u, depth: (PANEL[l.shape] + 16) * u };
+}
+
+/** The covers of a door, lit from the window over them down to the dark by the driver's feet. */
+export function doorPaint(ctx: Ctx, l: CockpitLayout, cab: Cabin): CanvasGradient {
+  const { cowl, u } = l;
+  return linear(ctx, 0, cowl + 12 * u, 0, cowl + 130 * u, [
     [0, css(cab.tone(mix(cab.trim.cover, cab.sky, 0.28 * cab.shine)))], [0.14, css(cab.tone(cab.trim.cover))], [0.6, css(cab.tone(mix(cab.trim.cover, TRIM.ink, 0.45)))], [1, css(cab.tone(cab.trim.coverDark))],
-  ]), [...line, [edgeX, h + 2], [foot.inner, h + 2]]);
-  // Window seal, the rolled top of the door and its stitching.
+  ]);
+}
+
+/** Finishes the top of a door along a line: the window's seal, the light on the roll below it and its seam. */
+export function paintSill(ctx: Ctx, l: CockpitLayout, line: readonly Pt[], cab: Cabin): void {
+  const { u } = l;
   fillShape(ctx, css(TRIM.rubber), [...line.map(([x, y]) => [x, y - 2 * u] as const), ...line.map(([x, y]) => [x, y + 2.5 * u] as const).reverse()]);
   ctx.strokeStyle = css(cab.sky, 0.35 * cab.shine);
   ctx.lineWidth = 1.4 * u;
   strokeLine(ctx, line.map(([x, y]) => [x, y + 4.5 * u]));
   stitch(ctx, line.map(([x, y]) => [x, y + 15 * u]), cab, u);
+}
+
+function paintDoor(ctx: Ctx, l: CockpitLayout, side: Side, cab: Cabin): void {
+  const { u, cowl, sheet } = l;
+  const foot = pillarAt(l, side, cowl + 10 * u);
+  const edgeX = side < 0 ? sheet.x0 : sheet.x1;
+  const sill = doorTop(l, side);
+  const line = along(foot.inner, edgeX, sill, 12);
+  fillShape(ctx, doorPaint(ctx, l, cab), [...line, [edgeX, sheet.y1], [foot.inner, sheet.y1]]);
+  paintSill(ctx, l, line, cab);
   // The strip runs on from the dashboard, coming nearer.
   const { x0, x1, lip } = dashEdges(l);
   const start = side < 0 ? x0 : x1;
@@ -335,5 +369,5 @@ function paintDoor(ctx: Ctx, l: CockpitLayout, side: Side, cab: Cabin): void {
   paintPanel(ctx, l, cab, Math.min(start, edgeX), Math.max(start, edgeX), high, (x) => high(x) + (depth + near(x) * 16) * u);
   // The gap where the door shuts against the dashboard.
   ctx.fillStyle = linear(ctx, start, 0, start + side * 16 * u, 0, [[0, css(TRIM.ink, 0.85)], [0.35, css(TRIM.ink, 0.35)], [1, css(TRIM.ink, 0)]]);
-  ctx.fillRect(Math.min(start, start + side * 16 * u), sill(start) + 2 * u, 16 * u, h);
+  ctx.fillRect(Math.min(start, start + side * 16 * u), sill(start) + 2 * u, 16 * u, sheet.y1);
 }

@@ -79,12 +79,28 @@ describe('CabinMotion', () => {
 
   it('turns the wheel further than the hands, and brings both back to the middle', () => {
     const motion = new CabinMotion();
-    const t = drive(motion, 0, 1, () => ({ steer: 1 }));
+    const t = drive(motion, 0, 1, () => ({ steer: 1, speed: 3 }));
     expect(motion.grip).toBeGreaterThan(0);
     expect(motion.wheel).toBeGreaterThan(motion.grip);
-    drive(motion, t, 2, () => ({ steer: 0 }));
+    drive(motion, t, 2, () => ({ steer: 0, speed: 3 }));
     expect(motion.wheel).toBeCloseTo(0, 3);
     expect(motion.grip).toBeCloseTo(0, 3);
+  });
+
+  it('leaves the wheel of a car standing still just as it was, whatever is held', () => {
+    const parked = new CabinMotion();
+    drive(parked, 0, 1, () => ({ steer: -1 }));
+    expect(parked.wheel).toBe(0);
+    expect(parked.grip).toBe(0);
+    const stopped = new CabinMotion();
+    const t = drive(stopped, 0, 1, () => ({ steer: 1, speed: 3 }));
+    const { wheel, grip } = stopped;
+    drive(stopped, t, 2, () => ({ steer: -1 }));
+    expect(stopped.wheel).toBe(wheel);
+    expect(stopped.grip).toBe(grip);
+    stopped.straighten();
+    expect(stopped.wheel).toBe(0);
+    expect(stopped.grip).toBe(0);
   });
 
   it('swings the charm away from a turn, and keeps it still for players who want less motion', () => {
@@ -99,12 +115,18 @@ describe('CabinMotion', () => {
 
   it('flashes the indicator while the wheel is held over, not for a tap', () => {
     const motion = new CabinMotion();
-    let t = drive(motion, 0, 0.1, () => ({ steer: -1 }));
-    t = drive(motion, t, 0.1, () => ({ steer: 0 }));
+    let t = drive(motion, 0, 0.1, () => ({ steer: -1, speed: 3 }));
+    t = drive(motion, t, 0.1, () => ({ steer: 0, speed: 3 }));
     expect(motion.signal).toBe(0);
-    t = drive(motion, t, 0.5, () => ({ steer: -1 }));
+    t = drive(motion, t, 0.5, () => ({ steer: -1, speed: 3 }));
     expect(motion.signal).toBe(-1);
-    drive(motion, t, 1, () => ({ steer: 0 }));
+    drive(motion, t, 1, () => ({ steer: 0, speed: 3 }));
+    expect(motion.signal).toBe(0);
+  });
+
+  it('signals nothing for a driver who only looks out of a parked car', () => {
+    const motion = new CabinMotion();
+    drive(motion, 0, 1, () => ({ steer: -1 }));
     expect(motion.signal).toBe(0);
   });
 

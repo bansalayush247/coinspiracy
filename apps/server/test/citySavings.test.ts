@@ -1,6 +1,6 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_DOORS, CITY_MESSAGES, CITY_ROOM, CityState, DepositResultSchema, MY_HOME, SavingsResultSchema, VAULT_DOOR, layoutFor, toWorld, type DepositResult, type SavingsResult } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, CITY_MESSAGES, CITY_ROOM, CityState, DepositResultSchema, MY_HOME, SavingsResultSchema, VAULT_GATE, layoutFor, toWorld, type DepositResult, type SavingsResult } from '@byzantine-council/shared/city';
 import { HARDWARE_WALLET_ID, SPENDING_CAP, walletFromAmount } from '@byzantine-council/shared/economy';
 import type { CityRoom } from '../src/city/CityRoom.js';
 import { MemoryProfileStore, type ProfileData } from '../src/profile/store.js';
@@ -84,8 +84,8 @@ describe('savings: eSats, the Mint and the hardware wallet', () => {
     const { cookie, id } = await guest();
     await setUp(id, (d) => ({ ...d, wallet: wallet(SPENDING_CAP - 40) }));
     const { client, me, moves, deposits } = await enter(cookie);
-    me.x = VAULT_DOOR.x;
-    me.y = VAULT_DOOR.y;
+    me.x = VAULT_GATE.x;
+    me.y = VAULT_GATE.y;
     me.pocket = 100;
     client.send('deposit');
     await waitFor(() => deposits.length === 1, 'deposited');
@@ -122,8 +122,8 @@ describe('savings: eSats, the Mint and the hardware wallet', () => {
     const { cookie, id } = await guest();
     await setUp(id, (d) => ({ ...d, wallet: wallet(3_000), owned: [...d.owned, HARDWARE_WALLET_ID], savings: { cold: 0, held: 400 } }));
     const { client, me, moves } = await enter(cookie);
-    me.x = VAULT_DOOR.x;
-    me.y = VAULT_DOOR.y;
+    me.x = VAULT_GATE.x;
+    me.y = VAULT_GATE.y;
     client.send('savings', { op: 'save', amount: 100 });
     await waitFor(() => moves.length === 1, 'save away from home');
     expect(moves[0]?.reason).toBe('notHere');

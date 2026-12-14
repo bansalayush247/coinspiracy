@@ -7,7 +7,7 @@ import type { Vec2 } from '../map.js';
 import type { Mark, Script } from './script.js';
 import type { StoryAct } from './story.js';
 import raw from './tuning/clock.json' with { type: 'json' };
-import { VAULT_DOOR } from './vault.js';
+import { MINT_ENTRANCE } from './vault.js';
 
 const PointSchema = z.strictObject({ x: z.number(), y: z.number() });
 
@@ -49,7 +49,7 @@ export const CLOCK_STEPS = ['call', 'blend', 'market', 'done'] as const;
 /** Where the crew starts, on the Mint Hall steps. */
 export const CLOCK_START: Vec2 = Object.freeze(CLOCK_TUNING.hallSteps);
 /** The Mint's front door, where the crowd gathers and anyone clocked is sent back to. */
-export const MINT_DOOR: Vec2 = VAULT_DOOR;
+export const MINT_DOOR: Vec2 = MINT_ENTRANCE;
 /** The olive shop in the Saltmarket, where the crowd goes shopping. */
 export const OLIVE_SHOP: Vec2 = Object.freeze(CLOCK_TUNING.oliveShop);
 /** How close to the olive shop counts as there. */

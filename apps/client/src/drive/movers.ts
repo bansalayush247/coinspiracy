@@ -120,6 +120,9 @@ export function buildCoins(amount: number): MeshData | null {
   return out.finish();
 }
 
+/** Guardians are drawn taller than the doors they go through; in the street they are shown at this share of it, a person's height. */
+export const PERSON_SCALE = 0.56;
+
 /** How someone looks: their robe, what they wear, and for townsfolk their costume. */
 export interface PersonLook {
   readonly robe: GuardianColors;

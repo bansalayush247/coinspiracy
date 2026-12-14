@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  BUILDING_DOORS,
   BUILDING_KINDS,
   CHUNK,
   CITY_BUILDINGS,
@@ -9,18 +10,25 @@ import {
   CITY_SPAWNS,
   CITY_WALKABLE,
   CITY_WIDTH,
+  COUNTER,
   DISTRICT_IDS,
+  DOOR_TUNING,
+  ENTER_RANGE,
   INTEREST_HIDE,
   INTEREST_SHOW,
+  IVY_SPOT,
+  LOCKED_DOORS,
   MAX_HEALTH,
   MAX_POCKET,
+  MINT_DOOR,
+  MINT_ENTRANCE,
   MINT_HALL,
   PUNCH_RANGE,
   REGEN_DELAY_MS,
   ROUGH_DISTRICTS,
   ROUGH_STREETS,
   VAULT_DAILY_LIMIT,
-  VAULT_DOOR,
+  VAULT_GATE,
   CAR_LANES,
   CAR_REVERSE_SPEED,
   CAR_TOP_SPEED,
@@ -49,8 +57,11 @@ import {
   chunksAround,
   depositable,
   districtAt,
+  doorAt,
+  doorBySeed,
   isRough,
   keepsInView,
+  lockedDoorAt,
   pickTarget,
   regenerate,
   takeFromPile,
@@ -236,16 +247,41 @@ describe('street fights', () => {
 });
 
 describe('the Mint vault', () => {
-  it('has its door on a street in the safe Mint district', () => {
+  it('has a gate of its own on a street in the safe Mint district', () => {
     expect(MINT_HALL.kind).toBe('mintHall');
-    expect(canStand(CITY_MAP, VAULT_DOOR)).toBe(true);
-    expect(districtAt(VAULT_DOOR)?.id).toBe('mint');
-    expect(isRough(VAULT_DOOR)).toBe(false);
-    expect(atVault(VAULT_DOOR)).toBe(true);
+    expect(canStand(CITY_MAP, VAULT_GATE)).toBe(true);
+    expect(districtAt(VAULT_GATE)?.id).toBe('mint');
+    expect(isRough(VAULT_GATE)).toBe(false);
+    expect(atVault(VAULT_GATE)).toBe(true);
     const spawn = CITY_SPAWNS[0];
     if (spawn === undefined) throw new Error('spawn');
     expect(atVault(spawn)).toBe(false);
-    expect(findPath(CITY_MAP, spawn, VAULT_DOOR).ok).toBe(true);
+    expect(findPath(CITY_MAP, spawn, VAULT_GATE).ok).toBe(true);
+  });
+
+  it('is set in the wall the street views show, clear of the corners', () => {
+    const { r0, c1, r1 } = MINT_HALL.box;
+    expect(VAULT_GATE.x).toBeGreaterThan(c1 + 1);
+    expect(VAULT_GATE.y - DOOR_TUNING.vaultReach).toBeGreaterThan(r0 + 1);
+    expect(VAULT_GATE.y + DOOR_TUNING.vaultReach).toBeLessThan(r1);
+  });
+
+  it('is never offered together with a way into a building', () => {
+    for (let x = MINT_HALL.box.c0 - 6; x <= MINT_HALL.box.c1 + 7; x += 0.1) {
+      for (let y = MINT_HALL.box.r0 - 6; y <= MINT_HALL.box.r1 + 7; y += 0.1) {
+        const spot = { x, y };
+        if (atVault(spot)) expect([doorAt(spot), lockedDoorAt(spot)], `${x.toFixed(1)}, ${y.toFixed(1)}`).toEqual([null, null]);
+      }
+    }
+    for (const { at } of [...BUILDING_DOORS, ...LOCKED_DOORS]) expect(Math.hypot(at.x - VAULT_GATE.x, at.y - VAULT_GATE.y)).toBeGreaterThan(DOOR_TUNING.reach + DOOR_TUNING.vaultReach + 1);
+    for (const car of PARKING) expect(Math.hypot(car.x - VAULT_GATE.x, car.y - VAULT_GATE.y)).toBeGreaterThan(ENTER_RANGE + DOOR_TUNING.vaultReach);
+  });
+
+  it('leaves the hall’s entrance, and everyone who waits there in the stories, where they were', () => {
+    const entrance = { x: 80, y: 27.5 };
+    for (const spot of [MINT_ENTRANCE, MINT_DOOR, IVY_SPOT, COUNTER, doorBySeed(MINT_HALL.seed)?.at]) expect(spot).toEqual(entrance);
+    expect(doorAt(MINT_ENTRANCE)?.building).toBe(MINT_HALL);
+    expect(atVault(MINT_ENTRANCE)).toBe(false);
   });
 
   it('takes the pocket up to what is left of today', () => {

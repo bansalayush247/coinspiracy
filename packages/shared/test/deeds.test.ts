@@ -11,7 +11,8 @@ import {
   PLAIN_DEEDS,
   ROOM_KINDS,
   SCRIPTS,
-  VAULT_DOOR,
+  MINT_ENTRANCE,
+  VAULT_GATE,
   barberSeats,
   deedFits,
   keeperOf,
@@ -145,11 +146,14 @@ describe('deeds', () => {
     }
   });
 
-  it('empties a pocket at the Mint Hall’s door on the street too, but sells nothing there', () => {
-    for (const deed of AT_THE_MINT) expect(deedFits({ deed }, VAULT_DOOR, 0)).toBe(true);
-    expect(deedFits({ deed: 'vault' }, { x: VAULT_DOOR.x, y: VAULT_DOOR.y + 12 }, 0)).toBe(false);
-    expect(deedFits({ deed: 'buy', item: 'food:coffee' }, VAULT_DOOR, 0)).toBe(false);
-    expect(deedFits({ deed: 'nap' }, VAULT_DOOR, 0)).toBe(false);
+  it('empties a pocket at the vault’s gate on the street too, not at the hall’s entrance, and sells nothing there', () => {
+    for (const deed of AT_THE_MINT) {
+      expect(deedFits({ deed }, VAULT_GATE, 0)).toBe(true);
+      expect(deedFits({ deed }, MINT_ENTRANCE, 0)).toBe(false);
+    }
+    expect(deedFits({ deed: 'vault' }, { x: VAULT_GATE.x, y: VAULT_GATE.y + 12 }, 0)).toBe(false);
+    expect(deedFits({ deed: 'buy', item: 'food:coffee' }, VAULT_GATE, 0)).toBe(false);
+    expect(deedFits({ deed: 'nap' }, VAULT_GATE, 0)).toBe(false);
     expect(deedFits({ deed: 'done' }, { x: 0, y: 0 }, 0)).toBe(true);
   });
 

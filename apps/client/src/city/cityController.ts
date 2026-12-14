@@ -2,8 +2,9 @@
 import { Callbacks } from '@colyseus/sdk';
 import { cssColor, shade } from '../game/palette.js';
 import { CarView } from './carView.js';
+import { GlanceInput } from './glanceInput.js';
 import { tipGroundColor } from './gullmoorGround.js';
-import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DeedLineSchema, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_DOOR, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, barberSeats, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, scriptOf, shopIn, spotAt, toLocal, toWorld, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type Deed, type Dish, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
+import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DeedLineSchema, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_GATE, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, barberSeats, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, scriptOf, shopIn, spotAt, toLocal, toWorld, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type Deed, type Dish, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
@@ -129,6 +130,7 @@ export class CityController {
   readonly #driveLightsBtn = el('city-drive-lights', HTMLButtonElement);
   readonly #driveRadioBtn = el('city-drive-radio', HTMLButtonElement);
   readonly #carView: CarView;
+  readonly #glance = new GlanceInput(el('city-cockpit', HTMLDivElement));
   #headlights = false;
   #radioIdx = 0;
   readonly #deposit = el('city-deposit', HTMLButtonElement);
@@ -179,10 +181,11 @@ export class CityController {
   ) {
     this.#carView = new CarView(
       scene,
-      () => ({ headlights: this.#headlights, radio: this.#radioIdx !== 0 }),
+      () => ({ headlights: this.#headlights, radio: this.#radioIdx !== 0, glance: this.#glance.now }),
       (shown) => {
         this.#hud.classList.toggle('at-wheel', shown);
         input.atWheel = shown;
+        this.#glance.enabled = shown;
       },
       () => {
         if (scene.driveView === 'driver') this.#toggleDriveView();
@@ -474,7 +477,8 @@ export class CityController {
       const { speed } = driven;
       this.#driveGear.textContent = speed > 0.15 ? 'D' : speed < -0.15 ? 'R' : 'P';
       this.#driveSpeed.textContent = `${String(Math.round(Math.abs(speed) * 7))} km/h`;
-      const steer = this.input.pedals()?.steer ?? 0;
+      // The little wheel goes with the car, so on one standing still it rests.
+      const steer = (this.input.pedals()?.steer ?? 0) * Math.min(1, Math.abs(speed));
       this.#driveWheel.style.transform = `rotate(${String(Math.round(steer * 38))}deg)`;
     }
     const near = this.scene.others().filter((o) => !o.npc).length;
@@ -505,17 +509,19 @@ export class CityController {
     this.#rough = rough;
     this.#punch.disabled = this.scene.meDown || this.#inCar;
     this.#renderDoor(pos);
+    // These share a key, so only one is ever offered: the vault's gate, then a door, then a car.
+    const atGate = atVault(pos) && !this.#inCar && !this.scene.meDown;
+    this.#deposit.hidden = !atGate || this.#coins === 0 || this.#doings.busy;
     const canRide = this.#inCar || (!this.scene.meDown && this.scene.freeCarNear(pos, ENTER_RANGE));
-    this.#ride.hidden = !canRide || !this.#door.hidden;
+    this.#ride.hidden = !canRide || !this.#door.hidden || !this.#deposit.hidden;
     this.#ride.firstChild?.replaceWith(document.createTextNode(t(this.#inCar ? 'city.getOut' : 'city.getIn')));
     this.#punch.classList.toggle('off', !rough);
     this.#punch.setAttribute('aria-disabled', String(!rough));
-    const vaultHere = (atVault(pos) || (this.#spotHere(pos)?.kind === 'counter' && doorBySeed(this.scene.inside)?.room === 'mintHall')) && !this.scene.meDown;
+    const vaultHere = atGate || (this.#spotHere(pos)?.kind === 'counter' && doorBySeed(this.scene.inside)?.room === 'mintHall');
     if (vaultHere !== this.#atVault) {
       this.#atVault = vaultHere;
       if (vaultHere) this.onToast(t(this.#coins > 0 ? 'city.vaultSafe' : 'city.vaultEmpty'));
     }
-    this.#deposit.hidden = !vaultHere || this.#coins === 0 || this.#doings.busy;
     this.#ferry.update(pos, this.scene.inside === 0 && !this.scene.meDown && !this.#inCar);
     drawDots(this.#dots, pos, this.scene.others(), driven?.heading ?? null);
   }
@@ -568,7 +574,7 @@ export class CityController {
     return spotAt(pos, layoutFor(door.room, inside));
   }
 
-  // The use button's label at this spot: the Mint counter keeps savings, a shop counter sells its wares.
+  // The use button's label at this spot: the Mint counter takes pockets and keeps savings, a shop counter sells its wares.
   #spotLabel(spot: RoomSpot): string | null {
     if (spot.kind !== 'counter') return t(SPOT_LABELS[spot.kind]);
     if (doorBySeed(this.scene.inside)?.room === 'mintHall') return t('city.useMintSavings');
@@ -766,7 +772,7 @@ export class CityController {
 
   #showSavings(which: 'desk' | 'mint', money: Money): void {
     if (which === 'desk') openKeyDesk(money, this.#sendMove);
-    else openMintSavings(money, this.#sendMove);
+    else openMintSavings(money, this.#sendMove, { coins: this.#coins, vault: this.#emptyPocket });
   }
 
   // Fetches the profile first, so a payout or purchase made elsewhere since joining shows in the window.
@@ -1002,10 +1008,14 @@ export class CityController {
   }
 
   #vault(): void {
-    if (this.#deposit.hidden || this.#deposit.disabled || this.#doings.busy) return;
+    if (!this.#deposit.hidden && !this.#deposit.disabled && !this.#doings.busy) this.#emptyPocket();
+  }
+
+  // Hands in the pocket, at the gate outside or over the counter; what became of it comes back as an answer.
+  readonly #emptyPocket = (): void => {
     this.#deposit.disabled = true;
     this.#room?.send('deposit');
-  }
+  };
 
   #deposited(r: DepositResult): void {
     this.#deposit.disabled = false;
@@ -1016,7 +1026,7 @@ export class CityController {
         : r.kept > 0
           ? t('city.vaultedLimit', { paid: String(r.paid), kept: String(r.kept) })
           : t('city.vaulted', { paid: String(r.paid), left });
-      this.#do({ deed: { deed: 'vault' }, reveal: () => {
+      this.#do({ deed: { deed: 'vault' }, ...(this.scene.inside === 0 ? { at: VAULT_GATE } : {}), reveal: () => {
         this.onToast(news);
         void this.profiles.profile().then((p) => {
           if (p !== null) this.#gotProfile(p);
@@ -1085,10 +1095,10 @@ export function paintMinimap(canvas: HTMLCanvasElement): void {
   }
   ctx.fillStyle = '#2a1a33';
   ctx.beginPath();
-  ctx.arc(mapX(VAULT_DOOR.x, VAULT_DOOR.y), mapY(VAULT_DOOR.x, VAULT_DOOR.y), 6, 0, Math.PI * 2);
+  ctx.arc(mapX(VAULT_GATE.x, VAULT_GATE.y), mapY(VAULT_GATE.x, VAULT_GATE.y), 6, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#ffd27a';
-  ctx.fillRect(mapX(VAULT_DOOR.x, VAULT_DOOR.y) - 3.5, mapY(VAULT_DOOR.x, VAULT_DOOR.y) - 3.5, 7, 7);
+  ctx.fillRect(mapX(VAULT_GATE.x, VAULT_GATE.y) - 3.5, mapY(VAULT_GATE.x, VAULT_GATE.y) - 3.5, 7, 7);
 }
 
 // A ringed dot on the minimap at a world position.

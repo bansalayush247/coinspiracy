@@ -1,6 +1,6 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_DOORS, CITY_MESSAGES, CITY_ROOM, CityState, DEED_TUNING, DOOR_TUNING, DeedLineSchema, VAULT_DOOR, barberSeats, layoutFor, shopIn, toWorld, type DeedLine, type SpotKind } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, CITY_MESSAGES, CITY_ROOM, CityState, DEED_TUNING, DOOR_TUNING, DeedLineSchema, VAULT_GATE, barberSeats, layoutFor, shopIn, toWorld, type DeedLine, type SpotKind } from '@byzantine-council/shared/city';
 import type { CityRoom } from '../src/city/CityRoom.js';
 import { sdk, startServer, waitFor } from './helpers.js';
 
@@ -145,13 +145,13 @@ describe('deeds seen by others', () => {
     expect(b.heard[1]?.what).toEqual({ deed: 'haircut', item: 'hair:curls' });
   });
 
-  it('shows a pocket emptied at the Mint Hall’s door to those on the street, but not by someone knocked down', async () => {
+  it('shows a pocket emptied at the vault’s gate to those on the street, but not by someone knocked down', async () => {
     const a = await arrive('Ana');
     const b = await arrive('Bo');
-    a.me.x = VAULT_DOOR.x;
-    a.me.y = VAULT_DOOR.y;
-    b.me.x = VAULT_DOOR.x + 2;
-    b.me.y = VAULT_DOOR.y + 1;
+    a.me.x = VAULT_GATE.x;
+    a.me.y = VAULT_GATE.y;
+    b.me.x = VAULT_GATE.x + 2;
+    b.me.y = VAULT_GATE.y + 1;
     await waitFor(() => b.client.state.players.has(a.client.sessionId), 'Bo sees Ana');
     a.client.send('deed', { deed: 'vault' });
     await waitFor(() => b.heard.length === 1, 'shown on the street');

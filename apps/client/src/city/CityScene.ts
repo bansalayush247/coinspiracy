@@ -5,7 +5,7 @@ import { PLAYER_RADIUS, TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-counc
 import { canStand, findPath } from '@byzantine-council/shared/pathfinding';
 import { BUILDING_DOORS, INTERIOR_ORIGIN, LOCKED_DOORS, barberSeats, doorBySeed, frontDoorBySeed, layoutFor, roomMap, scriptOf, spotAt, toLocal, toWorld, type Deed, type RoomSpot } from '@byzantine-council/shared/city';
 import { carBlockedByMap, carsBlockCar, driveControls, pushClear, touchesCar, type CarBody, type CarPose, type CrowdBody } from '@byzantine-council/shared/city';
-import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, FERRY_TUNING, MAX_HEALTH, SCRAP, VAULT_DOOR, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
+import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, FERRY_TUNING, MAX_HEALTH, SCRAP, VAULT_GATE, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
 import type { Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
 import { TalkBubble } from '../game/bubbles.js';
@@ -1456,10 +1456,10 @@ export class CityScene extends Phaser.Scene {
     cam.setBounds(box.centerX - bw / 2, box.centerY - bh / 2, bw, bh);
   }
 
-  // A pulsing gold ring on the street at the Mint Hall door, where pockets go into the vault.
+  // A pulsing gold ring on the street before the Mint's vault gate, where pockets are emptied.
   #vaultMark(): void {
-    const s = worldToScreen(VAULT_DOOR.x, VAULT_DOOR.y);
-    const g = this.add.graphics().setPosition(s.x, s.y).setDepth(sortDepth(VAULT_DOOR.x, VAULT_DOOR.y) - 1);
+    const s = worldToScreen(VAULT_GATE.x, VAULT_GATE.y);
+    const g = this.add.graphics().setPosition(s.x, s.y).setDepth(sortDepth(VAULT_GATE.x, VAULT_GATE.y) - 1);
     this.#entities.add(g);
     const w = drawVaultMark(g);
     const label = this.add

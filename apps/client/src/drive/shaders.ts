@@ -491,6 +491,25 @@ void main() {
 }
 `;
 
+/** Closes off part of the page: whatever it covers is nearer than anything drawn after it. */
+export const MASK_VERTEX = `#version 300 es
+layout(location = 0) in vec2 aAt;
+
+void main() {
+  gl_Position = vec4(aAt, -1.0, 1.0);
+}
+`;
+
+/** Closing off leaves the colours alone. */
+export const MASK_FRAGMENT = `#version 300 es
+precision lowp float;
+out vec4 oColor;
+
+void main() {
+  oColor = vec4(0.0);
+}
+`;
+
 /** A board's picture, half lit by its own lamp after dark. */
 export const BOARD_FRAGMENT = `${HEAD}${LIGHT}
 in vec3 vAt;

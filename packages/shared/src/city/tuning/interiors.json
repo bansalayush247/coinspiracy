@@ -2,6 +2,7 @@
   "door": {
     "reach": 1.3,
     "exitReach": 1.2,
+    "vaultReach": 1.4,
     "gapMs": 800,
     "lockMs": 350,
     "hitLockMs": 10000,

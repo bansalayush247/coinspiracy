@@ -4,10 +4,11 @@ import { CHUNK, CITY_HEIGHT, CITY_WIDTH } from '@byzantine-council/shared/city';
 import { pileOf } from '../city/coinPile.js';
 import type { CarSeen, DriveScene, DriveSwitches, PersonSeen, ShipSeen } from './around.js';
 import { buildBlock } from './cityMesh.js';
-import { Cockpit } from './cockpit.js';
+import { Cockpit, type CabinSheets } from './cockpit.js';
 import { DriveGround, groundHeight } from './ground.js';
-import { toPage } from './lens.js';
-import { buildCar, buildCoins, buildPerson, buildShip, type PersonLook } from './movers.js';
+import { mirrorSight, toPage } from './lens.js';
+import { Head, SEAT } from './look.js';
+import { PERSON_SCALE, buildCar, buildCoins, buildPerson, buildShip, type PersonLook } from './movers.js';
 import { DriveRenderer } from './renderer.js';
 import { Skyline } from './skyline.js';
 import { ferrySigns, paintSign, signBoards, signedDoors, type StreetSign } from './signs.js';
@@ -15,10 +16,6 @@ import { SEA_LEVEL, type Board, type Daylight, type DriveFrame, type Eye, type G
 
 type Making = Generator<undefined, MeshData | null>;
 
-// The driver's eyes: how high over the road, how far ahead of the car's middle and to the right of it, in tiles.
-const SEAT = { up: 0.54, ahead: 0.06, side: 0.07 } as const;
-// How wide the view is, across a wide page and an upright one.
-const FOV = { wide: (74 * Math.PI) / 180, tall: (54 * Math.PI) / 180 } as const;
 // Milliseconds a frame may spend making things, while driving and before the view opens.
 const WORK_MS = { driving: 3, opening: 14 } as const;
 // How far off, in tiles, things are still drawn, and how near a sign is before it is painted.
@@ -26,12 +23,12 @@ const REACH = { cars: 62, people: 34, drops: 30, ships: 130, signs: 70, names: 1
 // Every sign keeps a small picture for the distance, and those within `near` tiles a sharp one as well: how many canvas
 // pixels each of a board's own is painted with, and the most sharp ones kept.
 const SIGNS = { near: 20, kept: 30, small: 1.25, sharp: { high: 5, low: 2.5 } } as const;
-// Guardians are drawn taller than the doors they go through; in the street they are shown at a person's height.
-const PERSON_SCALE = 0.56;
 // A newly made car or person fades in over this many seconds.
 const FADE_S = 0.35;
 // How the car rides: how far it leans and dips, and how fast it settles.
 const RIDE = { lean: 0.011, dip: 0.0065, most: 0.03, settle: 5 } as const;
+// How much of a turned head the close-up pictures of the ground follow, so that both sides of the view keep theirs.
+const GROUND_FOLLOWS = 0.6;
 
 /** One block of the city: its mesh once made, null if nothing stands there. */
 interface Block {
@@ -87,9 +84,10 @@ export class DriveView {
   #h = 1;
   #last = { seconds: 0, speed: 0 };
   #ride = { lean: 0, dip: 0, up: 0 };
+  readonly #head = new Head();
   #lost = false;
 
-  private constructor(renderer: DriveRenderer, cockpit: HTMLCanvasElement, low: boolean) {
+  private constructor(renderer: DriveRenderer, cockpit: CabinSheets, low: boolean) {
     this.#renderer = renderer;
     this.#cockpit = new Cockpit(cockpit);
     this.#low = low;
@@ -107,7 +105,7 @@ export class DriveView {
   }
 
   /** Opens the view, or returns null where the browser or the device cannot draw in 3D. `low` asks less of a slow one. */
-  static open(city: HTMLCanvasElement, cabin: HTMLCanvasElement, low: boolean): DriveView | null {
+  static open(city: HTMLCanvasElement, cabin: CabinSheets, low: boolean): DriveView | null {
     const renderer = DriveRenderer.create(city);
     return renderer === null ? null : new DriveView(renderer, cabin, low);
   }
@@ -135,6 +133,7 @@ export class DriveView {
   /** Makes a little more of what is round the car without showing it; true once the view is fit to be seen. */
   prepare(scene: DriveScene): boolean {
     if (this.#lost) return false;
+    this.#head.face();
     const warm = this.#renderer.prepare();
     this.#ground.patches(scene.x, scene.y, scene.heading);
     const near = this.#work(scene, WORK_MS.opening);
@@ -147,14 +146,20 @@ export class DriveView {
   }
 
   /** Draws one frame of the drive. */
-  draw(scene: DriveScene, { headlights, radio }: DriveSwitches, seconds: number): void {
+  draw(scene: DriveScene, { headlights, radio, glance }: DriveSwitches, seconds: number): void {
     if (this.#lost) return;
     const root = document.documentElement.dataset;
     const daylight: Daylight = root['daylight'] === 'sunset' || root['daylight'] === 'dusk' ? root['daylight'] : 'day';
     const raining = root['weather'] === 'rain';
-    const eye = this.#sit(scene, seconds);
-    const fov = this.#w > this.#h ? FOV.wide : FOV.tall;
-    const horizon = this.#cockpit.horizon + this.#ride.dip;
+    const { fov } = this.#cockpit;
+    const { steer, throttle, speed } = scene;
+    const dt = Math.max(0, Math.min(0.1, seconds - this.#last.seconds));
+    const turn = this.#head.step({ steer, throttle, speed, ...glance }, fov, dt, this.#calm.matches);
+    const seat = this.#sit(scene, seconds);
+    // Looking aside, the car leans and dips along the view instead of across it.
+    const level = Math.cos(turn);
+    const eye: Eye = { ...seat, heading: seat.heading + turn, roll: seat.roll * level };
+    const horizon = this.#cockpit.horizon + this.#ride.dip * level;
     this.#work(scene, WORK_MS.driving);
 
     this.#things.length = 0;
@@ -175,16 +180,17 @@ export class DriveView {
 
     const frame: DriveFrame = {
       eye, fov, horizon, seconds, daylight, raining, headlights,
-      ground: this.#ground.patches(scene.x, scene.y, scene.heading),
+      heading: scene.heading,
+      ground: this.#ground.patches(scene.x, scene.y, scene.heading + turn * GROUND_FOLLOWS),
       city: this.#city,
       things: this.#things,
       boards: this.#shown,
-      mirrors: this.#cockpit.mirrors,
+      mirrors: this.#cockpit.mirrors(turn).map(({ now, ahead }) => ({ glass: now.box, corners: now.corners, ...mirrorSight(seat, fov, ahead, this.#w) })),
     };
     this.#renderer.draw(frame);
     this.#cockpit.draw({
       x: scene.x, y: scene.y, heading: scene.heading, speed: scene.speed, steer: scene.steer, throttle: scene.throttle, carColor: scene.color, robe: scene.robe,
-      headlights, radio, daylight, raining, seconds, cars: scene.cars, tags: this.#tags,
+      headlights, radio, daylight, raining, seconds, turn, cars: scene.cars, tags: this.#tags,
     });
   }
 

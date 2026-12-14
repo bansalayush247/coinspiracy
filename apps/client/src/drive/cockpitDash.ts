@@ -39,22 +39,22 @@ export function stitch(ctx: Ctx, pts: readonly Pt[], cab: Cabin, u: number): voi
 
 /** Where the dashboard starts and ends, with the heights of its far and near edges. Its ends turn down into the doors. */
 export function dashEdges(l: CockpitLayout): { x0: number; x1: number; top: (x: number) => number; lip: (x: number) => number } {
-  const { u, w, cowl } = l;
+  const { u, cowl, sheet } = l;
   const tall = l.shape === 'tall';
-  const x0 = tall ? -2 : pillarAt(l, -1, cowl + 20 * u).inner - 20 * u;
-  const x1 = tall ? w + 2 : pillarAt(l, 1, cowl + 20 * u).inner + 20 * u;
+  const x0 = tall ? sheet.x0 : pillarAt(l, -1, cowl + 20 * u).inner - 20 * u;
+  const x1 = tall ? sheet.x1 : pillarAt(l, 1, cowl + 20 * u).inner + 20 * u;
   const end = (x: number): number => Math.max(0, 1 - (x - x0) / (70 * u), 1 - (x1 - x) / (70 * u)) ** 2;
   return { x0, x1, top: (x) => cowlAt(l, x) + end(x) * 10 * u, lip: (x) => edgeAt(l, x) + end(x) * 12 * u };
 }
 
 /** Paints the dashboard with its vents, radio and glovebox. */
 export function paintDash(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
-  const { u, w, h, cowl, edge } = l;
+  const { u, w, h, cowl, edge, sheet } = l;
   const tall = l.shape === 'tall';
   const { x0, x1, top, lip } = dashEdges(l);
   const down = (by: number) => (x: number): number => lip(x) + by * u;
 
-  band(ctx, linear(ctx, 0, edge, 0, h, [[0, css(cab.tone(cab.trim.cover))], [0.35, css(cab.tone(cab.trim.coverDark))], [1, css(cab.tone(TRIM.ink))]]), x0, x1, top, () => h + 2);
+  band(ctx, linear(ctx, 0, edge, 0, h, [[0, css(cab.tone(cab.trim.cover))], [0.35, css(cab.tone(cab.trim.coverDark))], [1, css(cab.tone(TRIM.ink))]]), x0, x1, top, () => sheet.y1);
   // A dark seal where the covers meet the glass, then the top itself, lightest nearest the windscreen.
   band(ctx, css(TRIM.rubber), x0, x1, (x) => top(x) - 3 * u, (x) => top(x) + 2 * u);
   band(ctx, linear(ctx, 0, cowl, 0, edge + 8 * u, [
@@ -75,7 +75,7 @@ export function paintDash(ctx: Ctx, l: CockpitLayout, cab: Cabin): void {
   const depth = PANEL[l.shape];
   paintPanel(ctx, l, cab, x0 + 10 * u, x1 - 10 * u, down(10), down(10 + depth));
   // The knee panel below, with the glovebox let into it.
-  band(ctx, linear(ctx, 0, edge + 68 * u, 0, h, [[0, css(cab.tone(mix(cab.trim.cover, cab.trim.coverLit, 0.35)))], [0.16, css(cab.tone(cab.trim.cover))], [1, css(cab.tone(cab.trim.coverDark))]]), x0, x1, down(depth + 14), () => h + 2);
+  band(ctx, linear(ctx, 0, edge + 68 * u, 0, h, [[0, css(cab.tone(mix(cab.trim.cover, cab.trim.coverLit, 0.35)))], [0.16, css(cab.tone(cab.trim.cover))], [1, css(cab.tone(cab.trim.coverDark))]]), x0, x1, down(depth + 14), () => sheet.y1);
   stitch(ctx, along(x0 + 14 * u, x1 - 14 * u, down(depth + 21), 40), cab, u);
   if (l.shape === 'wide') paintGlovebox(ctx, l, cab, x0 + 34 * u, down(depth + 32)(x0 + 120 * u));
   for (const v of l.vents) paintVent(ctx, v, cab, u);

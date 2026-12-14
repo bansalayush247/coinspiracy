@@ -2,11 +2,14 @@
 // guardian goes for it, and the act itself.
 import { toDenominations, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
 import { getItem, priceOf, type CatalogItem } from '@byzantine-council/shared/economy';
-import { VAULT_DOOR, barberSeats, roomMap, spotAt, toLocal, toWorld, type Deed, type Furniture, type Piece, type RoomKind, type RoomLayout, type RoomSpot } from '@byzantine-council/shared/city';
+import { MINT_HALL, barberSeats, roomMap, spotAt, toLocal, toWorld, type Deed, type Furniture, type Piece, type RoomKind, type RoomLayout, type RoomSpot } from '@byzantine-council/shared/city';
 import { findPath } from '@byzantine-council/shared/pathfinding';
+import { buildingFront } from '../city/cityArt.js';
 import { TOPS, quiltOf, stoveOf, type PieceState } from '../city/interiorArt.js';
+import { VAULT_MOUTH } from '../city/vaultGateArt.js';
 import { poseOf as headingPose } from '../game/facing.js';
 import type { Wear } from '../game/guardianArt.js';
+import { TILE_H } from '../game/iso.js';
 import type { Act } from './act.js';
 import type { Clock } from './clock.js';
 import type { ActorPose } from './pose.js';
@@ -155,15 +158,14 @@ export function roomAct(deed: Deed, stage: Stage, c: Clock, set: RoomSet, extras
 
 const find = (set: RoomSet, piece: Piece): Furniture | null => set.layout.furniture.find((f) => f.piece === piece) ?? null;
 
-// How high the Mint Hall's letter-box is above the street, and how far behind the spot people empty their pockets at.
-const STREET_VAULT = { up: 34, back: 0.5 } as const;
+// The open gate is drawn over the hall it is set in, and under anyone on the pavement before it.
+const GATE_DEPTH = buildingFront(MINT_HALL.box) * (TILE_H / 2) + 0.45;
 
-/** Sets up a deed done out on the street: a pocket emptied at the Mint Hall's door, or its savings paid out there. */
+/** Sets up a deed done out on the street: a pocket emptied at the vault's gate. */
 export function outdoorAct(deed: Deed, stage: Stage, c: Clock, extras: DeedExtras): Staged | null {
   if (deed.deed !== 'vault') return null;
-  const door: Spot3 = { x: VAULT_DOOR.x, y: VAULT_DOOR.y - STREET_VAULT.back, z: STREET_VAULT.up };
-  const toward = headingPose(Math.atan2(door.y - stage.home.y, door.x - stage.home.x));
-  return { act: streetVaultAct(stage, c, { toward, seat: STANDING }, door, () => {
+  const toward = headingPose(Math.atan2(VAULT_MOUTH.y - stage.home.y, VAULT_MOUTH.x - stage.home.x));
+  return { act: streetVaultAct(stage, c, { toward, seat: STANDING }, GATE_DEPTH, () => {
     extras.reveal?.();
   }), seatDepth: stage.depth };
 }

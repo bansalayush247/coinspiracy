@@ -6,13 +6,13 @@ import type { Vec2 } from '../map.js';
 import { GATE_SPOT } from './dump.js';
 import type { Mark, Script } from './script.js';
 import type { StoryAct, StorySpot } from './story.js';
-import { VAULT_DOOR } from './vault.js';
+import { MINT_ENTRANCE } from './vault.js';
 
 export const RANSOM_STEPS = ['call', 'toIvy', 'ivy', 'sign', 'locked', 'toLighthouse', 'breakwater', 'sneak', 'door', 'done'] as const;
 export type RansomStep = (typeof RANSOM_STEPS)[number];
 
 export const RANSOM_START: Vec2 = Object.freeze({ x: GATE_SPOT.x, y: GATE_SPOT.y });
-export const IVY_SPOT: Vec2 = Object.freeze({ x: VAULT_DOOR.x, y: VAULT_DOOR.y });
+export const IVY_SPOT: Vec2 = Object.freeze({ x: MINT_ENTRANCE.x, y: MINT_ENTRANCE.y });
 export const BREAKWATER: Vec2 = Object.freeze({ x: 15.5, y: 76.5 });
 export const LIGHTHOUSE_DOOR: Vec2 = Object.freeze({ x: 3.5, y: 75.5 });
 export const DOOR_RANGE = 1.2;

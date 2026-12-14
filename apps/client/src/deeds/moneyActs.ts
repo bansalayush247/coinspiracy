@@ -1,6 +1,7 @@
 // Sats on the move, acted out: coins streaming over the counter into the Mint's vault and back, and between a guardian's
 // hand and the hardware wallet on their desk.
-import type { Furniture } from '@byzantine-council/shared/city';
+import { VAULT_GATE, type Furniture } from '@byzantine-council/shared/city';
+import { VAULT_MOUTH, drawVaultDoor } from '../city/vaultGateArt.js';
 import { ART_SCALE } from '../game/iso.js';
 import { COLORS } from '../game/palette.js';
 import type { Act, Cue } from './act.js';
@@ -53,6 +54,15 @@ function stream(stage: Stage, c: Clock, beat: string, from: End, to: End, arc: n
   };
 }
 
+// How far a vault's wheel is turned and its door stands open, as the script spins it, swings it out and shuts it again.
+function vaultSwing(c: Clock): { readonly turn: number; readonly open: number } {
+  const [opening, shut] = [c.t('open'), c.t('shut')];
+  return {
+    turn: (smooth(part(opening, 0, 0.6)) - smooth(part(shut, 0.5, 1))) * Math.PI * 1.5,
+    open: smooth(part(opening, 0.5, 1)) * (1 - smooth(part(shut, 0, 0.45))),
+  };
+}
+
 /** Sats into the Mint's vault, out of it into a purse, or out of it straight onto a hardware wallet. */
 export function vaultAct(stage: Stage, c: Clock, place: Place, set: RoomSet, door: Furniture, teller: Npc | null, done: () => void): Act {
   const into = c.script === 'vault';
@@ -70,8 +80,7 @@ export function vaultAct(stage: Stage, c: Clock, place: Place, set: RoomSet, doo
     tick: () => {
       const opening = c.t('open');
       const shut = c.t('shut');
-      const turn = smooth(part(opening, 0, 0.6)) * Math.PI * 1.5 - smooth(part(shut, 0.5, 1)) * Math.PI * 1.5;
-      const open = smooth(part(opening, 0.5, 1)) * (1 - smooth(part(shut, 0, 0.45)));
+      const { turn, open } = vaultSwing(c);
       const key = `${turn.toFixed(2)}|${open.toFixed(2)}`;
       if (key !== last) {
         last = key;
@@ -155,28 +164,38 @@ export function walletAct(stage: Stage, c: Clock, place: Place, set: RoomSet, de
   };
 }
 
-/** Emptying a pocket at the Mint Hall's street door: the coins go in through the door with a flash of gold. */
-export function streetVaultAct(stage: Stage, c: Clock, place: Place, door: Spot3, done: () => void): Act {
+/** Emptying a pocket at the vault's gate on the street: the wheel spins, the door swings out and the coins go in. `depth` is the gate's. */
+export function streetVaultAct(stage: Stage, c: Clock, place: Place, depth: number, done: () => void): Act {
+  const gate = stage.prop();
   const light = stage.glow(COLORS.gold);
-  const depth = stage.on.depthOf(door.x, door.y);
   const purse: End = { at: () => ({ ...stage.hand(), z: stage.hand().z + 3 }), size: 1, depth: stage.depth + 2 };
-  const coins = stream(stage, c, 'stream', purse, { at: () => door, size: 0.45, depth }, 46);
+  const coins = stream(stage, c, 'stream', purse, { at: () => VAULT_MOUTH, size: 0.5, depth: depth + 0.2 }, 40);
+  let last = '';
   return {
     pose: () => poseOf(c, place),
     tick: () => {
-      const on = smooth(c.t('open')) * (1 - smooth(c.t('shut')));
-      light.put(door, depth + 0.5).look(0, 9 + Math.sin(c.ms / 90) * 0.5, 0.5 * on).show(on > 0.02);
+      const { turn, open } = vaultSwing(c);
+      const key = `${turn.toFixed(2)}|${open.toFixed(2)}`;
+      if (key !== last) {
+        last = key;
+        gate.node.clear();
+        drawVaultDoor(gate.node, open, turn);
+      }
+      gate.pin(0, 0, depth).show(true);
+      light.put(VAULT_MOUTH, depth + 0.1).look(0, 10 + Math.sin(c.ms / 90) * 0.5, 0.26 * open).show(open > 0.02);
       coins.tick();
     },
     cues: [
       { at: c.at('open', 0.02), run: () => { stage.sfx('wheel'); } },
+      { at: c.at('open', 0.56), run: () => { stage.sfx('creak'); } },
       ...coins.cues,
-      { at: c.at('shut', 0.3), must: true, run: () => {
+      { at: c.at('shut', 0.44), must: true, run: () => {
         stage.sfx('thud');
-        stage.sparkle(door, COLORS.gold, 22);
-        stage.ring(door, COLORS.gold, 1.8, 700);
+        stage.sparkle(VAULT_MOUTH, COLORS.gold, 18, 0.8);
+        stage.ring(VAULT_GATE, COLORS.gold, 1.2, 700);
         done();
       } },
+      { at: c.at('shut', 0.5), run: () => { stage.sfx('wheel'); } },
     ],
   };
 }

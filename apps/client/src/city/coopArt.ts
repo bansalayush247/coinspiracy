@@ -124,9 +124,9 @@ function pots(g: G, c: number, r: number): void {
 
 const CRATES = [0x2f78a8, 0xe0ad3a, 0xcf4f43, 0x2f78a8, 0xe9e7de] as const;
 
-// A plastic fish box; the top one of a pile is full of ice and the morning's catch.
-function fishBox(g: G, x: number, y: number, z: number, color: number, yaw: number, full: boolean, rand: () => number): void {
-  slab(g, { at: [x, y, z], size: [0.46, 0.31, 0.15], yaw }, color, ({ side, quad, put }) => {
+/** A plastic fish box, `size` times as large as the co-op's own: a full one holds ice and the morning's catch. */
+export function fishBox(g: G, x: number, y: number, z: number, color: number, yaw: number, full: boolean, rand: () => number, size = 1): void {
+  slab(g, { at: [x, y, z], size: [0.46 * size, 0.31 * size, 0.15 * size], yaw }, color, ({ side, quad, put }) => {
     if (side !== 'top') {
       quad(0, 0.8, 1, 1, lit(color, 0.2));
       quad(0.36, 0.5, 0.64, 0.7, shade(color, 0.45));

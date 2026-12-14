@@ -2,6 +2,7 @@
 // the city stays on screen until the street ahead is ready to be seen.
 import { el } from '../ui/dom.js';
 import type { DriveSwitches } from '../drive/around.js';
+import type { CabinSheets } from '../drive/cockpit.js';
 import type { DriveView } from '../drive/driveView.js';
 import { quality } from '../game/quality.js';
 import type { CityScene } from './CityScene.js';
@@ -17,7 +18,13 @@ const GONE_MS = 2_500;
 export class CarView {
   readonly #host = el('city-cockpit', HTMLDivElement);
   #city = el('city-driver-canvas', HTMLCanvasElement);
-  readonly #cabin = el('city-cabin-canvas', HTMLCanvasElement);
+  readonly #cabin: CabinSheets = {
+    room: el('city-cabin', HTMLDivElement),
+    front: el('city-cabin-canvas', HTMLCanvasElement),
+    left: el('city-cabin-left', HTMLCanvasElement),
+    right: el('city-cabin-right', HTMLCanvasElement),
+    names: el('city-names-canvas', HTMLCanvasElement),
+  };
   #view: DriveView | null = null;
   #wanted = false;
   #shown = false;

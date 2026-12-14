@@ -1,24 +1,24 @@
-// The Mint vault: coins carried to the Mint Hall door go into the guardian's wallet, where no punch can reach them.
-// Deposits are capped per UTC day, because loose coins on the street are new money.
+// The Mint vault: coins carried to its gate on the side of the Mint Hall, or to the counter inside, go into the guardian's
+// wallet, where no punch can reach them. Deposits are capped per UTC day, because loose coins on the street are new money.
 import type { Vec2 } from '../map.js';
+import { DOOR_TUNING } from './interior.js';
 import { CITY_BUILDINGS } from './map.js';
 
 export const VAULT_DAILY_LIMIT = 300;
-export const VAULT_REACH = 2.5;
 
 const hall = CITY_BUILDINGS.find((b) => b.kind === 'mintHall');
 if (hall === undefined) throw new Error('Port Concord has no Mint Hall');
 export const MINT_HALL = hall;
 
-// The middle of the hall's front (south) face, one step out on the street.
-export const VAULT_DOOR: Vec2 = Object.freeze({ x: (hall.box.c0 + hall.box.c1 + 1) / 2, y: hall.box.r1 + 1.5 });
+/** The Mint Hall's entrance: the middle of its front (south) face, one step out on the street. */
+export const MINT_ENTRANCE: Vec2 = Object.freeze({ x: (hall.box.c0 + hall.box.c1 + 1) / 2, y: hall.box.r1 + 1.5 });
 
-// Close enough to the hall's walls, measured to the nearest point of its footprint.
+/** Where pockets are emptied: before the vault's own gate, in the middle of the hall's east face and well clear of its entrance. */
+export const VAULT_GATE: Vec2 = Object.freeze({ x: hall.box.c1 + 2, y: (hall.box.r0 + hall.box.r1 + 1) / 2 });
+
+/** Whether a guardian at this point on the street stands at the vault's gate. */
 export function atVault(pos: Vec2): boolean {
-  const { c0, r0, c1, r1 } = MINT_HALL.box;
-  const dx = Math.max(c0 - pos.x, 0, pos.x - (c1 + 1));
-  const dy = Math.max(r0 - pos.y, 0, pos.y - (r1 + 1));
-  return Math.hypot(dx, dy) <= VAULT_REACH;
+  return Math.hypot(pos.x - VAULT_GATE.x, pos.y - VAULT_GATE.y) <= DOOR_TUNING.vaultReach;
 }
 
 // How much of a pocket today's allowance still takes.

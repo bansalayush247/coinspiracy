@@ -1,6 +1,8 @@
 // What the parts of the car view hand each other: shapes ready for the graphics card, the eye they are seen from, the
 // things in view, and what the cockpit shows around them. World positions are in tiles: east, south and up.
 
+import type { Corners } from './look.js';
+
 /** A point in tiles: east, south and up. */
 export type V3 = readonly [number, number, number];
 
@@ -121,8 +123,19 @@ export interface DriveFrame {
   readonly city: readonly GpuMesh[];
   readonly things: readonly Placed[];
   readonly boards: readonly Board[];
-  /** Where the mirrors' glass is on the page; each shows what is behind the car. */
-  readonly mirrors: readonly Rect[];
+  /** The way the car points, which its headlamps follow wherever the driver looks. */
+  readonly heading: number;
+  readonly mirrors: readonly Mirror[];
+}
+
+/** A mirror, with the eye and the width of view it shows the street behind with. */
+export interface Mirror {
+  /** The upright box round its glass on the page. */
+  readonly glass: Rect;
+  /** Where the glass itself has its corners when it hangs aslant in that box; null while it fills it. */
+  readonly corners: Corners | null;
+  readonly eye: Eye;
+  readonly fov: number;
 }
 
 /** A name floating over a landmark or a player, already placed on the page. */
@@ -152,6 +165,8 @@ export interface CockpitState {
   readonly daylight: Daylight;
   readonly raining: boolean;
   readonly seconds: number;
+  /** How far the driver's head is turned, in radians: left below nought, right above. */
+  readonly turn: number;
   /** Other cars nearby, for the GPS. */
   readonly cars: readonly { readonly x: number; readonly y: number }[];
   readonly tags: readonly Tag[];

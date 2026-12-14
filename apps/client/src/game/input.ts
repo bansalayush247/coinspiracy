@@ -44,13 +44,15 @@ export class PlayerInput {
     window.addEventListener('keydown', (e) => {
       if (isEditable(e.target)) return;
       const dir = KEYS[e.code];
-      if (dir === undefined) return;
+      if (dir === undefined || e.metaKey) return;
       this.#held.add(dir);
       if (this.#enabled) e.preventDefault();
     }, { signal });
     window.addEventListener('keyup', (e) => {
       const dir = KEYS[e.code];
       if (dir !== undefined) this.#held.delete(dir);
+      // macOS never says which keys were let go while Command was down, so they are all let go with it.
+      else if (e.key === 'Meta') this.#held.clear();
     }, { signal });
     window.addEventListener('blur', () => {
       this.clear();

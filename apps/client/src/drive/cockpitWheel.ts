@@ -109,6 +109,8 @@ function sleeve(ctx: Ctx, l: CockpitLayout, cab: Cabin, side: -1 | 1, at: Pt, a:
   const len = Math.hypot(ex - wx, ey - wy);
   const ux = (ex - wx) / len;
   const uy = (ey - wy) / len;
+  // On past the page's foot, for when the head is turned and more of them shows.
+  const end = len + 20 * k + Math.max(0, l.sheet.y1 - l.h) / Math.max(0.3, uy);
   // Along the arm from the wrist, then across it: positive on top, where the light falls.
   const put = (along: number, across: number): Pt => [wx + ux * along + uy * across * side, wy + uy * along - ux * across * side];
   // The wide cuff hangs lower than the arm in it.
@@ -130,6 +132,8 @@ function sleeve(ctx: Ctx, l: CockpitLayout, cab: Cabin, side: -1 | 1, at: Pt, a:
     else ctx.lineTo(x, y);
   });
   ctx.quadraticCurveTo(...put(len * 0.45, 36 * k), ...put(len + 20 * k, 60 * k));
+  ctx.lineTo(...put(end, 68 * k));
+  ctx.lineTo(...put(end, -74 * k));
   ctx.lineTo(...put(len + 20 * k, -66 * k));
   ctx.bezierCurveTo(...put(len * 0.7, -52 * k), ...put(len * 0.34, -66 * k), ...put(9 * k, under));
   ctx.closePath();

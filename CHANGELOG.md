@@ -2,6 +2,27 @@
 
 ## 13 December 2026
 
+### Look out of the side windows
+- The steering wheel of a parked car no longer turns by itself while you hold left or right. It stays as you left it
+  until the car rolls.
+- Steer into a bend and the driver looks into it, so the people and buildings on that side come into view. In a parked
+  car, left and right look out of the side windows.
+- Hold Z or X, or drag the view with the mouse or a finger, to look left or right at any time. The view faces forward
+  again by itself, and the windscreen pillars turn see-through while you look aside.
+- Cars have doors now: windows, switches or a crank, a lock pin and a seat belt, to suit each car.
+- The market's stalls are rebuilt at a person's height, so they no longer wall off the view from the car. Fruit, fish,
+  flowers, cloth and pots each have a stall of their own.
+- With "reduce motion" set on your device, the view only turns when you ask it to.
+- On a Mac, letting go of the Command key no longer leaves you walking or driving by yourself.
+
+### The vault has a gate of its own
+- The Mint Hall's entrance and the vault used to share one spot and one key, so nobody with coins could walk in. The
+  vault now has its own gate round the corner, in the hall's east wall: a round steel door under a VAULT sign, with the
+  gold ring before it and a plaque on the hall's front pointing the way.
+- Empty your pocket there and the door swings open on shelves of gold, your coins fly in and it shuts behind them.
+- At the counter inside, one button opens one window: vault your pocket, or see to your savings.
+- Driving past the hall no longer offers the vault instead of the way out of your car.
+
 ### Every car has an interior of its own
 - The eight cars of Port Concord no longer share one cabin. Each has its own colours, dashboard, dials, steering wheel,
   vents and radio, with something different hanging from the mirror and standing beside the map.

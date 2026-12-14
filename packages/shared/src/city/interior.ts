@@ -88,6 +88,7 @@ export const InteriorTuningSchema = z.strictObject({
   door: z.strictObject({
     reach: z.number().positive().max(3),
     exitReach: z.number().positive().max(3),
+    vaultReach: z.number().positive().max(3),
     gapMs: z.int().min(0).max(10_000),
     lockMs: z.int().min(0).max(5_000),
     hitLockMs: z.int().min(0).max(60_000),
@@ -206,7 +207,7 @@ export function shrineOf(seed: number): Shrine | null {
   return b?.kind === 'mandir' ? (INTERIOR_TUNING.shrines[b.district] ?? null) : null;
 }
 
-/** Door tuning: how near the door you must stand, the gap between trips, and the lock after being hit. */
+/** Door tuning: how near a door or the Mint's vault gate you must stand, the gap between trips, and the lock after being hit. */
 export const DOOR_TUNING = INTERIOR_TUNING.door;
 
 /** Rooms sit here, far beyond the city's edge, so no street rule can ever reach anyone inside. */

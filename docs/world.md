@@ -132,8 +132,10 @@ Milestone 2 is street fights (`packages/shared/src/city/combat.ts`):
   carrying coins to the Mint vault is milestone 3.
 
 Milestone 3 is the Mint vault (`packages/shared/src/city/vault.ts`):
-- A gold ring marks the street at the Mint Hall's front door, in the safe Mint district, and on the minimap. Standing
-  within 2.5 tiles of the hall shows "Vault my pocket" (E).
+- The vault has a gate of its own in the Mint Hall's east wall (`VAULT_GATE`), in the safe Mint district, with a gold
+  ring on the pavement before it and a mark on the minimap. Standing within `vaultReach` of it (`tuning/interiors.json`)
+  shows "Vault my pocket" (E). The hall's entrance (`MINT_ENTRANCE`), where the stories meet Ivy, only leads inside; at
+  the counter there the same deposit is the first choice in the savings window.
 - The server empties the pocket first, then credits the profile wallet in one atomic profile change with a fresh
   idempotency key, so the same coins can never be paid twice. Whatever does not fit goes back in the pocket.
 - At most 300 play sats a UTC day go into the vault (the `vault` daily counter), because loose coins are new money.
