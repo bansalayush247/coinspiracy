@@ -18,6 +18,19 @@ export function packTraits(glow: number, halo = 0, sway = 0, shine = 0): number 
   return (byte(glow) | (byte(halo) << 8) | (byte(sway) << 16) | (byte(shine) << 24)) >>> 0;
 }
 
+/** What walls and roofs are made of, by the number the shader knows each as. Room and shop are glass with a room behind it. */
+export const MATERIALS = { brick: 1, boards: 2, ashlar: 3, concrete: 4, stucco: 5, planks: 6, tiles: 7, slates: 8, seams: 9, curtain: 10, room: 11, shop: 12 } as const;
+
+/** A material is kept in the byte that otherwise says a vertex only shows after dark, this many steps apart. */
+export const MATERIAL_STEP = 10;
+
+/** Traits for a surface of some material; these vertices keep their place in the room behind them instead of an offset. */
+export function packMaterial(material: keyof typeof MATERIALS, glow = 0, shine = 0): number {
+  return (packTraits(glow, 0, 0, shine) | ((MATERIALS[material] * MATERIAL_STEP) << 8)) >>> 0;
+}
+
+const isMade = (traits: number): boolean => ((traits >>> 8) & 255) > 0 && ((traits >>> 8) & 255) < 255;
+
 class IndexList {
   #at = new Uint32Array(1024);
   count = 0;
@@ -78,12 +91,13 @@ export class MeshWriter {
     f[at + 5] = toward;
     this.#words[at + 6] = color;
     this.#words[at + 7] = traits;
-    const reach = Math.abs(across);
+    const made = isMade(traits);
+    const reach = made ? 0 : Math.abs(across);
     this.#x0 = Math.min(this.#x0, x - reach);
     this.#y0 = Math.min(this.#y0, y - reach);
     this.#x1 = Math.max(this.#x1, x + reach);
     this.#y1 = Math.max(this.#y1, y + reach);
-    this.#top = Math.max(this.#top, z + up);
+    this.#top = Math.max(this.#top, made ? z : z + up);
     return this.#count++;
   }
 

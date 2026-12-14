@@ -1,5 +1,6 @@
 // Cars, ships and people for the car view, made from the city's own drawings of them. A car or a ship is drawn four times,
 // turned a quarter each time, and every part is kept from the drawing that looks straight at it, which gives all its sides.
+import { drawReach, type Reach } from '../game/armArt.js';
 import { drawCostume, type Costume } from '../game/costumes.js';
 import { drawGuardian, type Wear } from '../game/guardianArt.js';
 import { ART_SCALE, TALL, TILE_H, TILE_W } from '../game/iso.js';
@@ -120,8 +121,7 @@ export function buildCoins(amount: number): MeshData | null {
   return out.finish();
 }
 
-/** Guardians are drawn taller than the doors they go through; in the street they are shown at this share of it, a person's height. */
-export const PERSON_SCALE = 0.56;
+export { PERSON_SCALE } from '../game/iso.js';
 
 /** How someone looks: their robe, what they wear, and for townsfolk their costume. */
 export interface PersonLook {
@@ -141,5 +141,15 @@ export function buildPerson({ robe, wear, costume }: PersonLook, facing: 1 | -1,
   const out = new MeshWriter();
   addShade(out, 0.02, 0, 0.014, 0.34, 0.3, 0.42);
   buildSolid(out, [lining, ...pen.shapes], { x: 0, y: 0, z: 0, traits: personTraits });
+  return out.finish();
+}
+
+/** Builds the arms someone holds out of their robe, as flat as the rest of them. */
+export function buildReaches(reaches: readonly Reach[], robe: GuardianColors): MeshData | null {
+  const pen = new SolidPen().draw((g) => {
+    for (const reach of reaches) drawReach(g, reach, robe);
+  });
+  const out = new MeshWriter();
+  buildSolid(out, pen.shapes, { x: 0, y: 0, z: 0, traits: personTraits });
   return out.finish();
 }

@@ -7,6 +7,29 @@ export interface ScreenPt {
   readonly y: number;
 }
 
+/** What a surface is made of, which the car view shows up close: plain paint unless said otherwise. */
+export type Material =
+  | 'paint' | 'glow' | 'glass' | 'metal'
+  | 'brick' | 'boards' | 'ashlar' | 'concrete' | 'stucco' | 'planks' | 'tiles' | 'slates' | 'seams' | 'curtain'
+  | 'room' | 'shop';
+
+/** A surface's material, and for glass with a room behind it where that room starts and whether its light is on. */
+export interface Finish {
+  readonly made: Material;
+  /** The room's left end along the wall and its floor, in tiles; whole tiles added to `cell` only make it another room. */
+  readonly left?: number;
+  readonly floor?: number;
+  readonly cell?: number;
+  /** Whether its light is on; with 'some', a run of rooms each makes up its own mind. */
+  readonly lit?: boolean | 'some';
+}
+
+/** A side of an upright box. */
+export type BoxSide = 'south' | 'east' | 'north' | 'west' | 'top' | 'under';
+
+/** A place in the world: tiles east and south, art pixels up. */
+export type Spot = readonly [x: number, y: number, z: number];
+
 /** The shapes the art helpers hand to a solid pen whole. Ground distances are in tiles, heights in art pixels. */
 export interface SolidShapes {
   /** An upright box from height `z0`, every side of it painted from `color`, with a lid in `top`. */
@@ -15,6 +38,12 @@ export interface SolidShapes {
   face(color: number, pts: readonly ScreenPt[], alpha: number): void;
   /** An upright drum or cone, `foot` and `head` its radius at the bottom and top, closed by a lid unless `top` is null. */
   drum(x: number, y: number, z0: number, height: number, foot: number, head: number, color: number, top: number | null): void;
+  /** A filled outline given by where it stands, kept exactly there. */
+  sheet(color: number, pts: readonly Spot[], alpha: number, finish: Finish): void;
+  /** A box like `box`, without the sides named in `hidden`, which nobody can see. */
+  slab(from: Spot, to: Spot, color: number, top: number, finish: Finish, hidden: readonly BoxSide[]): void;
+  /** A round tuft that faces the viewer: a flower, a bush, a bulb. */
+  tuft(at: Spot, radius: number, color: number, finish: Finish): void;
 }
 
 /** The 3D side of a drawing target, or null for one that only knows the screen, such as a Phaser graphics object. */

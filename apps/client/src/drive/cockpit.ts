@@ -18,7 +18,7 @@ import { drawShelf } from './cockpitShelf.js';
 import { LAP, paintSideWall } from './cockpitSide.js';
 import { drawWheel } from './cockpitWheel.js';
 import { rectAfterTurn, roomFor, type Room, type Turned } from './look.js';
-import type { CockpitState, Rect } from './types.js';
+import type { CockpitState, Rect, Tag } from './types.js';
 
 /** The page's own pieces the cabin is drawn on. */
 export interface CabinSheets {
@@ -241,8 +241,19 @@ export class Cockpit {
     drawWheel(ctx, l, cab, wheel, motion.wheel, motion.grip, rumble, state.robe);
   }
 
+  /** Draws only what floats over the street, for somebody on foot: names, and whatever `more` adds to them. */
+  drawAfoot(tags: readonly Tag[], more: (ctx: CanvasRenderingContext2D, font: string) => void): void {
+    const ctx = this.#nameCtx;
+    if (ctx === null) return;
+    // Whatever was added has to be wiped off the next time, names or none.
+    this.#named = true;
+    this.#drawNames({ tags });
+    more(ctx, this.#font);
+    this.#named = true;
+  }
+
   // Names lie on a canvas of their own under the cabin, which is only touched while there are any.
-  #drawNames({ tags }: CockpitState): void {
+  #drawNames({ tags }: Pick<CockpitState, 'tags'>): void {
     const ctx = this.#nameCtx;
     if (ctx === null || (tags.length === 0 && !this.#named)) return;
     const ratio = this.#pixelRatio;

@@ -9,12 +9,14 @@ const KEYS: Readonly<Record<string, Way>> = { KeyZ: -1, KeyX: 1 };
 // Dragged by this share of the page's width, the view is turned as far as a side window; never less than so many pixels.
 const DRAG = { share: 0.42, least: 150 } as const;
 
-/** Listens for a driver looking aside while `enabled`. */
+/** Listens for a driver looking aside, or somebody on foot dragging the view round, while `enabled`. */
 export class GlanceInput {
   readonly #held = new Set<Way>();
   #pointer: number | null = null;
   #from = 0;
   #by = 0;
+  #at = 0;
+  #seen = 0;
   #enabled = false;
 
   /** `view` is what can be dragged: the view from the driver's seat. */
@@ -37,10 +39,14 @@ export class GlanceInput {
       this.#pointer = e.pointerId;
       this.#from = e.clientX;
       this.#by = 0;
+      this.#seen = e.clientX;
+      this.#at = e.clientX;
       view.setPointerCapture(e.pointerId);
     });
     view.addEventListener('pointermove', (e) => {
-      if (e.pointerId === this.#pointer) this.#by = (e.clientX - this.#from) / Math.max(DRAG.least, window.innerWidth * DRAG.share);
+      if (e.pointerId !== this.#pointer) return;
+      this.#at = e.clientX;
+      this.#by = (e.clientX - this.#from) / Math.max(DRAG.least, window.innerWidth * DRAG.share);
     });
     const release = (e: PointerEvent): void => {
       if (e.pointerId === this.#pointer) this.#pointer = null;
@@ -63,6 +69,14 @@ export class GlanceInput {
     const left = this.#held.has(-1);
     const right = this.#held.has(1);
     return { aside: left === right ? 0 : left ? -1 : 1, drag: this.#pointer === null ? null : this.#by };
+  }
+
+  /** How far the view was dragged since this was last asked, as a share of the page's width. */
+  dragged(): number {
+    if (this.#pointer === null) return 0;
+    const by = (this.#at - this.#seen) / Math.max(1, window.innerWidth);
+    this.#seen = this.#at;
+    return by;
   }
 
   /** Lets go of everything, as when the window is left. */

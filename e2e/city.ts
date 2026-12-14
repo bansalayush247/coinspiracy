@@ -77,6 +77,36 @@ async function main(): Promise<void> {
     check(told, 'punching on safe streets says where brawls happen');
     await rook.screenshot({ path: `${SHOTS}city-arrive.png` });
     await dani.screenshot({ path: `${SHOTS}city-phone.png` });
+    const looks = (page: Page): Promise<number | null> => page.evaluate(() => (window as unknown as { __bcCityLook?: () => number | null }).__bcCityLook?.() ?? null);
+    const streetView = rook.locator('#city-cockpit');
+    const inStreet = (on: boolean): Promise<boolean> => streetView.waitFor({ state: on ? 'visible' : 'hidden', timeout: 30_000 }).then(() => true).catch(() => false);
+    check((await inStreet(true)) && (await rook.isHidden('#city-cabin')), 'on foot the city is seen from the street, over Rook’s shoulder');
+    const north = await looks(rook);
+    const stood = await pos(rook);
+    await rook.keyboard.down('ArrowLeft');
+    await rook.waitForTimeout(500);
+    await rook.keyboard.up('ArrowLeft');
+    await rook.waitForTimeout(600);
+    const west = await looks(rook);
+    const spun = await pos(rook);
+    check(north !== null && west !== null && Math.sin(north - west) > 0.6, `left turns Rook and the whole city round (${((north ?? 0) - (west ?? 0)).toFixed(2)} radians)`);
+    check(stood !== null && spun !== null && Math.hypot(stood.x - spun.x, stood.y - spun.y) < 0.05, 'and turns them on the spot');
+    await rook.screenshot({ path: `${SHOTS}city-street.png` });
+    await rook.mouse.move(400, 300);
+    await rook.mouse.down();
+    await rook.mouse.move(700, 300, { steps: 6 });
+    await rook.waitForTimeout(200);
+    await rook.mouse.up();
+    const dragged = await looks(rook);
+    check(west !== null && dragged !== null && Math.sin(dragged - west) > 0.4, 'dragging the view turns it too');
+    await rook.keyboard.down('ArrowUp');
+    await rook.waitForTimeout(900);
+    await rook.keyboard.up('ArrowUp');
+    const on = await pos(rook);
+    const went = on === null || spun === null || dragged === null ? 0 : (on.x - spun.x) * Math.cos(dragged) + (on.y - spun.y) * Math.sin(dragged);
+    check(went > 0.8, `up walks the way Rook looks (${went.toFixed(1)} tiles)`);
+    await rook.keyboard.press('v');
+    check((await inStreet(false)) && (await looks(rook)) === null, 'V shows the city from above');
     // Walk up the screen (up and left together) into the city for a few seconds.
     const before = await pos(rook);
     await rook.keyboard.down('ArrowUp');
@@ -89,6 +119,8 @@ async function main(): Promise<void> {
     const moved = before !== null && after !== null ? Math.hypot(after.x - before.x, after.y - before.y) : 0;
     check(moved > 4, `walking moves the guardian through the streets (${moved.toFixed(1)} tiles)`);
     await rook.screenshot({ path: `${SHOTS}city-walk.png` });
+    await rook.click('#city-view');
+    check(await inStreet(true), 'and its button goes back to the street');
     await rook.click('#city-emotes .emote-toggle');
     check(await rook.isVisible('#city-emotes .emote-tray'), 'the smiley button opens the six emotes');
     await rook.screenshot({ path: `${EVIDENCE}emote-picker.png` });
@@ -471,6 +503,7 @@ async function main(): Promise<void> {
         await rook.waitForTimeout(700);
         await rook.keyboard.press('e');
         check(await indoors(rook, false), `Rook leaves the ${kind} by its door`);
+        if (name === 'shop') check(await inStreet(true), 'and is back in the street, seen over their shoulder');
         if (name === 'shop') {
           await dani.waitForTimeout(DOOR_TUNING.gapMs);
           const out = toWorld({ x: Math.floor(layout.w / 2) + 0.5, y: layout.d - 0.5 });
@@ -504,7 +537,7 @@ async function main(): Promise<void> {
       await rook.keyboard.press('e');
       await rook.waitForFunction(() => document.getElementById('city-ride')?.textContent.startsWith('Get out') === true, undefined, { timeout: 5_000 }).catch(() => undefined);
       check(walker.car === parked.id, 'pressing E gets into the car');
-      const seat = rook.locator('#city-cockpit');
+      const seat = rook.locator('#city-cabin');
       const opens = (): Promise<boolean> => seat.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true).catch(() => false);
       check(await opens(), 'the view from the driver’s seat opens over the city');
       const sharp = await rook.evaluate(() => ['city-driver-canvas', 'city-cabin-canvas'].map((id) => (document.getElementById(id) as HTMLCanvasElement).width / window.innerWidth));
@@ -578,7 +611,7 @@ async function main(): Promise<void> {
       await rook.keyboard.press('e');
       await rook.waitForTimeout(400);
       check(walker.car === '', 'pressing E again gets out');
-      check(await seat.isHidden(), 'and leaves the driver’s seat behind');
+      check((await seat.isHidden()) && (await looks(rook)) !== null, 'and leaves the driver’s seat behind, for the street');
       const paint = (id: string): number | undefined => harbourRoom?.state.cars.get(id)?.color;
       const other = harbourRoom?.carList().find((car) => paint(car.id) !== paint(parked.id));
       const door = other === undefined ? undefined : [Math.PI / 2, -Math.PI / 2].map((a) => ({ x: other.x + Math.cos(other.heading + a), y: other.y + Math.sin(other.heading + a) })).find((p) => canStand(CITY_MAP, p));

@@ -76,6 +76,15 @@ export interface GroundPatch {
   readonly size: number;
 }
 
+/** How the flat figure of a person is held: leaning over by so many radians, to the viewer's right above nought, stretched, and moved in tiles of its own. */
+export interface FigurePose {
+  readonly lean: number;
+  readonly wide: number;
+  readonly tall: number;
+  readonly across: number;
+  readonly up: number;
+}
+
 /** A mesh standing somewhere of its own: a car, someone on foot, a ship. */
 export interface Placed {
   readonly mesh: GpuMesh;
@@ -86,6 +95,8 @@ export interface Placed {
   readonly heading: number;
   readonly scale: number;
   readonly alpha: number;
+  /** Left out, figures in it stand as they were made. */
+  readonly pose?: FigurePose;
 }
 
 /** A painted board on a wall: its corners clockwise from the top left as you read it. */
@@ -115,6 +126,8 @@ export interface DriveFrame {
   readonly fov: number;
   /** How far down the screen the horizon lies, 0 to 1. */
   readonly horizon: number;
+  /** How near the eye things are still drawn, in tiles; as near as in a car if left out. */
+  readonly near?: number;
   readonly seconds: number;
   readonly daylight: Daylight;
   readonly raining: boolean;

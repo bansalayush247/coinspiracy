@@ -5,6 +5,7 @@ import { screenDirToWorld } from './iso.js';
 import { keysVector, stickVector } from './stick.js';
 
 type Dir = 'up' | 'down' | 'left' | 'right';
+const STICK_STEADY = 0.18;
 const KEYS: Readonly<Record<string, Dir>> = {
   ArrowUp: 'up',
   KeyW: 'up',
@@ -35,6 +36,8 @@ export class PlayerInput {
   readonly #abort = new AbortController();
   /** While looking through a windscreen the stick is the pedals and the wheel, instead of pointing somewhere on the map. */
   atWheel = false;
+  /** The way somebody seen over their shoulder looks, in world radians; null where the keys point along the map's streets. */
+  ahead: number | null = null;
 
   constructor(
     private readonly zone: HTMLElement,
@@ -101,9 +104,22 @@ export class PlayerInput {
   // straight down a road: up and down along one street axis, left and right along the other.
   direction(): Vec2 {
     if (!this.#enabled) return { x: 0, y: 0 };
+    if (this.ahead !== null) {
+      const on = this.#held.size > 0 ? (this.#held.has('up') ? 1 : 0) - (this.#held.has('down') ? 1 : 0) : -this.#stick.dy;
+      return { x: Math.cos(this.ahead) * on, y: Math.sin(this.ahead) * on };
+    }
     if (this.#stick.dx !== 0 || this.#stick.dy !== 0) return screenDirToWorld(this.#stick.dx, this.#stick.dy);
     const k = keysVector(this.#held.has('up'), this.#held.has('down'), this.#held.has('left'), this.#held.has('right'));
     return { x: k.dx, y: k.dy };
+  }
+
+  /** How hard left or right is held, -1 to 1, for somebody seen over their shoulder. */
+  get turning(): number {
+    if (!this.#enabled) return 0;
+    if (this.#held.size > 0) return (this.#held.has('right') ? 1 : 0) - (this.#held.has('left') ? 1 : 0);
+    const { dx } = this.#stick;
+    // A thumb pushed straight up is never quite straight.
+    return Math.abs(dx) < STICK_STEADY ? 0 : (Math.sign(dx) * (Math.abs(dx) - STICK_STEADY)) / (1 - STICK_STEADY);
   }
 
   /** Pedal and wheel from the keys (up/W gas, down/S brake and reverse, left/right steer), or at the wheel from the stick; null when neither is held. */

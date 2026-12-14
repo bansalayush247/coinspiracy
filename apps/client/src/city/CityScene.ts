@@ -9,19 +9,21 @@ import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP
 import type { Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
 import { TalkBubble } from '../game/bubbles.js';
-import { CONFETTI, EmoteAction, spawnFlourishes } from '../game/emoteActions.js';
+import { CONFETTI, EmoteAction, flourishPops, spawnFlourishes } from '../game/emoteActions.js';
 import { Effects } from '../game/effects.js';
 import { GUARDIAN_HEIGHT, NO_WEAR, drawGuardian, drawShadow, type Wear } from '../game/guardianArt.js';
 import { robeColors, sameWear, wearOf } from '../game/wear.js';
 import { turnToward } from '../game/facing.js';
 import { fairZoom, sceneDpr, viewSize } from '../game/hidpi.js';
 import { INTERP_DELAY_MS, InterpBuffer, lerpFactor } from '../game/interpolation.js';
-import { ART_SCALE, TALL, TILE_H, TILE_W, isoDepth, screenToWorld, worldToScreen } from '../game/iso.js';
+import { ART_SCALE, PERSON_SCALE, TALL, TILE_H, TILE_W, isoDepth, screenToWorld, worldToScreen } from '../game/iso.js';
 import { COLORS, cssColor, seatColors } from '../game/palette.js';
 import { PhysicsFx, makeFxTextures } from '../game/physics.js';
 import { CorrectionSmoother, Predictor, type PendingInput } from '../game/prediction.js';
 import { Townsfolk } from '../game/townsfolk.js';
-import type { CarSeen, DriveScene, PersonSeen, ShipSeen } from '../drive/around.js';
+import type { Around, CarSeen, DriveScene, PersonSeen, ShipSeen, WalkScene } from '../drive/around.js';
+import type { Pop } from '../drive/streetMarks.js';
+import type { FigurePose } from '../drive/types.js';
 import { roomBackdrop } from './interiorArt.js';
 import { InteriorView } from './interiorView.js';
 import { Errand, STEP_UP_MS, endDeed, startDeed } from '../deeds/cast.js';
@@ -174,6 +176,8 @@ interface Chunk {
 
 // World pixels past the camera edge that props stay drawn for; culling runs every frame, so this only covers one frame's travel.
 const CULL_MARGIN = 128;
+// How far over the ground what flies off somebody starts in the street view, in tiles.
+const HEAD_UP = 0.86;
 // How far what lies on the ground may reach past its own block: shadows, quay walls and boulders.
 const FLAT_REACH = 1.5 * (TILE_W / 2);
 // How far a building's roof may rise above its walls, in art pixels. The docks' are low, so whoever walks the quays behind
@@ -242,6 +246,10 @@ export class CityScene extends Phaser.Scene {
   #hidden = false;
   /** Called at the end of every frame, once everything has moved. */
   onFrame: (() => void) | null = null;
+  /** Called when this client's guardian steps out of a door, with the way it lets them out, in world radians. */
+  onOutside: ((heading: number) => void) | null = null;
+  // What flew off somebody a moment ago, for the street view.
+  readonly #pops: Pop[] = [];
   #following: Phaser.GameObjects.GameObject | null = null;
   #driveCam: Phaser.GameObjects.Container | null = null;
   #driveZoom = 1;
@@ -514,6 +522,41 @@ export class CityScene extends Phaser.Scene {
     const mine = [...this.#cars.values()].find((c) => c.driver === this.#myId);
     if (me === undefined || mine === undefined) return null;
     const speed = this.#carPredictor?.body.speed ?? mine.body.speed;
+    return {
+      ...this.#around(mine.pos, mine),
+      heading: mine.heading,
+      speed,
+      ...driveControls(mine.heading, speed, this.#driveInput()),
+      color: mine.color,
+      robe: robeColors(me.seat, me.wear),
+    };
+  }
+
+  /** This client's guardian on foot and everything moving round them, for the street view; null indoors, in a car and during an act in the street. */
+  walkScene(): WalkScene | null {
+    const me = this.#me();
+    if (me === null || me.inCar || me.deed !== null || this.#inside !== 0 || this.#mission !== null) return null;
+    const now = performance.now();
+    for (let i = this.#pops.length - 1; i >= 0; i--) if ((this.#pops[i]?.from ?? 0) + (this.#pops[i]?.ms ?? 0) < now) this.#pops.splice(i, 1);
+    return { ...this.#around(me.pos, null), me: { ...this.#personSeen(me), away: true, name: null }, pops: this.#pops };
+  }
+
+  #personSeen(a: Avatar): PersonSeen {
+    const across = TILE_W * Math.SQRT1_2;
+    const { body, action } = a;
+    const pose: FigurePose = { lean: body.rotation, wide: body.scaleX, tall: body.scaleY, across: (body.x + a.lunge) / across, up: 0 };
+    // An act moves the whole body up and down; otherwise only a jump does.
+    const up = action === null ? a.hop * 0.5 : -body.y * PERSON_SCALE;
+    return {
+      who: a, x: a.pos.x, y: a.pos.y, look: { robe: robeColors(a.seat, a.wear), wear: a.wear, costume: null },
+      hop: up / (TALL * ART_SCALE), down: a.down, name: a.label.text, accent: a.npc ? '#ff9c85' : '#fff1de',
+      pose, reaches: action?.reaches ?? [], showing: action !== null,
+      health: a.health < MAX_HEALTH && !a.down ? a.health / MAX_HEALTH : null, shielded: a.shielded, talking: a.talk.shown,
+    };
+  }
+
+  // Everything that moves in the streets round a place, but for the car somebody is sitting in.
+  #around({ x, y }: Vec2, mine: DrivenCar | null): Around {
     const cars: CarSeen[] = [];
     const ships: ShipSeen[] = [];
     const people: PersonSeen[] = [];
@@ -525,22 +568,14 @@ export class CityScene extends Phaser.Scene {
     this.#townsfolk?.seen(people);
     const drops = [...this.#piles.values()].map(({ pos, amount }) => ({ ...pos, amount }));
     for (const a of this.#avatars.values()) {
-      if (a.isMe || a.inCar) continue;
-      people.push({ who: a, x: a.pos.x, y: a.pos.y, look: { robe: robeColors(a.seat, a.wear), wear: a.wear, costume: null }, hop: (a.hop * 0.5) / (TALL * ART_SCALE), down: a.down, name: a.label.text, accent: a.npc ? '#ff9c85' : '#fff1de' });
+      if (!a.isMe && !a.inCar) people.push(this.#personSeen(a));
     }
-    return {
-      x: mine.pos.x,
-      y: mine.pos.y,
-      heading: mine.heading,
-      speed,
-      ...driveControls(mine.heading, speed, this.#driveInput()),
-      color: mine.color,
-      robe: robeColors(me.seat, me.wear),
-      cars,
-      people,
-      ships,
-      drops,
-    };
+    return { x, y, cars, people, ships, drops };
+  }
+
+  // Sends something up from somebody's head in the street view.
+  #pop(at: Vec2, pop: Omit<Pop, 'x' | 'y' | 'up'>): void {
+    this.#pops.push({ ...pop, x: at.x, y: at.y, up: HEAD_UP, from: performance.now() + pop.from });
   }
 
   /** Stops drawing the city while the view from the driver's seat covers it; everything in it keeps moving. */
@@ -727,6 +762,7 @@ export class CityScene extends Phaser.Scene {
       .setDepth(31)
       .setScale(0.3 / (this.cameras.main.zoom / sceneDpr(this)))
       .setAngle(Phaser.Math.Between(-14, 14));
+    this.#pop(to.pos, { kind: 'word', text: word, color: line.knockedOut ? '#ff6b4a' : '#ffd27a', size: line.knockedOut ? 64 : 46, side: 0, from: 0, ms: 800 });
     this.tweens.add({ targets: pop, scale: 1 / (this.cameras.main.zoom / sceneDpr(this)), duration: this.#reduced ? 1 : 140, ease: 'Back.easeOut' });
     this.tweens.add({ targets: pop, alpha: 0, y: pop.y - 24, delay: 450, duration: 350, onComplete: () => {
       pop.destroy();
@@ -787,6 +823,7 @@ export class CityScene extends Phaser.Scene {
     if (a === undefined || a.down || a.deed !== null) return;
     a.action?.end(a.body, true);
     a.action = new EmoteAction(this, a.root, a.body, kind, robeColors(a.seat, a.wear), this.game.loop.time);
+    for (const pop of flourishPops(kind)) this.#pop(a.pos, pop);
     const s = worldToScreen(a.pos.x, a.pos.y);
     spawnFlourishes(this, this.#names, kind, s.x, s.y - GUARDIAN_HEIGHT * 1.05, this.#reduced);
     if (this.#reduced || kind !== 'cheer') return;
@@ -1382,6 +1419,7 @@ export class CityScene extends Phaser.Scene {
   // Through a door, in or out: the room is drawn (or put away), prediction moves to the new ground, and the camera
   // cuts to the guardian behind a short fade instead of sweeping across the city.
   #goThrough(a: Avatar, p: CityPlayer): void {
+    const left = p.inside === 0 ? doorBySeed(this.#inside) : null;
     this.#inside = p.inside;
     this.#errand = null;
     for (const other of this.#avatars.values()) this.#endDeed(other);
@@ -1412,6 +1450,7 @@ export class CityScene extends Phaser.Scene {
         predictor.solidFrom = this.#carsAround;
       }
       this.#roomBox = null;
+      if (left !== null) this.onOutside?.(wayOut(left));
       this.cameras.main.setBackgroundColor(CITY_SEA);
     }
     this.#applyZoom();
@@ -1474,6 +1513,12 @@ export class CityScene extends Phaser.Scene {
   celebrate(at: Vec2): void {
     this.#effects.taskDone(at, 0xffd27a);
   }
+}
+
+// The way a door lets people out: straight off the wall of the building it is in.
+function wayOut({ at, building: { box } }: NonNullable<ReturnType<typeof doorBySeed>>): number {
+  const [dx, dy] = [at.x - Math.max(box.c0, Math.min(box.c1 + 1, at.x)), at.y - Math.max(box.r0, Math.min(box.r1 + 1, at.y))];
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : Math.PI) : dy < 0 ? -Math.PI / 2 : Math.PI / 2;
 }
 
 function drawShield(g: Phaser.GameObjects.Graphics): void {

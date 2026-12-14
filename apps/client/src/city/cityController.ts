@@ -1,7 +1,7 @@
 // Runs a visit to Port Concord: the city room, the HUD, the minimap and district arrivals.
 import { Callbacks } from '@colyseus/sdk';
 import { cssColor, shade } from '../game/palette.js';
-import { CarView } from './carView.js';
+import { StreetView, type SeenFrom } from './streetView.js';
 import { GlanceInput } from './glanceInput.js';
 import { tipGroundColor } from './gullmoorGround.js';
 import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DeedLineSchema, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_GATE, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, barberSeats, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, scriptOf, shopIn, spotAt, toLocal, toWorld, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type Deed, type Dish, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
@@ -99,12 +99,31 @@ const RADIO = [
 
 const DRIVE_HELP_KEY = 'bc.driveHelp';
 
-// True for a player's first two drives in this browser.
-function driveHelpWanted(): boolean {
+const WALK_HELP_KEY = 'bc.walkHelp';
+const VIEW_KEY = 'bc.walkView';
+
+function streetViewWanted(): boolean {
   try {
-    const seen = Number(localStorage.getItem(DRIVE_HELP_KEY) ?? '0');
+    return localStorage.getItem(VIEW_KEY) !== 'above';
+  } catch {
+    return true;
+  }
+}
+
+function keepStreetView(on: boolean): void {
+  try {
+    localStorage.setItem(VIEW_KEY, on ? 'street' : 'above');
+  } catch {
+    // Storage blocked: the choice lasts until reload.
+  }
+}
+
+// True the first two times in this browser.
+function helpWanted(key: string): boolean {
+  try {
+    const seen = Number(localStorage.getItem(key) ?? '0');
     if (seen >= 2) return false;
-    localStorage.setItem(DRIVE_HELP_KEY, String(seen + 1));
+    localStorage.setItem(key, String(seen + 1));
   } catch {
     // Storage blocked: always help.
   }
@@ -129,7 +148,10 @@ export class CityController {
   readonly #driveHornBtn = el('city-drive-horn', HTMLButtonElement);
   readonly #driveLightsBtn = el('city-drive-lights', HTMLButtonElement);
   readonly #driveRadioBtn = el('city-drive-radio', HTMLButtonElement);
-  readonly #carView: CarView;
+  readonly #streetView: StreetView;
+  readonly #viewBtn = el('city-view', HTMLButtonElement);
+  // Whether somebody on foot is seen over their shoulder rather than from above.
+  #afoot: boolean = streetViewWanted();
   readonly #glance = new GlanceInput(el('city-cockpit', HTMLDivElement));
   #headlights = false;
   #radioIdx = 0;
@@ -179,18 +201,28 @@ export class CityController {
     private readonly scene: CityScene,
     private readonly input: PlayerInput,
   ) {
-    this.#carView = new CarView(
+    this.#streetView = new StreetView(
       scene,
-      () => ({ headlights: this.#headlights, radio: this.#radioIdx !== 0, glance: this.#glance.now }),
-      (shown) => {
-        this.#hud.classList.toggle('at-wheel', shown);
-        input.atWheel = shown;
-        this.#glance.enabled = shown;
+      input,
+      this.#glance,
+      () => ({ headlights: this.#headlights, radio: this.#radioIdx !== 0 }),
+      (from) => {
+        this.#seenFrom(from);
       },
       () => {
-        if (scene.driveView === 'driver') this.#toggleDriveView();
+        // This device cannot draw it, so the view from above does for both.
+        if (scene.driveView === 'driver') scene.toggleDriveView();
+        this.#afoot = false;
+        this.#chooseView();
       },
     );
+    if (import.meta.env.VITE_E2E === '1') Object.assign(window, { __bcCityLook: () => this.#streetView.heading });
+    scene.onOutside = (heading) => {
+      this.#streetView.face(heading);
+    };
+    this.#viewBtn.addEventListener('click', () => {
+      this.#toggleAfoot();
+    });
     this.#doings = new Doings(
       scene,
       (deed) => {
@@ -241,9 +273,10 @@ export class CityController {
     });
     window.addEventListener('keydown', (e) => {
       if (this.#room === null || this.#hud.hidden || this.#held || this.#doings.busy || shopPanel().isOpen) return;
-      if (e.code === 'KeyV' && !e.repeat && !isEditable(e.target) && this.#inCar) {
+      if (e.code === 'KeyV' && !e.repeat && !isEditable(e.target) && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
-        this.#toggleDriveView();
+        if (this.#inCar) this.#toggleDriveView();
+        else this.#toggleAfoot();
         return;
       }
       if (e.code === 'KeyH' && !e.repeat && !isEditable(e.target) && this.#inCar) {
@@ -418,6 +451,8 @@ export class CityController {
     });
     this.#hud.hidden = false;
     this.input.enabled = true;
+    this.#streetView.face(-Math.PI / 2);
+    this.#chooseView();
     audio.setMood('beach');
     this.#poll = window.setInterval(() => {
       this.#render();
@@ -449,7 +484,7 @@ export class CityController {
     this.#deposit.disabled = false;
     this.#atVault = false;
     this.#setDriving(false);
-    this.#carView.close();
+    this.#streetView.close();
     this.#ride.hidden = true;
     this.#door.hidden = true;
     this.#use.hidden = true;
@@ -523,7 +558,7 @@ export class CityController {
       if (vaultHere) this.onToast(t(this.#coins > 0 ? 'city.vaultSafe' : 'city.vaultEmpty'));
     }
     this.#ferry.update(pos, this.scene.inside === 0 && !this.scene.meDown && !this.#inCar);
-    drawDots(this.#dots, pos, this.scene.others(), driven?.heading ?? null);
+    drawDots(this.#dots, pos, this.scene.others(), driven?.heading ?? this.#streetView.heading);
   }
 
   // Inside, the HUD names the building and its district; back out, it goes back to naming the district on the street.
@@ -954,8 +989,7 @@ export class CityController {
     this.#inCar = on;
     this.#driveHud.hidden = !on;
     this.scene.driving = on;
-    this.#carView.wanted = on && this.scene.driveView === 'driver';
-    this.#updateDriveViewLabel();
+    this.#chooseView();
     if (!on) {
       audio.setEngine(null);
       if (this.#radioIdx !== 0) {
@@ -967,13 +1001,35 @@ export class CityController {
     }
     audio.play('chirp');
     // The long how-to only for a player's first two drives; the drive bar keeps a short reminder.
-    if (driveHelpWanted()) this.onToast(t('city.driving'));
+    if (helpWanted(DRIVE_HELP_KEY)) this.onToast(t('city.driving'));
   }
 
   #toggleDriveView(): void {
     if (!this.#inCar) return;
-    this.#carView.wanted = this.scene.toggleDriveView() === 'driver';
+    this.scene.toggleDriveView();
+    this.#chooseView();
+  }
+
+  // Shows the city in 3D or from above, as chosen for driving and for walking.
+  #chooseView(): void {
+    this.#streetView.wanted = this.#room !== null && (this.#inCar ? this.scene.driveView === 'driver' : this.#afoot);
     this.#updateDriveViewLabel();
+  }
+
+  #toggleAfoot(): void {
+    if (this.#inCar || this.scene.inside !== 0) return;
+    this.#afoot = !this.#afoot;
+    keepStreetView(this.#afoot);
+    audio.play('click');
+    this.#chooseView();
+  }
+
+  #seenFrom(from: SeenFrom): void {
+    this.#hud.classList.toggle('at-wheel', from === 'car');
+    this.#hud.classList.toggle('afoot', from === 'foot');
+    this.input.atWheel = from === 'car';
+    this.#glance.enabled = from !== null;
+    if (from === 'foot' && helpWanted(WALK_HELP_KEY)) this.onToast(t(window.matchMedia('(pointer: coarse)').matches ? 'city.walkingTouch' : 'city.walking'));
   }
 
   #toggleHeadlights(): void {
@@ -1002,6 +1058,7 @@ export class CityController {
       b.firstChild?.replaceWith(document.createTextNode(`${t(key)} `));
     };
     label(this.#driveViewBtn, this.scene.driveView === 'driver' ? 'city.viewDriver' : 'city.viewCity');
+    label(this.#viewBtn, this.#afoot ? 'city.viewCity' : 'city.viewStreet');
     label(this.#driveHornBtn, 'city.horn');
     label(this.#driveLightsBtn, this.#headlights ? 'city.lightsOn' : 'city.lights');
     label(this.#driveRadioBtn, (RADIO[this.#radioIdx] ?? RADIO[0]).key);

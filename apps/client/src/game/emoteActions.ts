@@ -2,11 +2,12 @@
 // dance, hearts, a laugh that shakes them, a shaka. Each is a pose over time plus a hand or a small flourish.
 import Phaser from 'phaser';
 import type { Emote } from '@byzantine-council/shared/hub';
-import { ARM_REACH, Arm, SHOULDER } from './arms.js';
+import { ARM_REACH, Arm, SHOULDER, type Reach } from './arms.js';
 import { ACTION, poseAt } from './emotePoses.js';
 import { GUARDIAN_HEIGHT } from './guardianArt.js';
 import { ART_SCALE } from './iso.js';
 import type { GuardianColors } from './palette.js';
+import type { Pop } from '../drive/streetMarks.js';
 
 const H = GUARDIAN_HEIGHT;
 const S = ART_SCALE;
@@ -55,6 +56,25 @@ function flourishes(emote: Emote): readonly { readonly make: (scene: Phaser.Scen
   }
 }
 
+/** The same flourishes for the street view: what each is, when it comes out and to which side it drifts. */
+export function flourishPops(emote: Emote): readonly Pick<Pop, 'kind' | 'text' | 'color' | 'size' | 'side' | 'from' | 'ms'>[] {
+  const each = (n: number, every: number, of: (i: number) => Pick<Pop, 'kind' | 'text' | 'color' | 'size'>): ReturnType<typeof flourishPops> =>
+    Array.from({ length: n }, (_, i) => ({ ...of(i), from: i * every, ms: ACTION.flourishMs, side: i % 2 === 0 ? 1 : -1 }));
+  switch (emote) {
+    case 'heart':
+      return each(4, 260, (i) => ({ kind: 'heart', text: '', color: '#ff5a7a', size: 26 + (i % 2) * 8 }));
+    case 'dance':
+      return each(4, 520, (i) => ({ kind: 'word', text: i % 2 === 0 ? '♪' : '♫', color: '#ffd27a', size: 34 }));
+    case 'laugh':
+      return each(3, 300, (i) => ({ kind: 'word', text: i === 1 ? 'ha!' : 'ha', color: '#fff1de', size: i === 1 ? 28 : 23 }));
+    case 'cheer':
+      return [{ kind: 'paper', text: '', color: '', size: 12, side: 0, from: 0, ms: 1_700 }];
+    case 'wave':
+    case 'shaka':
+      return [];
+  }
+}
+
 /** Sends an emote's flourishes up from a guardian's head at (x, y) in world space, into `layer`. */
 export function spawnFlourishes(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, emote: Emote, x: number, y: number, reduced: boolean): void {
   for (const f of flourishes(emote)) {
@@ -81,6 +101,8 @@ export class EmoteAction {
   readonly #arms: Arm[] = [];
   readonly #start: number;
   readonly #robe: GuardianColors;
+  /** How the arms are held at this moment. */
+  reaches: readonly Reach[] = [];
 
   constructor(scene: Phaser.Scene, root: Phaser.GameObjects.Container, body: Phaser.GameObjects.Graphics, readonly emote: Emote, colors: GuardianColors, now: number) {
     this.#start = now;
@@ -98,12 +120,14 @@ export class EmoteAction {
     body.setPosition(p.dx, baseY + p.dy).setRotation(p.rot).setScale(p.sx, p.sy);
     const held = p.hand;
     if (held === null) return true;
-    this.#arms.forEach((arm, i) => {
+    this.reaches = this.#arms.map((arm, i) => {
       const side = held.both ? (i === 0 ? 1 : -1) : held.x < 0 ? -1 : 1;
       const shoulder = { x: p.dx / S + side * SHOULDER.x, y: (baseY + p.dy) / S + SHOULDER.y };
       const aim = { x: (p.dx + (held.both ? side * held.x : held.x)) / S, y: (baseY + p.dy + held.y) / S };
       const wrist = { x: shoulder.x + (aim.x - shoulder.x) * ARM_REACH, y: shoulder.y + (aim.y - shoulder.y) * ARM_REACH };
-      arm.stretch(shoulder, wrist, side, this.#robe, reduced ? 0 : side * held.rot * 0.6);
+      const wobble = reduced ? 0 : side * held.rot * 0.6;
+      arm.stretch(shoulder, wrist, side, this.#robe, wobble);
+      return { shoulder, wrist, side, sign: held.sign, wobble };
     });
     return true;
   }
@@ -112,6 +136,7 @@ export class EmoteAction {
   end(body: Phaser.GameObjects.Graphics, straighten: boolean): void {
     for (const arm of this.#arms) arm.destroy();
     this.#arms.length = 0;
+    this.reaches = [];
     if (straighten) body.setPosition(0, body.y).setRotation(0).setScale(1, 1);
   }
 }

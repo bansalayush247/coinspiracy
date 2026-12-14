@@ -346,9 +346,13 @@ function fenceRun(g: G, a: readonly [number, number], b: readonly [number, numbe
   }
 }
 
+const BOARD_THICK = 0.06;
+
 function board(g: G, x: number, y: number, z: number, wide: number, high: number, lines: readonly string[], field: number, ink: number): void {
   const spot = (u: number, v: number): Pt => at(x + (u - 0.5) * wide, y, z + v * high);
-  fill(g, shade(field, 0.4), [at(x - wide / 2 - 0.02, y - 0.004, z - 0.02), at(x + wide / 2 + 0.02, y - 0.004, z - 0.02), at(x + wide / 2 + 0.02, y - 0.004, z + high + 0.02), at(x - wide / 2 - 0.02, y - 0.004, z + high + 0.02)]);
+  // In 3D the board is thick enough that its words never show through its back.
+  const back = y - (solidOf(g) === null ? 0.004 : BOARD_THICK);
+  fill(g, shade(field, 0.4), [at(x - wide / 2 - 0.02, back, z - 0.02), at(x + wide / 2 + 0.02, back, z - 0.02), at(x + wide / 2 + 0.02, back, z + high + 0.02), at(x - wide / 2 - 0.02, back, z + high + 0.02)]);
   fill(g, field, [spot(0, 0), spot(1, 0), spot(1, 1), spot(0, 1)]);
   const row = 1 / lines.length;
   for (const [i, text] of lines.entries()) {
@@ -426,6 +430,7 @@ export function terminalParts(): readonly TerminalPart[] {
         fenceRun(g, [21.97, 40.96], [21.97, 40.02]);
         // Turned to face whoever comes along the quay.
         const spot = (u: number, v: number): Pt => at(21.99, 40.9 - u * 0.8, 0.28 + v * 0.58);
+        if (solidOf(g) !== null) fill(g, 0x8a8f94, ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([u, v]) => at(21.99 - BOARD_THICK, 40.9 - u * 0.8, 0.28 + v * 0.58)));
         fill(g, 0xcf4a44, [spot(0, 0), spot(1, 0), spot(1, 1), spot(0, 1)]);
         letters(g, 'NO', (u, v) => spot(0.34 + u * 0.32, 0.58 + v * 0.25), 1.5, WHITE);
         letters(g, 'ENTRY', (u, v) => spot(0.12 + u * 0.76, 0.17 + v * 0.25), 1.5, WHITE);

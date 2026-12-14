@@ -1,0 +1,138 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CITY_BUILDINGS, frontDoorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
+import { styleOf } from '../src/city/buildingStyles.js';
+import { drawBuilding } from '../src/city/cityArt.js';
+import { planFor } from '../src/city/signArt.js';
+import { MeshWriter, MATERIALS, packMaterial } from '../src/drive/mesh.js';
+import { buildSolid, solidSteps } from '../src/drive/solidBuild.js';
+import { SolidPen, type Shape } from '../src/drive/solidPen.js';
+import type { V3 } from '../src/drive/types.js';
+import { TALL } from '../src/game/iso.js';
+
+vi.mock('phaser', () => ({ default: {} }));
+
+const STYLED = CITY_BUILDINGS.filter((b) => styleOf(b) !== null);
+const OVERHANG = 0.62;
+const MOST_TRIANGLES = 16_000;
+
+const drawn = new Map<number, readonly Shape[]>();
+const shapesOf = (b: CityBuilding): readonly Shape[] => {
+  const known = drawn.get(b.seed) ?? new SolidPen().draw((g) => { drawBuilding(g, b); }).shapes;
+  drawn.set(b.seed, known);
+  return known;
+};
+const pointsOf = (s: Shape): readonly V3[] => (s.kind === 'patch' ? s.pts : s.kind === 'rod' ? [s.a, s.b] : [s.at]);
+const gap = (a: CityBuilding, b: CityBuilding): number => Math.max(a.box.c0 - b.box.c1, b.box.c0 - a.box.c1, a.box.r0 - b.box.r1, b.box.r0 - a.box.r1) - 1;
+const name = (b: CityBuilding): string => `${String(b.seed)} ${styleOf(b)?.style ?? b.kind}`;
+
+describe('how the city is built', () => {
+  it('styles every home, shop and office', () => {
+    const plain = CITY_BUILDINGS.filter((b) => ['house', 'mansion', 'shop', 'office', 'tower'].includes(b.kind) && b.district !== 'gullmoor' && styleOf(b) === null);
+    expect(plain).toEqual([]);
+    expect(new Set(STYLED.map((b) => styleOf(b)?.style)).size).toBeGreaterThanOrEqual(28);
+  });
+
+  it('never puts two of the same style side by side', () => {
+    const alike = STYLED.flatMap((a) => STYLED.filter((b) => b.seed > a.seed && gap(a, b) <= 2 && styleOf(a)?.style === styleOf(b)?.style).map((b) => `${name(a)} and ${name(b)}`));
+    expect(alike).toEqual([]);
+  });
+
+  it('builds at least three kinds in every district with three or more buildings', () => {
+    for (const district of new Set(STYLED.map((b) => b.district))) {
+      const here = STYLED.filter((b) => b.district === district);
+      if (here.length >= 3) expect(new Set(here.map((b) => styleOf(b)?.style)).size, district).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('gives two of one style different colours', () => {
+    const main = (b: CityBuilding): number => {
+      const areas = new Map<number, number>();
+      for (const s of shapesOf(b)) {
+        if (s.kind !== 'patch' || !s.body || s.side !== 'south') continue;
+        const [xs, zs] = [s.pts.map((p) => p[0]), s.pts.map((p) => p[2])];
+        areas.set(s.color, (areas.get(s.color) ?? 0) + (Math.max(...xs) - Math.min(...xs)) * (Math.max(...zs) - Math.min(...zs)));
+      }
+      return [...areas].reduce((p, q) => (q[1] > p[1] ? q : p))[0];
+    };
+    for (const a of STYLED) {
+      const twin = STYLED.find((b) => styleOf(b)?.style === styleOf(a)?.style && styleOf(b)?.nth === (styleOf(a)?.nth ?? 0) + 1);
+      if (twin !== undefined) expect(main(a), `${name(a)} and ${name(twin)}`).not.toBe(main(twin));
+    }
+  });
+
+  it('draws a building the same way every time', () => {
+    for (const b of STYLED.slice(0, 12)) expect(new SolidPen().draw((g) => { drawBuilding(g, b); }).shapes).toEqual(shapesOf(b));
+  });
+
+  it('keeps every piece over its own ground, but for small overhangs, and out of the earth', () => {
+    for (const b of STYLED) {
+      const { c0, r0, c1, r1 } = b.box;
+      for (const [x, y, z] of shapesOf(b).flatMap(pointsOf)) {
+        expect(x > c0 - OVERHANG && x < c1 + 1 + OVERHANG && y > r0 - OVERHANG && y < r1 + 1 + OVERHANG, `${name(b)} at ${[x, y, z].map((v) => v.toFixed(2)).join()}`).toBe(true);
+        expect(z, name(b)).toBeGreaterThan(-0.02);
+      }
+    }
+  });
+
+  it('hangs nothing flat before a front door or its sign', () => {
+    for (const b of STYLED) {
+      const door = frontDoorBySeed(b.seed);
+      if (door === null) continue;
+      const front = b.box.r1 + 0.95 - (b.kind === 'house' || b.kind === 'mansion' ? 0.1 : 0);
+      const places: (readonly [string, number, number, number, number])[] = [['door', door.at.x - 0.1, door.at.x + 0.1, 0.25, 0.85]];
+      for (const f of planFor(door).faces) if (f.kind === 'south') places.push(['sign', f.at.x + 0.06, f.at.x + f.w - 0.06, (f.at.z - f.h + 2) / TALL, (f.at.z - 2) / TALL]);
+      for (const s of shapesOf(b)) {
+        if (s.kind !== 'patch') continue;
+        const [xs, ys, zs] = [s.pts.map((p) => p[0]), s.pts.map((p) => p[1]), s.pts.map((p) => p[2])];
+        if (Math.max(...ys) - Math.min(...ys) > 0.01 || Math.min(...ys) < front + 0.12) continue;
+        for (const [what, x0, x1, z0, z1] of places) {
+          const over = Math.min(x1, Math.max(...xs)) - Math.max(x0, Math.min(...xs));
+          const up = Math.min(z1, Math.max(...zs)) - Math.max(z0, Math.min(...zs));
+          expect(over > 0.08 && up > 0.08, `${name(b)} ${what}: ${s.color.toString(16)} at ${Math.min(...xs).toFixed(2)}, ${Math.min(...zs).toFixed(2)}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('stays light enough to draw', () => {
+    for (const b of STYLED) {
+      const out = new MeshWriter();
+      buildSolid(out, shapesOf(b), { x: 0, y: 0, z: 0 });
+      expect(out.indices / 3, name(b)).toBeLessThan(MOST_TRIANGLES);
+    }
+  });
+});
+
+describe('walls made of something', () => {
+  it('keeps a material apart from the glow of a street lamp', () => {
+    for (const made of Object.keys(MATERIALS) as (keyof typeof MATERIALS)[]) {
+      const byte = (packMaterial(made) >>> 8) & 255;
+      expect(byte).toBeGreaterThan(0);
+      expect(byte).toBeLessThan(242);
+    }
+  });
+
+  it('tells the glass which room is behind it, without moving the window', () => {
+    const pen = new SolidPen();
+    pen.sheet(0x7fb0bc, [[4, 2, 39], [5, 2, 39], [5, 2, 78], [4, 2, 78]], 1, { made: 'room', left: 3.75, floor: 0.5, cell: 8, lit: true });
+    const out = new MeshWriter();
+    buildSolid(out, pen.shapes, { x: 0, y: 0, z: 0 });
+    const mesh = out.finish();
+    const at = new Float32Array(mesh?.vertices.slice().buffer ?? new ArrayBuffer(0));
+    expect(at[0]).toBeCloseTo(4);
+    expect(at[3]).toBeCloseTo(8.25);
+    expect(at[4]).toBeCloseTo(39 / TALL - 0.5);
+    expect(mesh?.box.x1).toBeCloseTo(5);
+  });
+
+  it('builds the same mesh in steps as in one go', () => {
+    const b = STYLED[0];
+    if (b === undefined) throw new Error('no building');
+    const [whole, parts] = [new MeshWriter(), new MeshWriter()];
+    buildSolid(whole, shapesOf(b), { x: 1, y: 2, z: 0 });
+    let turns = 0;
+    for (const steps = solidSteps(parts, shapesOf(b), { x: 1, y: 2, z: 0 }); steps.next().done !== true;) turns++;
+    expect(turns).toBeGreaterThan(1);
+    expect(parts.finish()).toEqual(whole.finish());
+  });
+});

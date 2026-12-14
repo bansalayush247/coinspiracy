@@ -22,7 +22,7 @@ import {
   UNITS,
   type SceneField,
 } from './shaders.js';
-import { GROUND_KINDS, VERTEX_BYTES, type Board, type Daylight, type DriveFrame, type DriveWorld, type GpuMesh, type GpuPicture, type GroundPatch, type MeshData, type Mirror, type Placed } from './types.js';
+import { GROUND_KINDS, VERTEX_BYTES, type Board, type Daylight, type DriveFrame, type DriveWorld, type FigurePose, type GpuMesh, type GpuPicture, type GroundPatch, type MeshData, type Mirror, type Placed } from './types.js';
 
 type Gl = WebGL2RenderingContext;
 
@@ -611,7 +611,7 @@ export class DriveRenderer {
     const lamps = this.#light[at('uTint') + 3] ?? 0;
     set('uEye', lens.x, lens.y, lens.z, frame.seconds);
     set('uAhead', lens.aheadX, lens.aheadY, lens.cosRoll, lens.sinRoll);
-    set('uLens', lens.across, lens.up, lens.shift, NEAR);
+    set('uLens', lens.across, lens.up, lens.shift, frame.near ?? NEAR);
     set('uLamp', eye.x + cos * LAMPS_AHEAD, eye.y + sin * LAMPS_AHEAD, cos, sin);
     set('uBeam', ...LAMP_LIGHT, frame.headlights ? 0.15 + lamps * 1.2 : 0);
     const world = this.#world;
@@ -758,10 +758,25 @@ export class DriveRenderer {
     if (thing === null) {
       gl.uniform4f(kit.shape.at('uPlace'), 0, 0, 0, 1);
       gl.uniform3f(kit.shape.at('uTurn'), 1, 0, 0);
+      this.#hold(kit, null);
       return;
     }
     gl.uniform4f(kit.shape.at('uPlace'), thing.x, thing.y, thing.z, thing.scale);
     gl.uniform3f(kit.shape.at('uTurn'), Math.cos(thing.heading), Math.sin(thing.heading), 0);
+    this.#hold(kit, thing.pose ?? null);
+  }
+
+  // How the flat figures of the next shapes are held; null for as they were made.
+  #hold(kit: Kit, pose: FigurePose | null): void {
+    const gl = this.#gl;
+    if (pose === null) {
+      gl.uniform4f(kit.shape.at('uPose'), 1, 0, 0, 1);
+      gl.uniform2f(kit.shape.at('uShift'), 0, 0);
+      return;
+    }
+    const [c, s] = [Math.cos(pose.lean), Math.sin(pose.lean)];
+    gl.uniform4f(kit.shape.at('uPose'), c * pose.wide, -s * pose.wide, s * pose.tall, c * pose.tall);
+    gl.uniform2f(kit.shape.at('uShift'), pose.across, pose.up);
   }
 
   #run(mesh: HeldMesh, from: number, count: number): void {

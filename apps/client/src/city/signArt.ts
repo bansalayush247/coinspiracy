@@ -51,7 +51,13 @@ export const SIGN_STYLE = {
     cafe: { field: '#f2e1bf', fieldTop: '#fbf0d8', trim: '#b4533a', frame: '#6a3a26', ink: '#4a2818', under: 'rgba(255, 250, 235, 0.95)', gilt: false, font: 'painted', italic: true },
   } satisfies Record<ShopTrade, Trade>,
   stone: { face: '#e6dcc7', faceTop: '#f2eadb', edge: '#c9bca4', top: '#f6efe2', ink: '#5d4c3a', glint: 'rgba(255, 250, 238, 0.9)' },
-  brass: { light: '#f6dc8e', mid: '#d6aa4c', dark: '#9c7224', ink: '#3a2810', edge: '#7a561a' },
+  driftwood: { field: '#c9b8a0', fieldTop: '#dccfba', groove: 'rgba(96, 78, 60, 0.4)', ink: '#274a66', under: 'rgba(255, 250, 238, 0.75)', rope: '#f4ecdc', edge: '#8f7c66' },
+  slate: { field: '#414b55', fieldTop: '#55616c', vein: 'rgba(190, 206, 216, 0.22)', chip: '#6d7a85', ink: '#f3efe4', under: '#222a32', edge: '#2c343c' },
+  tile: { field: '#f7f3ea', fieldTop: '#fffdf8', ring: '#2f5f9a', leaf: '#4f8f6a', bloom: '#d8584a', ink: '#234a7c', under: 'rgba(255, 255, 255, 0.9)', edge: '#b9b3a4' },
+  board: { fields: [['#2e5a4c', '#3a6f5e'], ['#6d2f3c', '#843c4b'], ['#2f4f7a', '#3b6294']], trim: '#f3ead8', ink: '#fbf6ea', under: 'rgba(16, 12, 20, 0.55)', edge: '#f3ead8' },
+  steel: { field: '#262b36', fieldTop: '#343b49', line: '#8fb7c9', ink: '#f2f5f7', under: 'rgba(0, 0, 0, 0.55)', edge: '#171b23' },
+  ticker: { field: '#12362f', fieldTop: '#1a4a40', grid: 'rgba(160, 230, 205, 0.14)', rise: '#5fd3a0', ink: '#eafff6', under: 'rgba(0, 0, 0, 0.55)', edge: '#0b231e' },
+  glass: { field: '#cfe3e8', fieldTop: '#e8f4f6', bar: '#3f8a9c', ink: '#1d4452', under: 'rgba(255, 255, 255, 0.85)', stud: '#7d929a', edge: '#8fb0b8' },
   hospital: { field: '#17607a', fieldTop: '#1f7893', trim: '#e8f4f6', ink: '#ffffff', edge: '#0e4254' },
   oak: { field: '#5a3822', fieldTop: '#76502f', groove: '#3a2214', lip: '#9a7048', ink: '#f6dea0', edge: '#3e2616' },
   lacquer: { field: '#1d2240', fieldTop: '#2b3158', frame: '#8a5234', frameLit: '#a86a44', ink: '#f2cf72', cord: '#d9a440' },
@@ -174,14 +180,17 @@ export function planFor(door: Door): Plan {
     case 'fishMarket':
       return { faces: [south(mid - 1.3, y1 + 0.02, 86, 2.6, 30, 0.05, S.fish.edge, true, fishBoard(name))] };
     case 'office':
-      return { faces: [south(mid - 1.45, y1, 69, 2.9, 20, 0.03, S.brass.edge, true, brassPlate(name, 16))] };
+    {
+      const { edge, paint } = namePlate(name, OFFICE_PLATES[b.seed % OFFICE_PLATES.length] ?? 'steel', b.seed, 16);
+      return { faces: [south(mid - 1.45, y1, 69, 2.9, 20, 0.03, edge, true, paint)] };
+    }
     case 'exchange':
-      return { faces: [south(mid - 1.8, y1, 72, 3.6, 22, 0.03, S.brass.edge, true, brassPlate(name, 18))] };
+      return { faces: [south(mid - 1.8, y1, 72, 3.6, 22, 0.03, S.ticker.edge, true, tickerBoard(name))] };
     case 'electronics':
       return { faces: [south(mid - 1.7, y1 + 0.02, 72, 3.4, 20, 0.04, S.neon.edge, true, neonBoard(name))] };
     case 'flat':
     case 'friendHome':
-      return homePlan(name, b.kind === 'mansion', mid, x1, y1);
+      return homePlan(name, b.seed, b.kind === 'mansion', mid, x1, y1);
   }
 }
 
@@ -229,16 +238,49 @@ function shopPlan(name: string, trade: ShopTrade, x0: number, x1: number, y1: nu
   };
 }
 
-// A neat plate beside a flat's door: an enamel house number, or a brass name plate on a named house.
-function homePlan(name: string, mansion: boolean, mid: number, x1: number, y1: number): Plan {
+// What a named house and an office can have their names on.
+const HOUSE_PLATES = ['board', 'slate', 'driftwood', 'tile'] as const;
+const OFFICE_PLATES = ['steel', 'stone', 'glass'] as const;
+type PlateKind = (typeof HOUSE_PLATES)[number] | (typeof OFFICE_PLATES)[number];
+
+/** What a building of this kind and seed has its name on; null when its sign is of another sort. */
+export function plateKind(door: Door): PlateKind | null {
+  const { seed } = door.building;
+  if (door.room === 'office') return OFFICE_PLATES[seed % OFFICE_PLATES.length] ?? null;
+  if ((door.room !== 'flat' && door.room !== 'friendHome') || /^\d/.test(buildingName(seed))) return null;
+  return HOUSE_PLATES[seed % HOUSE_PLATES.length] ?? null;
+}
+
+function namePlate(name: string, kind: PlateKind, seed: number, max = 13): { readonly edge: string; readonly paint: Paint } {
+  const S = SIGN_STYLE;
+  switch (kind) {
+    case 'board':
+      return { edge: S.board.edge, paint: paintedBoard(name, seed, max) };
+    case 'slate':
+      return { edge: S.slate.edge, paint: slatePlate(name, max) };
+    case 'driftwood':
+      return { edge: S.driftwood.edge, paint: driftwoodBoard(name, max) };
+    case 'tile':
+      return { edge: S.tile.edge, paint: glazedTile(name, max) };
+    case 'steel':
+      return { edge: S.steel.edge, paint: steelPlate(name, max) };
+    case 'stone':
+      return { edge: S.stone.edge, paint: stonePlate(name, max) };
+    case 'glass':
+      return { edge: S.glass.edge, paint: glassPlate(name, max) };
+  }
+}
+
+// A neat plate beside a flat's door: an enamel house number, or a named house's own name on wood, slate or tile.
+function homePlan(name: string, seed: number, mansion: boolean, mid: number, x1: number, y1: number): Plan {
   const S = SIGN_STYLE;
   const front = y1 - 0.1;
   const num = /^(\d+)\s+(.+)$/.exec(name);
   const start = mansion ? mid + 0.62 : mid + 0.36;
   const room = x1 - 0.18 - start;
-  const paint = num !== null ? enamelPlate(num[1] ?? '', num[2] ?? '') : brassPlate(name);
-  const edge = num !== null ? S.enamel.edge : S.brass.edge;
-  if (room >= 0.95) return { faces: [south(start, front, mansion ? 34 : 32, Math.min(1.35, room), 16, 0.02, edge, true, paint)] };
+  const { edge, paint } = num !== null ? { edge: S.enamel.edge, paint: enamelPlate(num[1] ?? '', num[2] ?? '') } : namePlate(name, HOUSE_PLATES[seed % HOUSE_PLATES.length] ?? 'board', seed);
+  // A villa's porch would hide a name hung over its door, so a narrow one has a narrow plate beside it.
+  if (room >= (mansion ? 0.5 : 0.95)) return { faces: [south(start, front, mansion ? 34 : 32, Math.min(1.35, room), 16, 0.02, edge, true, paint)] };
   return { faces: [south(mid - 0.42, front, 52, 0.84, 13, 0.02, edge, true, paint)] };
 }
 
@@ -554,30 +596,135 @@ function fishBoard(name: string): Paint {
   };
 }
 
-function brassPlate(name: string, max = 13): Paint {
-  const S = SIGN_STYLE.brass;
+// Painted wood with a pale rim, in one of a few deep colours.
+function paintedBoard(name: string, seed: number, max: number): Paint {
+  const S = SIGN_STYLE.board;
+  const [field, fieldTop] = S.fields[Math.floor(seed / HOUSE_PLATES.length) % S.fields.length] ?? S.fields[0];
   return (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, w * 0.4, h * 1.6);
-    g.addColorStop(0, S.light);
-    g.addColorStop(0.45, S.mid);
-    g.addColorStop(0.55, S.light);
-    g.addColorStop(1, S.dark);
-    ctx.fillStyle = S.edge;
-    roundRect(ctx, 0, 0, w, h, 2);
-    ctx.fill();
-    ctx.fillStyle = g;
-    roundRect(ctx, 1.2, 1.2, w - 2.4, h - 2.4, 1.5);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(80, 52, 14, 0.55)';
+    board(ctx, w, h, 4, S.trim, field, fieldTop);
+    grain(ctx, w, h, 'rgba(255, 255, 255, 0.07)');
+    ctx.strokeStyle = S.trim;
+    ctx.globalAlpha = 0.55;
     ctx.lineWidth = 0.7;
-    roundRect(ctx, 3.5, 3.5, w - 7, h - 7, 1);
+    roundRect(ctx, 5, 5, w - 10, h - 10, 2);
     ctx.stroke();
-    const screws = w > 70 ? [[5.5, h / 2], [w - 5.5, h / 2]] : [];
-    for (const [sx, sy] of screws) {
-      dot(ctx, sx ?? 0, sy ?? 0, 1.5, S.dark);
-      dot(ctx, (sx ?? 0) - 0.4, (sy ?? 0) - 0.4, 0.6, S.light);
+    ctx.globalAlpha = 1;
+    lettering(ctx, name, w / 2, h / 2 + 0.3, w - 16, h - 9, { family: SIGN_STYLE.fonts.painted, weight: 700, italic: false, max, min: 6.5, spacing: 0.03, style: 'paint', ink: S.ink, under: S.under });
+  };
+}
+
+// A slab of riven slate, its edges chipped and its letters cut and filled with white.
+function slatePlate(name: string, max: number): Paint {
+  const S = SIGN_STYLE.slate;
+  return (ctx, w, h) => {
+    const bite = (i: number): number => ((i * 7) % 5) * 0.35;
+    const rim = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ x: (w * i) / 6, y: bite(i) }));
+    const foot = [6, 5, 4, 3, 2, 1, 0].map((i) => ({ x: (w * i) / 6, y: h - bite(i + 3) }));
+    ctx.fillStyle = S.edge;
+    ctx.fillRect(0, 0, w, h);
+    poly(ctx, [...rim, ...foot], S.chip);
+    ctx.fillStyle = grad(ctx, h, S.fieldTop, S.field);
+    ctx.fillRect(1.6, 2.2, w - 3.2, h - 4.4);
+    for (const [y, sag] of [[0.28, 1.4], [0.5, -1.2], [0.78, 1.8]] as const) {
+      ctx.strokeStyle = S.vein;
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(2, h * y);
+      ctx.bezierCurveTo(w * 0.3, h * y + sag, w * 0.65, h * y - sag, w - 2, h * y + sag * 0.5);
+      ctx.stroke();
     }
-    lettering(ctx, name, w / 2, h / 2 + 0.3, w - (screws.length > 0 ? 18 : 8), h - 7, { family: SIGN_STYLE.fonts.painted, weight: 700, italic: false, max, min: 6.5, spacing: 0.03, style: 'engraved', ink: S.ink, under: 'rgba(255, 240, 190, 0.7)' });
+    lettering(ctx, name, w / 2, h / 2 + 0.3, w - 12, h - 7, { family: SIGN_STYLE.fonts.engraved, weight: 700, italic: false, max, min: 6.5, spacing: 0.04, style: 'engraved', ink: S.ink, under: S.under });
+  };
+}
+
+// Sun-bleached planks with a rope looped through at either end.
+function driftwoodBoard(name: string, max: number): Paint {
+  const S = SIGN_STYLE.driftwood;
+  return (ctx, w, h) => {
+    ctx.fillStyle = S.edge;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = grad(ctx, h, S.fieldTop, S.field);
+    ctx.fillRect(1, 1, w - 2, h - 2);
+    grain(ctx, w, h, S.groove);
+    for (const y of [h / 3, (h * 2) / 3]) line(ctx, { x: 1, y }, { x: w - 1, y }, S.groove, 1.1);
+    for (const x of [6, w - 6]) {
+      dot(ctx, x, h / 2, 2, S.edge);
+      ring(ctx, x, h / 2, 2.6);
+      line(ctx, { x, y: 0 }, { x, y: h / 2 - 2 }, S.rope, 1.5);
+    }
+    lettering(ctx, name, w / 2, h / 2 + 0.3, w - 24, h - 7, { family: SIGN_STYLE.fonts.painted, weight: 700, italic: true, max, min: 6.5, spacing: 0.02, style: 'engraved', ink: S.ink, under: S.under });
+  };
+}
+
+// A white glazed tile with a blue border and a sprig of flowers in two corners.
+function glazedTile(name: string, max: number): Paint {
+  const S = SIGN_STYLE.tile;
+  return (ctx, w, h) => {
+    board(ctx, w, h, 2.5, S.edge, S.field, S.fieldTop);
+    ctx.strokeStyle = S.ring;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(3.6, 3.6, w - 7.2, h - 7.2);
+    for (const [x, y, side] of [[7, h - 7, 1], [w - 7, 7, -1]] as const) {
+      dot(ctx, x + 3.4 * side, y + 1.2 * side, 1.5, S.leaf);
+      dot(ctx, x - 0.6 * side, y - 3.2 * side, 1.5, S.leaf);
+      dot(ctx, x, y, 2.1, S.bloom);
+      dot(ctx, x, y, 0.8, S.fieldTop);
+    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.fillRect(4, 1.2, w - 8, 1.2);
+    lettering(ctx, name, w / 2, h / 2 + 0.3, w - 26, h - 9, { family: SIGN_STYLE.fonts.painted, weight: 700, italic: false, max, min: 6.5, spacing: 0.02, style: 'paint', ink: S.ink, under: S.under });
+  };
+}
+
+// Dark powder-coated steel with a thin bright line under the name.
+function steelPlate(name: string, max: number): Paint {
+  const S = SIGN_STYLE.steel;
+  return (ctx, w, h) => {
+    board(ctx, w, h, 1.5, S.edge, S.field, S.fieldTop);
+    ctx.fillStyle = S.line;
+    ctx.fillRect(w * 0.14, h - 6.4, w * 0.72, 1.3);
+    lettering(ctx, name, w / 2, h / 2 - 1.4, w - 18, h - 13, { family: SIGN_STYLE.fonts.sans, weight: 600, italic: false, max, min: 6.5, spacing: 0.05, style: 'paint', ink: S.ink, under: S.under });
+  };
+}
+
+// The exchange's own board: its name over a price line that climbs across it.
+const PRICES = [0.2, 0.34, 0.26, 0.45, 0.38, 0.3, 0.52, 0.6, 0.5, 0.72, 0.66, 0.9] as const;
+function tickerBoard(name: string): Paint {
+  const S = SIGN_STYLE.ticker;
+  return (ctx, w, h) => {
+    board(ctx, w, h, 2, S.edge, S.field, S.fieldTop);
+    for (let x = 14; x < w - 6; x += 14) line(ctx, { x, y: 3 }, { x, y: h - 3 }, S.grid, 0.8);
+    const at = (i: number): { x: number; y: number } => ({ x: 6 + ((w - 12) * i) / (PRICES.length - 1), y: h - 4 - (PRICES[i] ?? 0) * (h - 10) });
+    ctx.globalAlpha = 0.5;
+    for (let i = 1; i < PRICES.length; i++) line(ctx, at(i - 1), at(i), S.rise, 1.8);
+    ctx.globalAlpha = 1;
+    dot(ctx, at(PRICES.length - 1).x, at(PRICES.length - 1).y, 2.4, S.rise);
+    lettering(ctx, name, w / 2, h / 2 + 0.3, w - 26, h - 10, { family: SIGN_STYLE.fonts.sans, weight: 700, italic: false, max: 18, min: 6.5, spacing: 0.04, style: 'paint', ink: S.ink, under: S.under });
+  };
+}
+
+// Pale stone with the name cut into it.
+function stonePlate(name: string, max: number): Paint {
+  const S = SIGN_STYLE.stone;
+  return (ctx, w, h) => {
+    board(ctx, w, h, 1, S.edge, S.face, S.faceTop);
+    ctx.strokeStyle = 'rgba(110, 90, 66, 0.4)';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(5.5, 5.5, w - 11, h - 11);
+    lettering(ctx, name, w / 2, h / 2 + 0.3, w - 20, h - 12, { family: SIGN_STYLE.fonts.engraved, weight: 700, italic: false, max, min: 6.5, spacing: 0.06, style: 'engraved', ink: S.ink, under: S.glint });
+  };
+}
+
+// Frosted glass held off the wall by four studs.
+function glassPlate(name: string, max: number): Paint {
+  const S = SIGN_STYLE.glass;
+  return (ctx, w, h) => {
+    board(ctx, w, h, 2, S.edge, S.field, S.fieldTop);
+    ctx.fillStyle = S.bar;
+    ctx.fillRect(2.5, 2.5, 4, h - 5);
+    poly(ctx, [{ x: w * 0.7, y: 2.5 }, { x: w * 0.82, y: 2.5 }, { x: w * 0.74, y: h - 2.5 }, { x: w * 0.62, y: h - 2.5 }], 'rgba(255, 255, 255, 0.45)');
+    for (const [x, y] of [[11, 7], [w - 7, 7], [11, h - 7], [w - 7, h - 7]] as const) dot(ctx, x, y, 1.7, S.stud);
+    lettering(ctx, name, w / 2 + 2, h / 2 + 0.3, w - 34, h - 9, { family: SIGN_STYLE.fonts.sans, weight: 700, italic: false, max, min: 6.5, spacing: 0.03, style: 'paint', ink: S.ink, under: S.under });
   };
 }
 
@@ -641,6 +788,9 @@ function fitLines(ctx: Ctx, text: string, maxW: number, maxH: number, l: Pick<Le
   return { lines: best.lines, px: best.px };
 }
 
+// Letters smaller than this throw a shorter shadow, or it reads as a second line of text.
+const SHADOW_FULL_AT = 16;
+
 function lettering(ctx: Ctx, text: string, cx: number, cy: number, maxW: number, maxH: number, l: Letters): void {
   const { lines, px } = fitLines(ctx, text, maxW, maxH, l);
   setFont(ctx, l, px);
@@ -648,18 +798,19 @@ function lettering(ctx: Ctx, text: string, cx: number, cy: number, maxW: number,
   ctx.textBaseline = 'middle';
   const gap = px * 1.05;
   const nudge = (px * l.spacing) / 2;
+  const depth = Math.min(1, px / SHADOW_FULL_AT);
   lines.forEach((s, i) => {
     const x = cx + nudge;
     const y = cy + (i - (lines.length - 1) / 2) * gap + px * 0.04;
     if (l.style === 'engraved') {
       ctx.fillStyle = l.under;
-      ctx.fillText(s, x + 0.5, y + 0.7, maxW);
+      ctx.fillText(s, x + 0.5 * depth, y + 0.7 * depth, maxW);
       ctx.fillStyle = l.ink;
       ctx.fillText(s, x, y, maxW);
       return;
     }
     ctx.fillStyle = l.under;
-    ctx.fillText(s, x + 0.7, y + 1.1, maxW);
+    ctx.fillText(s, x + 0.7 * depth, y + 1.1 * depth, maxW);
     if (l.style === 'gilt') {
       ctx.strokeStyle = l.under;
       ctx.lineWidth = Math.max(0.8, px * 0.08);

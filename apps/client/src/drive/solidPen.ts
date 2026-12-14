@@ -4,7 +4,7 @@
 import type Phaser from 'phaser';
 import { ART_SCALE, TALL, TILE_H, TILE_W } from '../game/iso.js';
 import { lit, shade } from '../game/palette.js';
-import { withWorldPoints, type ScreenPt, type SolidShapes } from '../game/solid.js';
+import { withWorldPoints, type BoxSide, type Finish, type ScreenPt, type SolidShapes, type Spot } from '../game/solid.js';
 import type { V3 } from './types.js';
 
 /** Which way a flat side of something upright looks. */
@@ -33,6 +33,8 @@ export interface Patch {
   readonly body: boolean;
   /** True when its outline may bend inwards. */
   readonly bent: boolean;
+  /** What it is made of; left out, its colour tells. */
+  readonly finish?: Finish;
 }
 
 /** A flat piece standing at a point and turning to face the viewer; its outline is in tiles to the right and up. */
@@ -45,6 +47,7 @@ export interface Sticker {
   readonly bent: boolean;
   /** A soft glow round a lamp, only seen after dark. */
   readonly halo: boolean;
+  readonly finish?: Finish;
 }
 
 /** A straight bar between two points, `width` tiles thick. */
@@ -69,6 +72,9 @@ const WALL_REACH = 0.075;
 const WALL_SINK = 0.013;
 const WALL_GAP = 0.004;
 const LOOK_BACK = 60;
+// How many corners a tuft has.
+const TUFT = 7;
+const PAINT: Finish = { made: 'paint' };
 // Free-hand drawing within this many pixels of the last point belongs to it; farther off it goes with a point this near.
 const OWN_REACH = 60;
 const KNOWN_REACH = 26;
@@ -191,6 +197,26 @@ export class SolidPen implements SolidShapes {
       this.#push(pts, faceTone(color, unit([Math.cos(a), Math.sin(a), slope])), 1, { body: true });
     }
     if (top !== null && head > 1e-4) this.#push(Array.from({ length: n }, (_, i) => at(i, head, z0 + height)), top, 1, { body: true });
+  }
+
+  sheet(color: number, pts: readonly Spot[], alpha: number, finish: Finish): void {
+    this.shapes.push({ kind: 'patch', pts: pts.map(([x, y, z]) => this.#place([x, y, z / TALL])), color, alpha, block: null, side: null, body: false, bent: pts.length > 4, finish });
+  }
+
+  slab(from: Spot, to: Spot, color: number, top: number, finish: Finish, hidden: readonly BoxSide[]): void {
+    const a = this.#place([from[0], from[1], from[2] / TALL]);
+    const b = this.#place([to[0], to[1], to[2] / TALL]);
+    const block: Block = { x0: a[0], y0: a[1], z0: a[2], x1: b[0], y1: b[1], z1: b[2] };
+    for (const side of ['north', 'west', 'south', 'east', 'top', 'under'] as const) {
+      if (hidden.includes(side) || (side === 'under' && block.z0 < 0.2)) continue;
+      const flat = side === 'top' || side === 'under';
+      this.#side(block, side, side === 'top' ? top : faceTone(color, SIDES[side]), flat && finish.made !== 'metal' ? PAINT : finish);
+    }
+  }
+
+  tuft([x, y, z]: Spot, radius: number, color: number, finish: Finish): void {
+    const pts = Array.from({ length: TUFT }, (_, i) => [Math.cos((i / TUFT) * Math.PI * 2 + 0.3) * radius, Math.sin((i / TUFT) * Math.PI * 2 + 0.3) * radius] as const);
+    this.shapes.push({ kind: 'sticker', at: this.#place([x, y, z / TALL]), pts, color, alpha: 1, bent: false, halo: false, finish });
   }
 
   face(color: number, pts: readonly ScreenPt[], alpha: number): void {
@@ -549,7 +575,7 @@ export class SolidPen implements SolidShapes {
     this.#push([by(a, k), by(b, k), by(b, -k), by(a, -k)], color, alpha, { block: wall?.block, side: wall?.side });
   }
 
-  #side(block: Block, side: Side, color: number): void {
+  #side(block: Block, side: Side, color: number, finish?: Finish): void {
     const { x0, y0, x1, y1, z0, z1 } = block;
     const pts: Readonly<Record<Side, readonly V3[]>> = {
       south: [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]],
@@ -559,7 +585,7 @@ export class SolidPen implements SolidShapes {
       top: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
       under: [[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]],
     };
-    this.shapes.push({ kind: 'patch', pts: pts[side], color, alpha: 1, block, side, body: true, bent: false });
+    this.shapes.push({ kind: 'patch', pts: pts[side], color, alpha: 1, block, side, body: true, bent: false, ...(finish === undefined ? {} : { finish }) });
   }
 
   // Keeps an outline, laid flat against the wall it was painted on so that nothing floats in front of it.

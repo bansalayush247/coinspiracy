@@ -1,7 +1,8 @@
 // Turns recorded shapes into triangles for the graphics card: what was painted later wins over what it was painted on,
 // faint paint is mixed into the surface under it, and the sides the city view never shows are finished like those it does.
 import { lit, mix, shade } from '../game/palette.js';
-import { packColor, packTraits, type Layer, type MeshWriter } from './mesh.js';
+import type { Finish } from '../game/solid.js';
+import { packColor, packMaterial, packTraits, type Layer, type MeshWriter } from './mesh.js';
 import { normalOf, type Block, type Patch, type Rod, type Shape, type Sticker } from './solidPen.js';
 import type { V3 } from './types.js';
 
@@ -30,6 +31,8 @@ const SAME_PLANE = 0.035;
 const LAP = 0.1;
 // Shapes smaller than this, in tiles, are left out from far off.
 const FINE = 0.12;
+// How many surfaces are laid before the caller gets a turn.
+const AT_ONCE = 600;
 // How far walls reach below the ground, so that a kerb or a slope never shows a gap under them.
 const ROOTS = 0.12;
 
@@ -37,6 +40,19 @@ const plain = packTraits(0);
 const glowing = packTraits(1);
 const halo = packTraits(1, 1);
 const glassy = packTraits(0, 0, 0, 0.55);
+
+const metal = packTraits(0, 0, 0, 0.22);
+// How much of the sky a window with a room behind it mirrors.
+const PANE_SHINE = 0.5;
+
+function traitsFor({ made, lit: on = false }: Finish): number {
+  if (made === 'paint') return plain;
+  if (made === 'glow') return glowing;
+  if (made === 'glass') return glassy;
+  if (made === 'metal') return metal;
+  if (made === 'room' || made === 'shop') return packMaterial(made, on === 'some' ? 0.5 : on ? 1 : 0, PANE_SHINE);
+  return packMaterial(made, 0, made === 'curtain' ? PANE_SHINE : 0);
+}
 
 // Window glass is the bluish paint on a wall, as long as the piece is no bigger than a pane.
 const PANE = { most: 1.3 } as const;
@@ -102,7 +118,7 @@ function squares({ lo, hi }: Laid, axis: 0 | 1 | 2, shelf: number): number[] {
 }
 
 // Gives every flat shape its place over the ones it was painted on, and its colour once faint paint is mixed in.
-function layPaint(patches: readonly Patch[]): Laid[] {
+function* layPaint(patches: readonly Patch[]): Generator<undefined, Laid[]> {
   const laid: Laid[] = [];
   const shelves = new Map<number, Laid[]>();
   for (const patch of patches) {
@@ -145,6 +161,7 @@ function layPaint(patches: readonly Patch[]): Laid[] {
       else mates.push(me);
     }
     laid.push(me);
+    if (laid.length % AT_ONCE === 0) yield;
   }
   return laid;
 }
@@ -182,10 +199,21 @@ function cutUp(pts: readonly V3[], n: V3): number[] {
 }
 
 /** Adds recorded shapes to a mesh, set down where `placing` says. */
-export function buildSolid(out: MeshWriter, shapes: readonly Shape[], { x, y, z, turn = 0, traits }: Placing): void {
+export function buildSolid(out: MeshWriter, shapes: readonly Shape[], placing: Placing): void {
+  const steps = solidSteps(out, shapes, placing);
+  while (steps.next().done !== true);
+}
+
+/** The same a little at a time, for big buildings: each `next()` does some of it. */
+export function* solidSteps(out: MeshWriter, shapes: readonly Shape[], { x, y, z, turn = 0, traits }: Placing): Generator<undefined, void> {
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   const put = (p: V3): V3 => [x + p[0] * c - p[1] * s, y + p[0] * s + p[1] * c, z + p[2]];
-  for (const me of layPaint(shapes.filter((shape): shape is Patch => shape.kind === 'patch'))) addPatch(out, me, put, traits);
+  const laid = yield* layPaint(shapes.filter((shape): shape is Patch => shape.kind === 'patch'));
+  yield;
+  for (const [i, me] of laid.entries()) {
+    addPatch(out, me, put, traits);
+    if (i % (AT_ONCE * 3) === AT_ONCE * 3 - 1) yield;
+  }
   const coats = new Map<string, number>();
   for (const shape of shapes) {
     if (shape.kind === 'rod') addRod(out, shape, put, traits);
@@ -204,12 +232,16 @@ function addPatch(out: MeshWriter, { patch, n, lo, hi, lift, color, alpha }: Lai
   const lamp = !patch.body && upright && isLight(color) && hi[0] - lo[0] < 2.5 && hi[1] - lo[1] < 2.5;
   const size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
   const pane = !patch.body && upright && size > 0.1 && size < PANE.most && isGlass(color);
-  const traits = traitsOf?.(color) ?? (lamp ? glowing : pane ? glassy : plain);
+  const { finish } = patch;
+  const traits = traitsOf?.(color) ?? (finish !== undefined ? traitsFor(finish) : lamp ? glowing : pane ? glassy : plain);
   const paint = packColor(color, alpha);
+  const { left = 0, floor = 0, cell = 0 } = finish ?? {};
+  const inRoom = finish?.made === 'room' || finish?.made === 'shop';
+  const along = Math.abs(n[0]) > Math.abs(n[1]) ? 1 : 0;
   const first = out.size;
   for (const p of patch.pts) {
     const [px, py, pz] = put(patch.body && upright && p[2] < 1e-3 ? [p[0], p[1], p[2] - ROOTS] : p);
-    out.vertex(px, py, pz + low, 0, 0, lift + low, paint, traits);
+    out.vertex(px, py, pz + low, inRoom ? p[along] - left + cell : 0, inRoom ? p[2] - floor : 0, lift + low, paint, traits);
   }
   const layer: Layer = alpha < 0.97 ? 'clear' : size < FINE ? 'fine' : 'solid';
   if (patch.bent && patch.pts.length > 3) {
@@ -218,7 +250,7 @@ function addPatch(out: MeshWriter, { patch, n, lo, hi, lift, color, alpha }: Lai
   } else for (let i = 1; i < patch.pts.length - 1; i++) out.triangle(first, first + i, first + i + 1, layer);
 }
 
-function addSticker(out: MeshWriter, { pts, color, alpha, bent, halo: soft }: Sticker, [x, y, z]: V3, toward: number, traitsOf: Placing['traits']): void {
+function addSticker(out: MeshWriter, { pts, color, alpha, bent, halo: soft, finish }: Sticker, [x, y, z]: V3, toward: number, traitsOf: Placing['traits']): void {
   const first = out.size;
   if (soft) {
     const [mu, mv] = [pts.reduce((sum, p) => sum + p[0], 0) / pts.length, pts.reduce((sum, p) => sum + p[1], 0) / pts.length];
@@ -230,7 +262,7 @@ function addSticker(out: MeshWriter, { pts, color, alpha, bent, halo: soft }: St
     return;
   }
   const paint = packColor(color, alpha);
-  const traits = traitsOf?.(color) ?? (isLight(color) && alpha > 0.6 ? glowing : plain);
+  const traits = traitsOf?.(color) ?? (finish !== undefined ? traitsFor(finish) : isLight(color) && alpha > 0.6 ? glowing : plain);
   for (const [u, v] of pts) out.vertex(x, y, z, u, v, toward, paint, traits);
   const size = Math.max(...pts.map((p) => p[0]), ...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[0]), ...pts.map((p) => p[1]));
   const layer: Layer = alpha < 0.97 ? 'clear' : size < FINE ? 'fine' : 'solid';

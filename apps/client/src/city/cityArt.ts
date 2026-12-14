@@ -21,7 +21,8 @@ import {
   seabedRipple,
 } from '../game/shorePaint.js';
 import { drawSalvageShed } from './scrapyardArt.js';
-import { drawHospital, drawOffice, drawResidence, drawShopAwning, drawStorefront } from './streetArchitecture.js';
+import { drawStyled } from './buildingStyles.js';
+import { drawHospital } from './streetArchitecture.js';
 import { CITY_SAND, CITY_WET_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach, shallowsShoreDistance } from './cityBeach.js';
 import { dockFloorAt, dockGroundColor, paintDockGround } from './docksGround.js';
 import { drawGatehouse } from './gatehouseArt.js';
@@ -1122,16 +1123,19 @@ const BUILDING_DOOR_STYLES: Readonly<Partial<Record<CityBuilding['kind'], DoorSt
 
 const facesSouth = (door: Entrance): boolean => door.at.y > door.building.box.r1 + 1;
 
-// The wall and pavement marker use the entrance the room accepts, regardless of door style.
-function drawFacadeDoor(g: G, b: CityBuilding): void {
+const doorStyleOf = (b: CityBuilding): DoorStyle | undefined => (b.kind === 'shop' ? SHOP_DOORS[shopTradeOf(b.seed)] : BUILDING_DOOR_STYLES[b.kind]);
+
+// The wall and pavement marker use the entrance the room accepts, regardless of door style. `back` hangs the same door on
+// the far side, which only a view in 3D ever sees.
+function drawFacadeDoor(g: G, b: CityBuilding, back = false): void {
   const door = frontDoorBySeed(b.seed);
-  const style = b.kind === 'shop' ? SHOP_DOORS[shopTradeOf(b.seed)] : BUILDING_DOOR_STYLES[b.kind];
+  const style = doorStyleOf(b);
   if (door === null || style === undefined) return;
   const { half, height, bottom = 0, inset = 0.035, frame, crown } = style;
   const leaf = b.kind === 'house' ? pick(HOUSE_DOORS, b.seed) : style.leaf;
   const south = facesSouth(door);
   const plane = (south ? b.box.r1 : b.box.c1) + 1 - inset;
-  const point = (u: number, z: number): ReturnType<typeof P> => south ? P(door.at.x + u, plane, bottom + z) : P(plane, door.at.y + u, bottom + z);
+  const point = (u: number, z: number): ReturnType<typeof P> => south ? P(door.at.x + u, back ? b.box.r0 + b.box.r1 + 1 - plane : plane, bottom + z) : P(plane, door.at.y + u, bottom + z);
   const panel = (left: number, right: number, low: number, high: number, color: number): void => {
     fan(g, color, [point(left, low), point(right, low), point(right, high), point(left, high)]);
   };
@@ -1412,26 +1416,21 @@ export function drawBuilding(g: G, b: CityBuilding): void {
       return;
     case 'house':
     case 'mansion':
-      drawResidence(g, b, { x0: x0 + 0.1, y0: y0 + 0.1, x1: x1 - 0.1, y1: y1 - 0.1 }, wall, roof);
-      drawFacadeDoor(g, b);
-      return;
-    case 'gatehouse':
-      drawGatehouse(g, box);
-      return;
+    case 'office':
+    case 'tower':
     case 'shop':
       if (b.district === 'gullmoor') {
         drawSalvageShed(g, b, x0, y0, x1, y1);
         drawFacadeDoor(g, b);
         return;
       }
-      drawStorefront(g, b, { x0, y0, x1, y1 }, wall, roof);
-      drawFacadeDoor(g, b);
-      drawShopAwning(g, b, { x0, y0, x1, y1 });
+      drawStyled(g, b, { x0, y0, x1, y1 }, () => {
+        drawFacadeDoor(g, b);
+        if (solidOf(g) !== null) drawFacadeDoor(g, b, true);
+      }, doorStyleOf(b)?.half ?? 0.4);
       return;
-    case 'office':
-    case 'tower':
-      drawOffice(g, b, { x0, y0, x1, y1 }, wall, roof);
-      drawFacadeDoor(g, b);
+    case 'gatehouse':
+      drawGatehouse(g, box);
       return;
   }
 }

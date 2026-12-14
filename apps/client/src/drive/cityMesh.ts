@@ -5,6 +5,7 @@ import { tileAt } from '@byzantine-council/shared';
 import { CHUNK, CITY_BUILDINGS, CITY_MAP, FERRY_TUNING, SCRAP, VAULT_GATE, doorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
 import { drawBeachRock, drawUmbrella } from '../beach/beachArt.js';
 import { cityTreeKind, drawBuilding, drawContainer, drawEntranceMarker, drawFlowerBed, drawTreePit, drawVaultMark, hasFlowerBed, streetTree } from '../city/cityArt.js';
+import { styleOf } from '../city/buildingStyles.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from '../city/citySeafront.js';
 import { CRANE_SPOTS } from '../city/craneCycle.js';
 import { dockOwns } from '../city/docksArt.js';
@@ -21,7 +22,7 @@ import { addDocks } from './docksMesh.js';
 import { addPalm, addTree } from './greenery.js';
 import { MeshWriter, packColor, packTraits } from './mesh.js';
 import { PERSON_SCALE } from './movers.js';
-import { buildSolid, withFarSides } from './solidBuild.js';
+import { buildSolid, solidSteps, withFarSides } from './solidBuild.js';
 import { addLimb, addShade } from './roundShapes.js';
 import { signFrames, signedDoors } from './signs.js';
 import { SolidPen, type Shape } from './solidPen.js';
@@ -34,6 +35,7 @@ export type GroundHeight = (x: number, y: number) => number;
 
 // Kinds of building that are drawn all the way round already, and those whose porch belongs on one side only.
 const ALL_ROUND = new Set<CityBuilding['kind']>(['stall', 'lighthouse', 'radioMast', 'warehouse']);
+const allRound = (b: CityBuilding): boolean => ALL_ROUND.has(b.kind) || styleOf(b) !== null;
 const ONE_PORCH = new Set<CityBuilding['kind']>(['mandir']);
 
 const at = (c: number, r: number): string => tileAt(CITY_MAP, c, r);
@@ -66,9 +68,9 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
       else drawBuilding(g, b);
     });
     yield;
-    const shapes = ALL_ROUND.has(b.kind) ? pen.shapes : withFarSides(pen.shapes, pen.blocks, !ONE_PORCH.has(b.kind));
+    const shapes = allRound(b) ? pen.shapes : withFarSides(pen.shapes, pen.blocks, !ONE_PORCH.has(b.kind));
     yield;
-    buildSolid(out, shapes, { x: 0, y: 0, z: base });
+    yield* solidSteps(out, shapes, { x: 0, y: 0, z: base });
     yield;
     const signed = signedDoors().find((d) => d.building.seed === b.seed);
     if (signed !== undefined) buildSolid(out, signFrames(signed).shapes, { x: 0, y: 0, z: base });

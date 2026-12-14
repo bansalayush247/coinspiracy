@@ -8,6 +8,9 @@ export const ART_SCALE = TILE_W / 64;
 /** Art pixels a height of one tile takes, so a solid keeps its proportions however it lies. */
 export const TALL = ((TILE_W / 2) * Math.SQRT2 * Math.cos(Math.PI / 6)) / ART_SCALE;
 
+/** Guardians are drawn taller than the doors they go through; in the street they are shown at this share of it, a person's height. */
+export const PERSON_SCALE = 0.56;
+
 export function worldToScreen(wx: number, wy: number, out: { x: number; y: number } = { x: 0, y: 0 }): Vec2 {
   out.x = (wx - wy) * (TILE_W / 2);
   out.y = (wx + wy) * (TILE_H / 2);

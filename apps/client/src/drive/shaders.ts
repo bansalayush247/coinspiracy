@@ -1,7 +1,9 @@
 // The programs that run on the graphics card. They all start from one block of numbers about the view and the light, so
 // that walls, road, sea and sky agree on where the horizon is and which colour the distance fades to.
 import { CLOUD_EDGE, CLOUD_SHEET, PLASTER_LAYER } from './gl.js';
+import { MATERIALS, MATERIAL_STEP } from './mesh.js';
 import { GROUND_KINDS, SEA_LEVEL } from './types.js';
+import { WALLS } from './wallShader.js';
 
 /** The shared numbers, four to a name, in the order they lie in memory. */
 export const SCENE_FIELDS = [
@@ -162,9 +164,13 @@ layout(location = 3) in vec4 aTraits;
 // Where it stands and how large it is; the cosine and sine of its heading; how far it is pushed back.
 uniform vec4 uPlace;
 uniform vec3 uTurn;
+// How a flat figure is held: how its picture is turned and stretched, and how far it is moved across and up.
+uniform vec4 uPose;
+uniform vec2 uShift;
 out vec3 vAt;
 out vec4 vColor;
 out vec4 vTraits;
+out vec2 vRoom;
 
 void main() {
   vec3 at = aAt * uPlace.w;
@@ -173,8 +179,15 @@ void main() {
   at.xy += aTraits.z * wind * vec2(0.03, 0.012);
   vec2 way = at.xy - uEye.xy;
   way /= max(length(way), 1e-4);
-  at.xy += rightOf(way) * aOffset.x * uPlace.w;
-  at.z += aOffset.y * uPlace.w;
+  // Walls made of something keep their place in the room behind them where other shapes keep their offset.
+  bool made = aTraits.y > 0.01 && aTraits.y < 0.95;
+  vRoom = made ? aOffset.xy : vec2(0.0);
+  if (!made) {
+    // Figures grow from their feet; the shadow under them lies a little higher and stays where it is.
+    vec2 held = mat2(uPose.xy, uPose.zw) * aOffset.xy + (aAt == vec3(0.0) ? uShift : vec2(0.0));
+    at.xy += rightOf(way) * held.x * uPlace.w;
+    at.z += held.y * uPlace.w;
+  }
   gl_Position = project(at, aOffset.z + uTurn.z);
   vAt = at;
   vColor = aColor;
@@ -182,12 +195,14 @@ void main() {
 }
 `;
 
-/** Shapes in their own baked colours. */
+/** Shapes in their own baked colours, with the walls' materials drawn in up close. */
 export const SHAPE_FRAGMENT = `${HEAD}${LIGHT}
 in vec3 vAt;
 in vec4 vColor;
 in vec4 vTraits;
+in vec2 vRoom;
 uniform sampler2DArray uGrain;
+${WALLS}
 // How solid the whole thing is, and how far off its small details have melted away (0 for shapes that never do).
 uniform vec2 uShow;
 out vec4 oColor;
@@ -200,16 +215,24 @@ void main() {
   float upright = 1.0 - abs(facing.z);
   vec2 on = abs(facing.x) > abs(facing.y) ? vAt.yz : vAt.xz;
   float grain = texture(uGrain, vec3(on * 0.9, ${float(PLASTER_LAYER)})).r - 0.5;
+  int made = vTraits.y > 0.95 ? 0 : int(vTraits.y * ${float(255 / MATERIAL_STEP)} + 0.5);
+  vec3 paint = vColor.rgb;
+  float glow = vTraits.x;
+  if (made >= ${MATERIALS.room}) {
+    if (glow > 0.4 && glow < 0.6) glow = step(0.6, noiseOf(vec2(floor(vRoom.x), 53.0)));
+    paint = roomBehind(paint, way, facing, made == ${MATERIALS.shop}, glow);
+  }
+  else if (made > 0) paint = madeOf(made, paint, facing, far);
   // A wall is a little darker where it meets the ground.
-  vec3 c = vColor.rgb * (1.0 - 0.15 * upright * exp(-max(vAt.z, 0.0) * 2.6)) * (1.0 + grain * 0.09 * (1.0 - vTraits.w));
-  c = litBy(c, vAt, facing, vTraits.x);
+  vec3 c = paint * (1.0 - 0.15 * upright * exp(-max(vAt.z, 0.0) * 2.6)) * (1.0 + grain * 0.09 * (1.0 - vTraits.w));
+  c = litBy(c, vAt, facing, glow);
   if (vTraits.w > 0.0) {
     vec3 back = reflect(way, facing);
     float graze = 1.0 - abs(dot(way, facing));
     c = mix(c, skyToward(vec3(back.xy, abs(back.z))), vTraits.w * (0.1 + 0.6 * graze * graze * graze));
   }
   float haze = hazeOver(far);
-  float halo = vTraits.y;
+  float halo = made > 0 ? 0.0 : vTraits.y;
   c = mix(c, hazeToward(way.xy / max(length(way.xy), 1e-4)), haze * (1.0 - halo)) * (1.0 - haze * halo);
   if (uShow.y > 0.0) {
     oColor = vec4(c, 1.0 - smoothstep(uShow.y * 0.7, uShow.y, far));

@@ -1,5 +1,28 @@
 # Changelog
 
+## 14 December 2026
+
+### Walk through the city, not over it
+- On foot you now see Port Concord in 3D, over your own shoulder. Left and right turn you, and the whole city goes round
+  with you. No building fades away any more to show where you are: the view comes closer where a wall is behind you.
+- W or the up arrow walks the way you look, S or the down arrow steps back, and dragging with the mouse or a finger looks
+  round. On a phone the stick does both.
+- V, or the button beside the smiley, goes back to the city from above, and the game remembers which you like.
+- Waves, dances, cheers, jumps, punches, knockouts, dropped coins, names and health all show in the street, and the small
+  map shows which way you look.
+- Rooms and story nights look as they did. Emptying your pocket at the vault's gate is still shown from above.
+
+### Every building is built its own way
+- Homes, shops, offices and towers now come in 30 kinds, from boarded cottages and brick tenements to stone banks and
+  glass towers, and no two of a kind stand side by side.
+- Walls are brick, board, stone, render or concrete up close, with proper window frames, balconies, chimneys, gutters and
+  roofs.
+- Look through the windows: there are rooms with shelves, pictures and plants, and sometimes somebody at home. Some rooms
+  light up after dark.
+- Shop windows show what the shop sells, with awnings and flower boxes outside, washing on the lines and gardens on roofs.
+- The gold name plates are gone. Named houses have painted boards, driftwood, slate or glazed tile, offices have steel,
+  stone or frosted glass, and the Harbour Exchange has a board with a price line.
+
 ## 13 December 2026
 
 ### Look out of the side windows

@@ -39,6 +39,9 @@ export class PlanPen implements Pen {
   readonly solid: SolidShapes = {
     box: () => undefined,
     drum: () => undefined,
+    sheet: () => undefined,
+    slab: () => undefined,
+    tuft: () => undefined,
     face: (color, pts, alpha) => {
       if (!pts.some((p) => this.#raised.has(p))) this.#keep([pts], { color: cssColor(color), alpha }, null);
     },
