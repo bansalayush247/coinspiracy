@@ -392,6 +392,16 @@ class Controller {
     this.#menu.onAction = (action) => {
       void this.#join(action);
     };
+    // Close the corner settings drawer when clicking outside or pressing Escape.
+    const settings = document.querySelector<HTMLDetailsElement>('.corner-settings');
+    if (settings !== null) {
+      document.addEventListener('pointerdown', (e) => {
+        if (settings.open && e.target instanceof Node && !settings.contains(e.target)) settings.open = false;
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && settings.open) settings.open = false;
+      });
+    }
     this.#hud.onLeave = () => {
       void this.#room?.leave();
     };

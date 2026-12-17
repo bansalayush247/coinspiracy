@@ -4,8 +4,8 @@ import type { RoomKind } from '@byzantine-council/shared/city';
 import { CIVIC_BOOK_IDS, HOME_BOOK_IDS, OFFICE_BOOK_IDS, PRIMER_IDS, type BookId } from '../i18n/books.js';
 import { NOTICES_BY_BOARD, type NoticeBoard } from '../i18n/notices.js';
 
-const SHELF_SIZE = [4, 5] as const;
-const BOARD_SIZE = [3, 4] as const;
+const SHELF_SIZE = [5, 6] as const;
+const BOARD_SIZE = [4, 5] as const;
 const THEMES: Readonly<Partial<Record<RoomKind, readonly BookId[]>>> = {
   flat: HOME_BOOK_IDS,
   cityHall: CIVIC_BOOK_IDS,

@@ -74,4 +74,26 @@ describe('the pick window', () => {
     expect(at('pick-page').textContent).not.toBe(first);
     expect(document.querySelector('.pick-leaf')).toBeNull();
   });
+
+  it('formats verse lines, shows page dots, marks finished books read, and styles notice cards', async () => {
+    localStorage.clear();
+    const panel = new PickPanel();
+    await panel.openShelf(['gullSongs']);
+    document.querySelector<HTMLButtonElement>('#pick-list .pick-option')?.click();
+    expect(document.querySelectorAll('#pick-page .pick-verse').length).toBeGreaterThanOrEqual(4);
+    const dots = document.querySelectorAll('#pick-dots .pick-dot');
+    expect(dots).toHaveLength(5);
+    (dots[dots.length - 1] as HTMLButtonElement).click();
+    at('pick-shelf').click();
+    await Promise.resolve();
+    expect(document.querySelector('#pick-list .pick-badge')?.textContent).toBe('Read');
+
+    await panel.openBoard('City Hall', ['lostAndFound'], () => undefined);
+    expect(document.querySelector('#pick-list .pick-option.is-quest')).not.toBeNull();
+    const noteBtn = document.querySelector<HTMLButtonElement>('#pick-list .pick-option.is-note');
+    expect(noteBtn).not.toBeNull();
+    noteBtn?.click();
+    expect(at('pick-paper').classList.contains('is-note')).toBe(true);
+    expect(at('pick-dots').hidden).toBe(true);
+  });
 });

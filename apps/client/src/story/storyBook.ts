@@ -34,6 +34,7 @@ export class StoryBook {
   readonly #art = el('story-art', HTMLDivElement);
   readonly #title = el('story-title', HTMLHeadingElement);
   readonly #text = el('story-text', HTMLParagraphElement);
+  readonly #dots = el('story-book-dots', HTMLDivElement);
   readonly #pageNo = el('story-page', HTMLSpanElement);
   readonly #back = el('story-back', HTMLButtonElement);
   readonly #next = el('story-next', HTMLButtonElement);
@@ -128,6 +129,21 @@ export class StoryBook {
       this.#text.textContent = c.pages[this.#page] ?? '';
     }
     this.#pageNo.textContent = last ? `— ${NARRATOR}` : `${String(this.#page + 1)} / ${String(c.pages.length)}`;
+    const total = c.pages.length + 1;
+    this.#dots.replaceChildren(
+      ...Array.from({ length: total }, (_, i) => {
+        const dot = h('button', i === this.#page ? 'pick-dot active' : 'pick-dot');
+        dot.type = 'button';
+        dot.setAttribute('aria-label', `${String(i + 1)} / ${String(total)}`);
+        dot.addEventListener('click', () => {
+          if (i === this.#page) return;
+          this.#page = i;
+          audio.play('click');
+          this.#render();
+        });
+        return dot;
+      }),
+    );
     this.#back.disabled = this.#page === 0;
     this.#next.textContent = t(last ? 'book.close' : 'book.next');
   }

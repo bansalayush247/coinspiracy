@@ -148,5 +148,95 @@
     "title": "Cuidado con los guardianes falsos",
     "body": "Alguien con una túnica prestada anda ofreciendo “duplicar tus notas” a la puerta del Mint Hall. Ningún guardián te ofrecerá jamás duplicar, cuidar o mejorar tu dinero. Los guardianes de verdad llevan una insignia numerada, trabajan dentro del Hall y nunca te piden notas ni palabras de respaldo. Si una oferta parece demasiado buena para ser verdad, lo es. Denúnciala en el mostrador.",
     "from": "Seguridad del Mint Hall"
+  },
+  "ferryTimetable": {
+    "title": "Muelle del ferri y normas a bordo",
+    "body": "Los ferris salen sin pausa entre el muelle de Saltmarket, Beach Town y las islas abiertas. Mantén despejadas las pasarelas al soltar amarras, sujeta bien tu bicicleta y no alimentes a las gaviotas desde cubierta: siguen al barco hasta The Shallows.",
+    "from": "Capitanía del Puerto"
+  },
+  "lighthouseOpenDay": {
+    "title": "Jornada abierta en el faro de Concord Point",
+    "body": "Sube los ciento doce escalones este sábado de 10:00 a 15:00 para ver toda la bahía y el Arrecife. La ayudante Pip mostrará el mecanismo de latón, y habrá galletas de jengibre tibias esperando junto a la puerta de la casita.",
+    "from": "Custodios de Concord Point"
+  },
+  "saltmarketStalls": {
+    "title": "Balanzas del mercado y precios justos",
+    "body": "Todo puesto de Saltmarket debe mostrar precios claros en sats, pesar en balanzas revisadas y aceptar notas válidas del Mint sin pedir el nombre al comprador. Cualquier balanza trucada recibirá visita del Inspector de Pesos.",
+    "from": "Oficina de Pesos y Medidas"
+  },
+  "harbourChoir": {
+    "title": "Coro de los jueves en Harbour Chapel",
+    "body": "El coro del puerto ensaya los jueves a las 18:00 en Harbour Chapel, justo antes del Consejo, para que los concejales no lleguen afónicos. Todas las voces son bienvenidas, hay partituras y luego servimos chai especiado.",
+    "from": "Coro de Harbour Chapel"
+  },
+  "stormSandbags": {
+    "title": "Sacos de arena para mareas vivas",
+    "body": "Las mareas vivas coinciden esta semana con vientos del suroeste. Hay sacos de arena gratis detrás de la Nave 3 para vecinos de Low Tide y tiendas bajas. Devuelve secos los sacos que no uses para guardarlos hasta otoño.",
+    "from": "Obras del Puerto"
+  },
+  "streetlampNotice": {
+    "title": "Limpieza de farolas en Council Hill",
+    "body": "Los faroleros pulirán linternas y recortarán mechas en Council Hill y Signet Row el martes desde las 8:00. Habrá escaleras cerca del arco de la Gate Tower; camina con cuidado y vigila el hollín.",
+    "from": "Equipo de Alumbrado Público"
+  },
+  "verifyInvoices": {
+    "title": "Verifica cada nota antes de firmar",
+    "body": "Los empleados que paguen facturas deben dejar que el Mint verifique cada nota de ecash entrante antes de darla por cobrada. Una captura de pantalla o una promesa de “pagar luego” no cuadra la caja.",
+    "from": "Oficina de Cuentas del Puerto"
+  },
+  "dispatchCutoff": {
+    "title": "Cierre diario de envíos por ferri",
+    "body": "Los paquetes para Beach Town y los islotes deben llegar a la mesa de correo antes de las 16:30. Envuelve los libros en tela encerada, marca lo frágil y nunca empaquetes arenque ahumado junto a cartas legales.",
+    "from": "Vance & Daughters Envíos"
+  },
+  "exchangeReminder": {
+    "title": "Nota de práctica en Harbour Exchange",
+    "body": "El gráfico BTC/USD de Harbour Exchange reproduce jornadas pasadas a toda velocidad. Se recuerda a los nuevos empleados probar primero con sats de práctica y nunca apostar el dinero del alquiler a la siguiente vela.",
+    "from": "Mesa de Harbour Exchange"
+  },
+  "stationeryCupboard": {
+    "title": "Normas del armario de papelería",
+    "body": "La tinta verde es exclusiva para auditores; deja de usarla en pedidos de almuerzo. Quien tomó prestada la grapadora grande de latón del escritorio 4, devuélvala antes del cierre del viernes sin preguntas.",
+    "from": "Administración, 2.º piso"
+  },
+  "roofTerraceGulls": {
+    "title": "Terraza: cuidado con el almuerzo",
+    "body": "La terraza del 4.º piso está abierta para el té con vista a The Reef Docks. Sin embargo, dos gaviotas grandes ya saben abrir cajas de cartón. Pon una taza encima de tu comida o come adentro.",
+    "from": "Mantenimiento, 4.º piso"
+  },
+  "annualStocktake": {
+    "title": "Inventario de medio año y conciliación",
+    "body": "Todos los departamentos deben contar la caja chica, cruzar los recibos del Mint Hall con el libro mayor y entregar totales firmados antes del viernes al mediodía. Nunca escondas diferencias bajo “varios”.",
+    "from": "Euphemia Rook, jefa de oficina"
+  },
+  "hardwareWalletDesk": {
+    "title": "Guarda grandes ahorros bajo tus llaves",
+    "body": "Las monedas de bolsillo son para la calle y los eSats para el gasto diario. Cuando tu saldo crezca, compra una billetera física en Keystone Electronics y mueve tus ahorros en el escritorio de tu casa.",
+    "from": "Guardianes de la Casa de la Moneda"
+  },
+  "esatsCapNote": {
+    "title": "Cómo funcionan el límite de eSats y lo guardado",
+    "body": "Tu billetera diaria de eSats guarda hasta 5.000 sats para gastar rápido. Lo que supere ese límite queda a salvo en el mostrador del Mint: recógelo cuando tengas sitio o envíalo a tu billetera física.",
+    "from": "Mostrador del Mint Hall"
+  },
+  "blindEnvelopeEtiquette": {
+    "title": "Firmas ciegas: guarda en secreto tu cegado",
+    "body": "Al depositar sats, tu billetera sella cada nota en un sobre ciego para que los guardianes firmen sin ver la serie. Nunca compartas tus factores de cegado; al abrir el sobre, la nota vale en todo Port Concord.",
+    "from": "Mesa de Criptografía del Mint"
+  },
+  "quorumReminder": {
+    "title": "Regla del umbral: ninguna mano firma sola",
+    "body": "Todo retiro y cambio de reglas exige el acuerdo de un quórum de guardianes. Si alguien afirma que un solo guardián aprobó un atajo de emergencia, trátalo como falso y avisa dentro del Hall.",
+    "from": "Guardián mayor, Sala de Firmas"
+  },
+  "backupWordsCheck": {
+    "title": "Revisa tus doce palabras de respaldo",
+    "body": "Si pierdes tu dispositivo o cae desde el ferri, tus doce palabras son la única forma de recuperar notas de ecash no gastadas. Guárdalas sin conexión en papel o acero, nunca en un chat ni en la nube.",
+    "from": "Seguridad del Mint Hall"
+  },
+  "rotationDrill": {
+    "title": "Simulacro programado de rotación de llaves",
+    "body": "Los guardianes harán una prueba rutinaria de rotación de llaves este domingo a medianoche. El servicio seguirá activo y todas las notas válidas de épocas anteriores seguirán canjeándose al valor completo.",
+    "from": "Operaciones de la Federación"
   }
 }

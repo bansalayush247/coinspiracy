@@ -42,10 +42,12 @@ describe('what shelves and boards hold', () => {
     expect(boardOf('mandir')).toBeNull();
   });
 
-  it('has words for every book and at least eight notices for every board', () => {
-    for (const id of [...PRIMER_IDS, ...HOME_BOOK_IDS, ...CIVIC_BOOK_IDS, ...OFFICE_BOOK_IDS]) expect(bookText(id).pages.length).toBeGreaterThan(0);
+  it('has words for every book and at least sixteen notices for every board', () => {
+    for (const id of [...PRIMER_IDS, ...HOME_BOOK_IDS, ...CIVIC_BOOK_IDS, ...OFFICE_BOOK_IDS]) {
+      expect(bookText(id).pages.length).toBeGreaterThanOrEqual(5);
+    }
     for (const ids of Object.values(NOTICES_BY_BOARD)) {
-      expect(ids.length).toBeGreaterThanOrEqual(8);
+      expect(ids.length).toBeGreaterThanOrEqual(16);
       for (const id of ids) expect(noticeText(id)?.body.length ?? 0).toBeGreaterThan(0);
     }
   });

@@ -6,7 +6,8 @@
       "Picture a ring of generals camped round a city. They can only talk by messenger, and they must all attack together or all hold back. A half-hearted attack is the worst outcome of all.",
       "Now suppose some generals are traitors. A traitor can tell one neighbour “attack” and another “retreat”. Messengers can be late. Nobody can see into anyone else's tent.",
       "Computer scientists call this the Byzantine Generals Problem. A system that still agrees when some members lie, go silent or tell different peers different things is called Byzantine fault tolerant.",
-      "A federation of guardians is such a system. The honest guardians do not need to know who the traitors are. They need enough honest voices, and a rule that turns those voices into one decision."
+      "A federation of guardians is such a system. The honest guardians do not need to know who the traitors are. They need enough honest voices, and a rule that turns those voices into one decision.",
+      "In the plaza of Mint Citadel, consensus works the same way. Every station you complete, every withdrawal you audit and every calm vote in council helps the honest voices stay above the threshold—even while a few keepers try to split the room."
     ]
   },
   "third": {
@@ -16,7 +17,8 @@
       "How many liars can a group survive? For agreement that never splits, fewer than a third. A federation of n guardians can tolerate f faulty ones only when n is greater than 3f.",
       "Why a third? Any two groups big enough to decide must share at least one honest member. If more than a third could lie, two opposite decisions could both look valid, and the federation would split.",
       "So four guardians survive one bad one, seven survive two, and ten survive three. A fifth or sixth guardian buys no extra safety; only the seventh makes a second failure safe.",
-      "Remember the arithmetic at a council vote. Every honest guardian rotated out by mistake brings the Byzantines closer to that third, and once they reach it the federation stops."
+      "Remember the arithmetic at a council vote. Every honest guardian rotated out by mistake brings the Byzantines closer to that third, and once they reach it the federation stops.",
+      "That is why skipping a vote when the evidence is thin is often the bravest move in the chamber. A silent or cautious council buys time to audit withdrawals and catch a real forger red-handed."
     ]
   },
   "blind": {
@@ -26,7 +28,8 @@
       "A mint signs a note so everyone knows it is real. But if the mint sees every note it signs, it can follow each one from the person who asked for it to the person who spends it.",
       "A blind signature fixes this. You seal your note inside a blinding envelope before you hand it over, and the mint signs through the envelope without seeing what is inside.",
       "Back home you take the envelope off. The signature still holds on the note underneath, yet the mint has never seen it. When the note comes back to be spent, the mint can check the signature but cannot tell whose note it was.",
-      "David Chaum described this idea in 1982, and it is the heart of ecash. In a federation the guardians run the mint together, so no single guardian can sign notes alone or quietly print more."
+      "David Chaum described this idea in 1982, and it is the heart of ecash. In a federation the guardians run the mint together, so no single guardian can sign notes alone or quietly print more.",
+      "Each denomination uses a shared key published by the whole federation. Because every citizen's 16-sat note carries the exact same public key, spending one reveals nothing about where it was minted, who held it, or how many hands it crossed."
     ]
   },
   "twice": {
@@ -36,7 +39,8 @@
       "A paper note cannot sit in two pockets at once. A digital note is only a number, and numbers can be copied. So what stops someone spending the same note twice?",
       "The mint keeps a list of every note already spent. When a note comes in, the guardians check the list. If the note is on it, it is refused; if not, it is accepted and added.",
       "The guardians must agree on that list. If one guardian took a note that another refused, the same coin could be spent in two places. That is why every spend goes through consensus.",
-      "In the Ledger Archive you hunt for exactly this: a note that turns up twice, or a signature that does not match. Catching one keeps the whole federation honest."
+      "In the Ledger Archive you hunt for exactly this: a note that turns up twice, or a signature that does not match. Catching one keeps the whole federation honest.",
+      "Even when you buy a coffee in Saltmarket, the same rule protects you. Your wallet swaps the old note at the Mint for fresh change, retiring the spent serial forever so nobody—not even a dishonest clerk—can ever claim it again."
     ]
   },
   "powers": {
@@ -46,7 +50,8 @@
       "Ecash notes come in fixed sizes: 1, 2, 4, 8, 16 and on, each double the last. Any amount can be made from them, the way any number can be written in binary.",
       "Fixed sizes help privacy. When everyone's notes come in the same few amounts, a note of 64 sats says nothing about who holds it or what it was for.",
       "When you pay, you hand over notes that cover the price. The mint takes them in and issues fresh notes for your change, so nothing you spent can be linked to what you get back.",
-      "That is why the shops of Beach Town and Port Concord ask you to pick notes from your wallet. Handing over a note you do not need is refused: the mint makes change, but it will not take more than you owe."
+      "That is why the shops of Beach Town and Port Concord ask you to pick notes from your wallet. Handing over a note you do not need is refused: the mint makes change, but it will not take more than you owe.",
+      "Over time a busy pocket gathers lots of tiny 1-sat and 2-sat notes. Good wallets quietly tidy them into larger powers of two during normal spends, keeping your wallet light without ever revealing your balance to a neighbour."
     ]
   },
   "keepers": {
@@ -56,7 +61,30 @@
       "A federated mint is run by a group of guardians instead of one company. Each guardian holds a share of the signing key, and no share can sign anything on its own.",
       "To sign, a threshold of guardians must agree. With four guardians the threshold is three; with seven it is five. Below the threshold, nothing moves.",
       "Guardians are usually people who already trust each other: a town's shopkeepers, a community's elders, friends who keep servers running. The federation spreads trust out instead of piling it in one place.",
-      "Being a guardian is a duty, not a crown. You keep your server up, check every proposal, and refuse to sign what you cannot verify. That is the whole job, and the whole game."
+      "Being a guardian is a duty, not a crown. You keep your server up, check every proposal, and refuse to sign what you cannot verify. That is the whole job, and the whole game.",
+      "Because the threshold leaves room for one or two absent keepers, a guardian can repair a roof, sail to the islets or sleep through the night without freezing the harbour's money. Shared duty makes the city resilient."
+    ]
+  },
+  "gateways": {
+    "title": "Lanterns on the Reef: How Gateways Pay",
+    "author": "Soren Lindqvist",
+    "pages": [
+      "Inside Port Concord, ecash moves between neighbours who trust the same guardians. Outside the harbour walls, other towns run their own mints—or speak only Bitcoin over Lightning.",
+      "A Lightning gateway bridges the two worlds. Think of it as a lantern-lit pier with one foot in the Mint and the other on the open Lightning Reef.",
+      "When you pay an invoice outside the city, you hand ecash notes to the gateway inside a smart contract. The gateway only gets to keep your ecash once it proves, with a cryptographic preimage, that it paid the Lightning invoice.",
+      "If any channel along the route lacks liquidity, the payment fails cleanly and your ecash stays untouched in your pocket. Neither you nor the gateway has to trust the other with blind faith.",
+      "Communities do not need one giant world bank to trade together. Many small, trusted federations can link through open gateways, keeping local privacy at home and fast payments across the sea."
+    ]
+  },
+  "backups": {
+    "title": "Twelve Words in Steel",
+    "author": "Teo Okafor",
+    "pages": [
+      "Drop your phone in the harbour and a paper note would float away. With ecash, twelve backup words written on paper or stamped in steel can bring every satoshi home.",
+      "Your wallet derives each note's blinding secrets in order from those twelve words. If your device is lost, a fresh wallet asks the guardians which notes from your sequence are still unspent and restores them.",
+      "Those twelve words are the master key to your pocket. No guardian, clerk, ferryman or council member will ever ask you to read them out, write them on a form, or type them into a webpage.",
+      "Keep small daily spending money in eSats for shops and fares. When your balance grows past what you would carry down Low Tide at night, move savings onto a hardware wallet where only your own keys sign.",
+      "Trust a federation for fast, private everyday cash; trust your own cold keys for long-term savings. Knowing which purse belongs to which pocket is half the wisdom of Port Concord."
     ]
   },
   "harbourTales": {
@@ -66,7 +94,8 @@
       "The Umbrella Lender. Every wet Tuesday, Mrs Dorothea Pike of the Saltmarket fish hall props a bucket of umbrellas beside her stall under a sign: BORROW ONE, BRING ONE. In thirty years she has never bought an umbrella. The bucket simply refills, with black ones, striped ones and one shaped like a duck. Last spring a sailor returned an umbrella he had borrowed as a boy. “Sorry it's late,” he said. “I've been round the Cape twice.” She gave him a herring for his honesty.",
       "The Baker of Low Tide. The streets of Low Tide are rough, but at four each morning they smell of cardamom. That is Ravi Menon's bakery, which has no sign because it needs none. Each night Ravi leaves a tray of the day's leftover buns on the step for whoever needs one. Once, somebody took the whole tray. The next night it came back, scrubbed, with a thank-you note and a loaf of their own, slightly burnt. Ravi pinned the note above the oven, where it still hangs, browning gently.",
       "Night Shift on Signet Row. Nurse Imogen Tal has worked nights at the hospital for eleven years, and for nine of them a pigeon has tapped at her window at three o'clock sharp. She calls him the Registrar, because he inspects everything and approves of nothing. One winter the Registrar stopped coming, and Imogen was surprised how much she minded. In March he returned with a mate and a twig, and built a nest on the ledge, right beside the sign that says NO NESTING.",
-      "The Gull Counter. On the rocks of Gullmoor sits Barnaby Quist with a notebook and a pencil stub, counting gulls. He has counted them every morning since he retired from the ferries, though nobody ever asked him to. “Somebody ought to know,” he says. The number is usually about four hundred. Once it was four hundred and one, and Barnaby spent a whole week finding out why. It was a tern: lost, embarrassed and, in his considered opinion, very welcome."
+      "The Gull Counter. On the rocks of Gullmoor sits Barnaby Quist with a notebook and a pencil stub, counting gulls. He has counted them every morning since he retired from the ferries, though nobody ever asked him to. “Somebody ought to know,” he says. The number is usually about four hundred. Once it was four hundred and one, and Barnaby spent a whole week finding out why. It was a tern: lost, embarrassed and, in his considered opinion, very welcome.",
+      "The Clockmaker of Council Hill. Master Idris Bell winds the City Hall chamber clock every Sunday at noon, and every Sunday he leaves it exactly four minutes fast. “Punctuality is a social agreement,” he explains, adjusting the brass pendulum with a jeweller's screwdriver. “If everyone knows the clock is four minutes ahead, they hurry for seven o'clock and arrive at seven sharp. Fix the clock and the whole town would be late by Thursday.”"
     ]
   },
   "gullSongs": {
@@ -76,7 +105,8 @@
       "Gull on the Bollard. Gull on the bollard, gull on the mast, / gull on the fishmonger's awning at last; / gull with a chip and a terrible plan, / gull who has pinched the whole lunch of a man. / Gull at the Mint Hall, inspecting the queue, / eyeing the notes as a guardian would do; / squinting, suspicious, he cocks up his head: / “Is that a real one? Or is it just bread?”",
       "Low Tide. The water goes out like a guest who's been told / the party is over, the soup's getting cold. / It leaves on the mudflats its spoons and its keys, / a boot and a bottle, a crab and some peas. / Then back it comes, sheepish, at twenty past ten, / and tucks in the harbour like nothing has been, / and the boats that were lying askew on the sand / sit up and look round as if all had been planned.",
       "Lantern Night. On lantern night the harbour wears / a thousand tiny lights; / they bob along like whispered prayers / and fish look up in fright. / The boats all nod, the gulls go still, / the ferry dims its beam, / and every window on the hill / leans out to watch the stream. / And somewhere past the Shallows' edge / the last small lantern sails, / to tell the moon the town has pledged / to keep its promises and tales.",
-      "The Ferryman's Lullaby. Hush now, the tide is turning, / the buoys are ringing slow; / the Concord light is burning / to guide the boats below. / The nets are dry and folded, / the gulls have gone to bed, / the moon, a coin of silver, / is rolling overhead. / So close your eyes, my sailor, / the harbour keeps its watch, / and morning, like a tailor, / will stitch the sky with gold."
+      "The Ferryman's Lullaby. Hush now, the tide is turning, / the buoys are ringing slow; / the Concord light is burning / to guide the boats below. / The nets are dry and folded, / the gulls have gone to bed, / the moon, a coin of silver, / is rolling overhead. / So close your eyes, my sailor, / the harbour keeps its watch, / and morning, like a tailor, / will stitch the sky with gold.",
+      "Saltmarket Morning. Before the council wakes to argue, / before the Mint unlocks its door, / the carts roll down with silver pilchards / and crates of ginger from the shore. / The kettle whistles in the alley, / the baker chalks the daily bread, / and notes pass quiet through the market / without a word of where they've fled."
     ]
   },
   "saltKitchen": {
@@ -87,6 +117,7 @@
       "Low Tide Chowder (serves 4). Fry 4 rashers of chopped bacon in a big pot until crisp. Add a diced onion and two sticks of celery and soften for 5 minutes. Stir in a spoon of flour, then 500 ml fish or vegetable stock and 2 diced potatoes. Simmer 12 minutes, until the potatoes are tender. Add 400 g white fish in chunks and a handful of sweetcorn, and simmer 5 minutes more. Pour in 250 ml milk or cream, warm it through without boiling, and season with pepper and thyme.",
       "Mint Hall Masala Chai (serves 2). In a small pan, bring 250 ml water to the boil with 4 crushed green cardamom pods, a thumb of grated ginger, 2 cloves and a small piece of cinnamon. Simmer 3 minutes. Add 2 teaspoons of loose black tea, such as Assam, and simmer 1 minute more. Pour in 250 ml milk and bring it back to a gentle boil, watching closely: chai rises fast and loves to escape. Sweeten to taste, strain into cups, and drink while arguing about the tide tables.",
       "Tidewater Temple Dal (serves 4). Rinse 200 g red lentils until the water runs clear. Simmer them in 800 ml water with half a teaspoon of turmeric for 20 minutes, stirring now and then, until soft and creamy, then add salt. In a small pan, heat 2 tablespoons of ghee or oil, add a teaspoon of cumin seeds and let them sizzle. Add a chopped onion, 2 cloves of garlic, a little ginger and a green chilli, and fry until golden. Tip this tarka into the dal, squeeze in lemon, scatter coriander and serve with rice.",
+      "Gullmoor Ginger Biscuits (makes 16). Cream 100 g softened butter with 75 g dark brown sugar and 2 tablespoons golden syrup until pale. Beat in 175 g plain flour, a teaspoon of bicarbonate of soda, 2 teaspoons ground ginger and a pinch of salt. Roll into sixteen walnut-sized balls on a lined tray, leaving room to spread. Bake at 180°C for 12 minutes until cracked and golden at the edges. Cool on a wire rack; store in a tin away from councillors.",
       "A Word from the Kitchen. Fresh fish smells of the sea, not of the fish hall floor; if in doubt, ask the fishmonger, and if the fishmonger looks away, buy the lentils. Wash your hands after handling raw fish, cook it until it turns opaque and flakes easily, and keep little hands well away from hot oil. Every recipe in this book was tested on the guardians of the Mint, who are fussy, and on the gulls of Gullmoor, who are not."
     ]
   },
@@ -97,7 +128,8 @@
       "At the very tip of Gullmoor, past the last bench and the last bin, stands the Concord Point lighthouse, and in the cottage at its foot lived a girl called Pip. Pip's grandmother kept the light. Every evening she climbed one hundred and twelve steps, wound the great clock that turned the lamp, and polished the glass until it shone like a soap bubble. Pip counted the steps out loud. She was never once wrong, though she sometimes counted the cat.",
       "One stormy night, Grandmother sneezed so hard that she sat down on the stairs and could not get up again. “My knees,” she said, “have resigned.” The lamp was not yet lit. Out in the rain, the night ferry was coming home, and the rocks off Gullmoor were waiting for it, black and patient. Pip looked up at the one hundred and twelve steps. Then she looked at the cat. The cat looked away. “Fine,” said Pip. “I'll go.”",
       "Pip climbed. At step forty the wind howled. At step eighty the tower swayed, just a little, the way towers do. At step one hundred and twelve she found the big brass key, wound the clock exactly as Grandmother did, ten turns and not one more, and lit the lamp. It woke with a whoomph. Its beam swung out over the water, round and round, saying what lighthouses always say: here are the rocks, there is the harbour, come home this way.",
-      "Far out, the ferry captain saw the light, turned the wheel, and slipped safely into Port Concord with every passenger dry and grumbling. Next morning the captain climbed the hill with a tin of biscuits and a cushion for Grandmother's knees. And Pip? Pip got a brass badge that said Assistant Keeper, which she wore every day, even in the bath. The cat got a biscuit, which it did not deserve, but which it ate with great dignity."
+      "Far out, the ferry captain saw the light, turned the wheel, and slipped safely into Port Concord with every passenger dry and grumbling. Next morning the captain climbed the hill with a tin of biscuits and a cushion for Grandmother's knees. And Pip? Pip got a brass badge that said Assistant Keeper, which she wore every day, even in the bath. The cat got a biscuit, which it did not deserve, but which it ate with great dignity.",
+      "Every winter after that, when the sea fog rolled over Gullmoor Head, Pip stood beside her grandmother at the top gallery with a mug of warm milk. They counted the flashes together—one long, two short, pause—watching the ferries wink back with their deck lanterns as they rounded the buoy for home."
     ]
   },
   "nightFerry": {
@@ -107,7 +139,20 @@
       "Chapter One. The 11:40 from the Reef Docks was the last ferry to the Shallows, and Miss Odessa Crane, retired harbour librarian, took it every Thursday for the quiet. Tonight it was not quiet. The saloon held an accordionist who would not stop, a fishmonger with a cool box, a young guardian clutching a leather case, and the purser, Mr Hobb, who was carrying the Regatta Cup in a velvet bag to the committee on the islets. “Nobody touch it,” he announced. Everybody wanted to.",
       "Chapter Two. Halfway across, the lights flickered and went out. For eleven seconds there was only the creak of the hull and one long, startled note from the accordion. When the lights came back, the velvet bag lay flat on the table. The Cup was gone. Mr Hobb made a sound like a kettle. The captain locked the saloon doors. “Nobody leaves,” she said, “until we're tied up at the Shallows.” Miss Crane put down her cocoa. It was, she felt, going to be one of those Thursdays.",
       "Chapter Three. Miss Crane made a list, because librarians always do. The fishmonger's cool box was very cold and very heavy. The accordionist had wet sleeves, though it was not raining. The young guardian refused to open the leather case, saying only that it held “federation business”. And the purser had polished the Cup that very morning, so his fingerprints proved nothing. By the porthole she found a single gold sequin and a smear of something that smelled of brass polish and peppermint.",
-      "Chapter Four. “Mr Hobb,” said Miss Crane, “who knew the Cup would be aboard tonight?” “Only the committee,” said the purser, “and whoever reads the notice board at the Reef Docks.” So, everybody. Miss Crane sighed and looked out of the porthole. Below it, bobbing on a rope in the ferry's dark wake, was a small orange buoy that had not been there when they left. She smiled for the first time all evening. “Captain,” she said, “might we slow down, just a little?” (To be continued.)"
+      "Chapter Four. “Mr Hobb,” said Miss Crane, “who knew the Cup would be aboard tonight?” “Only the committee,” said the purser, “and whoever reads the notice board at the Reef Docks.” So, everybody. Miss Crane sighed and looked out of the porthole. Below it, bobbing on a rope in the ferry's dark wake, was a small orange buoy that had not been there when they left. She smiled for the first time all evening. “Captain,” she said, “might we slow down, just a little?”",
+      "Chapter Five. The deckhand hauled the dripping rope through the stern rail. Tied below the orange buoy was a waterproof canvas satchel—and inside it, wrapped in a tea towel, gleamed the silver Regatta Cup. Miss Crane turned to the saloon. “Someone slipped the Cup out the porthole during the blackout so a boat in the Shallows could pick up the buoy after we docked,” she said. “And whoever tied that knot smelled strongly of peppermint.” The accordionist quietly tucked a striped sweet wrapper into his cuff, only to realise his sequined sleeve was still damp from leaning out in the spray.",
+      "Chapter Six. By the time the ferry nudged the Shallows pier, the captain had logged the thief's name, the young guardian had finally breathed out, and Mr Hobb was polishing the Cup all over again with his handkerchief. As passengers stepped ashore, the accordionist asked timidly what would become of his instrument. “Into the Lost & Found at City Hall,” said Miss Crane, lifting her umbrella. “Where nobody will disturb a Thursday night crossing with it again.”"
+    ]
+  },
+  "gullmoorGuide": {
+    "title": "A Field Guide to Gullmoor Shore",
+    "author": "Barnaby Quist",
+    "pages": [
+      "The Herring Gull. Large, loud and convinced that everything on a bench belongs to it. Recognisable by pale grey wings, yellow bill with a red spot, and a walk like a harbour inspector. Never leave a fishcake unguarded on Saltmarket pier; even a gull pretending to watch the horizon is counting your chips.",
+      "The Oystercatcher. Smart in black-and-white feathers with a bright orange-red bill like a pair of pliers. Unlike the gulls, oystercatchers keep to the wet sand at low tide, probing for cockles and mussels and piping a sharp “kleep-kleep” whenever a dog bounds down the slipway.",
+      "Rock Pools Below the Light. At dead low water, the granite ledges under Concord Point hold pools warm from the sun. Look slowly without splashing: beadlet anemones closed like red cherries above water open into flower crowns below, while tiny blennies dart beneath strands of bladderwrack.",
+      "Sea Glass and Driftwood. Bottles tossed overboard decades ago return smoothed into frosted pebbles by shingle and surf. Clear and green glass are common; amber comes from old apothecary jars; deep cobalt blue is prized by the children of Low Tide as lucky harbour stones.",
+      "Reading the Tide Line. A double ribbon of dried kelp marks last week's spring tide, higher up the shingle than ordinary waves reach. Never moor a dinghy below that line without leaving slack in the painter, or morning will find your oars floating gently toward the Reef."
     ]
   },
   "charter": {
@@ -118,7 +163,8 @@
       "Article I: The Council. The city is run by a council of nine, chosen by the citizens every three years. No decision binds the city unless a clear majority agree, and no councillor may vote on a matter that pays them. Meetings are open to all. Any citizen may speak for three minutes, timed by the egg-timer kept for that purpose, which may not be tampered with, shaken or hidden in a hat.",
       "Article II: The Harbour. The harbour belongs to everyone, and no one may block it. Every boat gives way to a boat in distress. The lighthouse at Concord Point shall be lit every night without exception, even on holidays, even in a sulk. Fish sold in Saltmarket must be honestly weighed, and any scale found to be crooked shall be displayed in City Hall with a label explaining what it did.",
       "Article III: The Mint. The city's notes are signed by a federation of guardians, never by one hand alone. No guardian may sign what they have not checked, and any citizen may ask how the Mint keeps its books. Guardians serve the city; the city does not serve the guardians. A guardian who breaks faith shall be voted out by their fellows, and their robe given to someone with better manners.",
-      "Article IV: Neighbours. Every citizen may worship as they choose: at the Harbour Chapel, the mandirs, the Tidewater Temple or on a quiet rock in the Shallows. Every home may hang out washing on Mondays. Noise after midnight is permitted only for weddings, festivals and genuine emergencies, and a seagull is not a genuine emergency. Changes to this Charter need two thirds of the council and one cup of tea per councillor."
+      "Article IV: Neighbours. Every citizen may worship as they choose: at the Harbour Chapel, the mandirs, the Tidewater Temple or on a quiet rock in the Shallows. Every home may hang out washing on Mondays. Noise after midnight is permitted only for weddings, festivals and genuine emergencies, and a seagull is not a genuine emergency. Changes to this Charter need two thirds of the council and one cup of tea per councillor.",
+      "Article V: Weights, Measures & Seal. Every stall in Saltmarket shall display prices openly, and no merchant may refuse valid Mint notes or demand a citizen's name before taking change. Adopted at Council Hill by nine councillors, witnessed by the Harbourmaster, and stamped with the Brass Anchor Seal."
     ]
   },
   "harbourHistory": {
@@ -128,7 +174,8 @@
       "In the beginning there was a sandbar, a spring of fresh water and a family of very stubborn fishers who refused to leave either. They built three huts on the beach at what is now Gullmoor and smoked their catch over driftwood fires. Passing boats came for the water and stayed for the smoked mackerel. Within a generation the three huts were thirty, and someone had built a jetty, mostly out of other people's fences.",
       "The town that grew along the sand was called, without much imagination, Beach Town. It was cheerful, muddy and loud, and every sort of trade washed up there: salt, rope, spices and gossip. When the market outgrew the sand, the traders moved inland onto proper streets and roofed the fish hall in slate. The salt merchants had the biggest stalls and the loudest voices, and by the time the maps were redrawn, Beach Town had become Saltmarket.",
       "As trade grew, so did worry. Pirates were few, but tax collectors from up the coast were many. So the townsfolk built a gatehouse on the hill above the harbour, with one road in and one great oak door. Whoever kept the gate kept the peace. Over the years the gatehouse grew a council chamber, then offices, then a clock, and the hill became Council Hill. The old Gate Tower still stands, and its door still sticks in wet weather.",
-      "The last great change came with the Mint. Merchants were tired of trusting a single moneylender who kept his ledger under his hat. So the city chose a federation of guardians to sign its notes together, so that no single keeper could cheat and no single failure could stop the city's money. The Mint Hall was built on the old rope-walk. Port Concord has argued about almost everything since, but never about that."
+      "The last great change came with the Mint. Merchants were tired of trusting a single moneylender who kept his ledger under his hat. So the city chose a federation of guardians to sign its notes together, so that no single keeper could cheat and no single failure could stop the city's money. The Mint Hall was built on the old rope-walk. Port Concord has argued about almost everything since, but never about that.",
+      "Later still came the Reef Docks and the Lightning gateways, linking Port Concord to distant islets without giving up its local Mint. Today ferries cross daily to Beach Town and the outer islands, carrying cardamom, timber, curious visitors and sealed notes that weigh nothing at all."
     ]
   },
   "councilMinutes": {
@@ -138,7 +185,30 @@
       "Present: the Mayor, eight councillors, the clerk, two members of the public and a gull, which entered through the window at 7:04 and was not minuted further. Apologies: Councillor Fenwick (dentist). The meeting opened at 7:00 with a dispute about whether it had opened at 7:00, since the chamber clock runs four minutes fast. It was agreed that the clock is fast, and that nobody would fix it, as it gets meetings started on time.",
       "Item 1: The bench on Harbour Parade. Councillor Brightwater reported that the bench outside the fish hall wobbles. Councillor Dunmore said it had wobbled for twenty years and the public were fond of it. A member of the public said she was not fond of it and had spilled a chowder. After forty minutes of discussion it was resolved to put a folded beer mat under the short leg, and to review the matter in spring.",
       "Item 2: The Regatta. The regatta will go ahead on the second Saturday of summer. Council noted with regret that last year's winning boat was later found to be a bathtub with a sail. The rules have been amended to say that entries must be boats. Councillor Pike asked whether a bathtub that floats is legally a boat. The Mayor said it was late. The question was referred to a sub-committee, which is Councillor Pike.",
-      "Item 3: Any Other Business. The Mint reported all guardians present, all notes balanced, and one biscuit tin missing from the signing room. The tin was later found under the Mayor's chair. The Mayor apologised. Councillor Fenwick arrived from the dentist and voted against everything out of habit, then for everything once it was explained. The meeting closed at 9:41. Next meeting: Thursday, same time, same clock."
+      "Item 3: Any Other Business. The Mint reported all guardians present, all notes balanced, and one biscuit tin missing from the signing room. The tin was later found under the Mayor's chair. The Mayor apologised. Councillor Fenwick arrived from the dentist and voted against everything out of habit, then for everything once it was explained. The meeting closed at 9:41. Next meeting: Thursday, same time, same clock.",
+      "Addendum (pinned next morning). The Clerk records for posterity that the folded beer mat under the Harbour Parade bench was replaced overnight with an oak wedge carved by an anonymous carpenter. The bench no longer wobbles. Councillor Dunmore has lodged a formal sigh of protest."
+    ]
+  },
+  "mintAudit": {
+    "title": "Annual Audit of the Concord Mint",
+    "author": "Euphemia Rook & Duty Guardians",
+    "pages": [
+      "Why Audit Without Names. Citizens often ask how anyone can verify a Mint that never writes down customer names. The answer is simple: you do not need to know who holds a note to count how many notes exist and match them against the vault's reserves.",
+      "Counting the Reserves. On the first Saturday of the year, all five guardians sign a public proof of the Bitcoin and Lightning reserves held in the federation's custody. Any citizen can inspect the on-chain balance at the Mint Hall gallery or check it from home.",
+      "Counting Outstanding Notes. Every note ever issued belongs to a numbered keyset, and every spent note leaves a retired serial on the spent list. Subtracting redeemed notes from total issued denominations gives the exact liability of the Mint—to the single sat.",
+      "Checking the Match. When reserves equal or exceed outstanding notes, the Mint is solvent. No guardian can print unbacked notes in secret, because every new keyset signature requires threshold agreement and shows up immediately in total issued supply.",
+      "Audit Result, Year 14. Reserves verified: 100.00%. Unexplained gaps: zero. Forged notes detected and stopped at Saltmarket counters: three. One umbrella left in the viewing gallery; apply at Front Desk."
+    ]
+  },
+  "harbourByelaws": {
+    "title": "Harbour Byelaws & Street Names",
+    "author": "Dr Ambrose Kettlewell, City Archivist",
+    "pages": [
+      "Saltmarket & Signet Row. Saltmarket owes its name to the brine-curing sheds that once stood along the seawall. Signet Row was built for the brass-engravers and clerks who cut merchant seals before the Mint Hall was founded; its flagstones still show faint chisel marks outside the stationer's.",
+      "Low Tide & The Shallows. Low Tide sits below the old storm wall and drains slowest after rain; its alleys are rough after dusk, so keep pocket coins light when walking there. The Shallows are the sandbars east of the pier, safe for paddling at neap tide and treacherous when springs run.",
+      "Council Hill & The Heights. Council Hill climbs past the Gate Tower to City Hall and the Mint. Higher up, The Heights overlook the whole bay, catching the first morning sun and every gale off the cape.",
+      "Streetlamps & Quiet Hours. Harbour lamps light twenty minutes before sunset and dim at dawn. Cart horns and drums cease at eleven o'clock sharp, except on Lantern Night, Diwali and Regatta Saturday. Ferry bells sound only for departures and fog.",
+      "Public Benches & Trees. Every lime tree along Harbour Parade is numbered in the Parks ledger; climbing them to spy on council votes is discouraged. Benches face the water by ancient custom, so anyone taking a break can watch the ferries come in."
     ]
   },
   "tideTables": {
@@ -148,7 +218,8 @@
       "On Tides. The sea rises and falls about twice a day, pulled mostly by the Moon and a little by the Sun. High water comes roughly fifty minutes later each day, because the Moon rises later too. When Sun and Moon line up, at new and full moon, the tides run biggest: these are spring tides, nothing to do with the season. At half-moon the range is smallest: neap tides. Always check the table before mooring in the Shallows, or your boat may spend the afternoon on a sandbank, looking foolish.",
       "On Knots, the Speed. A knot is one nautical mile per hour, and a nautical mile is 1,852 metres, about one minute of latitude. Old sailors measured speed by paying out a log on a line knotted at even spaces and counting the knots that ran out in a set time. On Knots, the Rope. Learn three and the Reef Docks will never laugh at you: the bowline makes a loop that will not slip, the clove hitch ties to a post in a hurry, and the reef knot ties the two ends of one line, as when reefing a sail.",
       "On Signal Flags. Each letter of the alphabet has a flag, and many mean something on their own. Flag A, white and blue, means: I have a diver down, keep well clear at slow speed. Flag B, plain red, means: I am carrying dangerous cargo. Flag O, red and yellow, means: man overboard. Flag P, the Blue Peter, means: all aboard, the ship is about to sail. And the distress signal everyone should know is three short, three long, three short: SOS, by lamp, by horn or by banging on a pot.",
-      "On the Right of Way. When two power boats meet head on, both turn to starboard and pass port to port. When two cross, the boat that sees the other on its own starboard side gives way. An overtaking boat always keeps clear of the one it passes. Power generally gives way to sail, and everyone gives way to a vessel that cannot easily steer, such as one fishing with nets. Port is left, with a red light; starboard is right, with a green one. Port and left both have four letters, which helps."
+      "On the Right of Way. When two power boats meet head on, both turn to starboard and pass port to port. When two cross, the boat that sees the other on its own starboard side gives way. An overtaking boat always keeps clear of the one it passes. Power generally gives way to sail, and everyone gives way to a vessel that cannot easily steer, such as one fishing with nets. Port is left, with a red light; starboard is right, with a green one. Port and left both have four letters, which helps.",
+      "On Lighthouses & Fog. Every coast light keeps its own rhythm so captains can tell headlands apart in the dark. Concord Point shows one long white flash and two short every fifteen seconds. In thick fog, listen for the Reef bell buoy (single clang on the swell) and the Gullmoor horn (two low blasts every half-minute)."
     ]
   },
   "ledgerCraft": {
@@ -159,7 +230,8 @@
       "The Five Families. Every account belongs to one of five families. Assets are what you own: cash, notes, stock, the cart. Liabilities are what you owe, such as the fishmonger's unpaid bill. Equity is what is left over for the owner. Income is money earned, and expenses are money spent to earn it. The great rule that binds them is simple: assets equal liabilities plus equity. Write it inside the cover of your ledger, and check it every Friday.",
       "On Reconciling. Once a month, lay your own records beside an outside one, such as the Mint Hall's statement of your deposits, and tick off every line that appears in both. Whatever is left needs explaining: a payment still on its way, a fee you forgot, a figure you wrote as 81 when it was 18. Never hide the gap under a mystery line called sundries. Find it. A small difference you cannot explain is often the first sign of a large one.",
       "Why Two Signatures Beat One. The clerk who records a payment should not be the clerk who sends it, and any large payment needs two people to sign. This is not because clerks are wicked. It is because everyone makes mistakes, and now and then someone is tempted. A second pair of eyes catches the slip and discourages the temptation. The Mint takes the idea further: no note is signed until a threshold of guardians agree. Same principle, more robes.",
-      "Habits of a Good Clerk. Keep every receipt, dated and filed, for as long as the rules require. Write in ink and never rub out: if you err, strike a single line through the wrong figure so it can still be read, and write the right one beside it. Close the books on the same day each month. Lock the cash box, and keep the key and the box apart. And when someone says the numbers are probably fine, check them anyway. Probably is not a total."
+      "Habits of a Good Clerk. Keep every receipt, dated and filed, for as long as the rules require. Write in ink and never rub out: if you err, strike a single line through the wrong figure so it can still be read, and write the right one beside it. Close the books on the same day each month. Lock the cash box, and keep the key and the box apart. And when someone says the numbers are probably fine, check them anyway. Probably is not a total.",
+      "Closing the Year. Before locking the December ledger, walk the warehouse floor yourself. Count the sacks of flour, check the salt barrels, inspect the petty-cash tin and sign the page with your full name and date. Clean books outlive tidy desks, and an honest clerk sleeps sound even when auditors visit."
     ]
   },
   "merchantLetters": {
@@ -170,7 +242,30 @@
       "Dear Mr Crisp, your cardamom is perfectly safe. It is aboard the Gannet, which is becalmed off the southern capes with no wind at all. I cannot order the wind; I have tried. The captain reports that the crew are well and the hold smells wonderful. The crates will be at the Reef Docks the moment the sea allows. In the meantime, might your customers try ginger? Yours, serenely, Ottilie Vance, Vance & Daughters Shipping.",
       "Dear Mrs Vance, ginger! I have sold ginger to these people for eleven years. They know what ginger is. I now hear from the harbourmaster that the Gannet was sighted off Gullmoor last Tuesday, sailing briskly in the opposite direction. Becalmed, madam? Briskly? I enclose the harbourmaster's note. Please explain this, if you can, in words of one syllable. Yours, crossly, B. Crisp.",
       "Dear Mr Crisp, the Gannet was sailing the other way because a fishing boat had lost its nets and its rudder, and my captain towed it home, as every ship must. The crew of the Marlinspike send their thanks, and also a box of smoked mackerel, which I am forwarding to you. The cardamom lands on Thursday. I have knocked a tenth off the balance for your trouble. Yours, a little less serenely, O. Vance.",
-      "Dear Mrs Vance, the cardamom has landed, the chai is brewing and the mackerel was excellent. I withdraw the word briskly and every word after it. I paid the balance at the Mint Hall counter less your tenth, then added the tenth back again, because a ship that stops to help another is worth the full price. Next season I should like eighty crates. Please send them on a ship with a little less conscience and a little more wind. Yours, warmly, Bartholomew."
+      "Dear Mrs Vance, the cardamom has landed, the chai is brewing and the mackerel was excellent. I withdraw the word briskly and every word after it. I paid the balance at the Mint Hall counter less your tenth, then added the tenth back again, because a ship that stops to help another is worth the full price. Next season I should like eighty crates. Please send them on a ship with a little less conscience and a little more wind. Yours, warmly, Bartholomew.",
+      "Archivist's Postscript. The following autumn, all eighty crates of cardamom arrived two days early aboard the Gannet. Mr Crisp sent a tin of spiced tea to Office 3B, Mrs Vance returned two jars of preserved ginger, and the Marlinspike's crew joined them both on the quay with a fresh catch of mackerel."
+    ]
+  },
+  "cipherNotes": {
+    "title": "Clerks' Manual of Keys & Seals",
+    "author": "Mara Quell",
+    "pages": [
+      "What a Seal Proves. A signature does not prove who wrote a letter unless you already know their public key. Before trusting any signed note or receipt, compare the seal's keyset ID against the federation's published key list.",
+      "Spotting a Hollow Seal. Forgers rarely invent a brand-new stamp; they imitate one that almost passes at a glance. Look for a mismatched keyset prefix, a note serial already on the spent list, or an amount outside power-of-two denominations.",
+      "Why Threshold Shares Stay Separate. In Port Concord, four of five guardians must combine partial signatures to sign a rule change or withdrawal. Never store two shares on the same machine or mail two shares in the same pouch.",
+      "Rotating a Key. When a guardian steps down or suspects a leak, the council votes to rotate keys. A clean rotation issues a fresh keyset epoch so new notes move onto the healthy quorum while old valid notes remain redeemable.",
+      "The Clerk's Golden Rule. Hurry is the forger's best ally. When someone begs you to accept a note off-ledger “just until the Mint opens”, smile politely, offer them tea, and wait for verification."
+    ]
+  },
+  "portDirectory": {
+    "title": "Port Concord Trades & Shipping Directory",
+    "author": "Hector Lumley",
+    "pages": [
+      "Council Hill & Civic Quarter. City Hall (Council Chamber upstairs, Lost & Found at Front Desk, city records on the shelf). Mint Hall (Vault Gate east side, deposit counter inside, public viewing gallery Saturdays). Harbour Hospital (Signet Row corner).",
+      "Saltmarket & Seafront. Saltmarket Fish Hall (fresh mackerel, oysters, fishcakes). Keystone Electronics (hardware wallets and cold-storage keys). Harbour Exchange (live BTC/USD replay desk). Ferry Terminal (departures to Beach Town and the outer islets).",
+      "Low Tide & The Docks. Ravi Menon's Bakery (cardamom buns at 4 am). Reef Docks Company, Shed 7 (Foreman Duda, night watch). Vance & Daughters Shipping, Office 3B (sea freight & couriers). Gullmoor Salvage (coastal gear and curios).",
+      "Quiet Places & Culture. Harbour Chapel (candles & evening choir). Shri Ram Mandir (Signet Row & The Shallows, diyas and aarti). Tidewater Temple (meditation cushions & harbour bell). Pixel Pier Arcade (Academy drills & lantern workshops).",
+      "Daily Ferry Schedule. Ferries run continuously between the Saltmarket quay, Beach Town and the archipelago islands once unlocked. Keep a few eSats ready for harbour fares, and mind the seagulls on the pier."
     ]
   }
 }

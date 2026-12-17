@@ -148,5 +148,95 @@
     "title": "Jihadharini na Walinzi Bandia",
     "body": "Mtu aliyevaa kanzu ya kuazima amekuwa akijitolea “kuzidisha noti zako mara mbili” nje ya Mint Hall. Hakuna mlinzi atakayejitolea kamwe kuzidisha, kutunza au kuboresha pesa zako. Walinzi halisi huvaa beji yenye namba, hufanya kazi ndani ya Ukumbi na kamwe hawakuombi noti wala maneno ya akiba. Ofa ikionekana nzuri mno kuwa kweli, basi si kweli. Iripoti kaunta.",
     "from": "Usalama wa Mint Hall"
+  },
+  "ferryTimetable": {
+    "title": "Gati la Feri na Adabu ya Safari",
+    "body": "Feri husafiri mfululizo kati ya gati la Saltmarket, Beach Town na visiwa vilivyofunguliwa. Acha njia wazi wakati kamba zinafungwa, weka baiskeli vizuri, na usilishe shakwe kutoka sitaha ya juu.",
+    "from": "Ofisi ya Mkuu wa Bandari"
+  },
+  "lighthouseOpenDay": {
+    "title": "Siku ya Wazi Mnara wa Concord Point",
+    "body": "Panda ngazi zote mia moja na kumi na mbili Jumamosi hii kuanzia saa 4 asubuhi hadi saa 9 alasiri uone ghuba na Mwamba. Pip ataonyesha saa ya shaba, na biskuti za tangawizi zitakuwepo mlangoni.",
+    "from": "Walinzi wa Concord Point"
+  },
+  "saltmarketStalls": {
+    "title": "Mizani ya Soko na Bei za Haki",
+    "body": "Kila kibanda Saltmarket kionyeshe bei kwa sats waziwazi, kipime kwa mizani iliyokaguliwa na kipokee noti halali za Mint bila kuuliza jina la mnunuzi. Mizani yoyote ya udanganyifu iripotiwe mara moja.",
+    "from": "Ofisi ya Vipimo na Mizani"
+  },
+  "harbourChoir": {
+    "title": "Kwaya ya Alhamisi Harbour Chapel",
+    "body": "Kwaya ya Bandari hufanya mazoezi Alhamisi saa 12 jioni Harbour Chapel — kabla tu ya Baraza kuanza. Sauti zote zinakaribishwa, nyimbo zipo, na chai yenye viungo hutolewa baadaye.",
+    "from": "Kwaya ya Harbour Chapel"
+  },
+  "stormSandbags": {
+    "title": "Mifuko ya Mchanga kwa Bamvua",
+    "body": "Bamvua kubwa zinakutana na upepo mkali wa kusini-magharibi wiki hii. Mifuko ya mchanga imepangwa bure nyuma ya Banda 3 kwa wakazi wa Low Tide. Tafadhali rudisha mifuko isiyotumika ikiwa mikavu.",
+    "from": "Idara ya Kazi za Bandari"
+  },
+  "streetlampNotice": {
+    "title": "Usafi wa Taa za Barabara Council Hill",
+    "body": "Wawasha taa watasafisha taa na kukata tambi kando ya Council Hill na Signet Row Jumanne asubuhi kuanzia saa 2. Ngazi zitawekwa karibu na tao la Gate Tower; kuwa makini ukipita.",
+    "from": "Kikosi cha Taa za Umma"
+  },
+  "verifyInvoices": {
+    "title": "Hakiki Kila Noti Kabla ya Kutia Sahihi",
+    "body": "Makarani wanaolipa ankara wahakikishe Mint imekagua kila noti ya ecash inayoingia kabla ya kuandika imelipwa. Picha ya skrini au ahadi ya kulipa baadaye hailinganishi daftari la fedha.",
+    "from": "Ofisi ya Hesabu za Bandari"
+  },
+  "dispatchCutoff": {
+    "title": "Muda wa Mwisho wa Vifurushi vya Feri",
+    "body": "Vifurushi vya kwenda Beach Town na visiwa vifike meza ya barua kabla ya saa 10:30 jioni kamili. Funga madaftari kwa kitambaa kisichopitisha maji na usipakie samaki kando ya barua za kisheria.",
+    "from": "Vance & Daughters Usafirishaji"
+  },
+  "exchangeReminder": {
+    "title": "Kumbusho la Mazoezi Harbour Exchange",
+    "body": "Chati ya BTC/USD katika Harbour Exchange hurudia siku za soko za zamani kwa haraka. Makarani wapya wajaribu mbinu zao kwa sats za mazoezi kwanza na wasichezee fedha ya kodi.",
+    "from": "Meza ya Harbour Exchange"
+  },
+  "stationeryCupboard": {
+    "title": "Kanuni za Kabati la Vifaa",
+    "body": "Wino wa kijani ni kwa Wakaguzi wa Hesabu pekee; acheni kuutumia kwa orodha ya chakula. Yeyote aliyeazima kibano kizito cha shaba kutoka Meza 4 akirudishe kabla ya Ijumaa.",
+    "from": "Usimamizi wa Jengo, Ghorofa ya 2"
+  },
+  "roofTerraceGulls": {
+    "title": "Paa la Juu: Linda Chakula Chako",
+    "body": "Sehemu ya paa ghorofa ya 4 iko wazi kwa mapumziko ya chai na mandhari ya Reef Docks. Hata hivyo, shakwe wawili wakubwa wamejua kufungua masanduku ya karatasi. Funika chakula chako au ule ndani.",
+    "from": "Huduma za Jengo, Ghorofa ya 4"
+  },
+  "annualStocktake": {
+    "title": "Hesabu ya Kati ya Mwaka na Ulinganisho",
+    "body": "Idara zote zihesabu fedha ndogo, zilinganishe risiti za Mint Hall na daftari na kuwasilisha jumla zilizosainiwa kufikia Ijumaa adhuhuri. Usifiche pengo chini ya “mengineyo”.",
+    "from": "Euphemia Rook, Karani Mkuu"
+  },
+  "hardwareWalletDesk": {
+    "title": "Weka Akiba Kubwa Kwenye Funguo Zako",
+    "body": "Sarafu za mfukoni ni za mtaani na eSats ni za matumizi ya kila siku. Salio likikua, nunua pochi ya maunzi Keystone Electronics uhamishe akiba yako kwenye meza yako ya nyumbani.",
+    "from": "Walinzi wa Mint"
+  },
+  "esatsCapNote": {
+    "title": "Kiwango cha eSats na Fedha Zinazoshikiliwa",
+    "body": "Pochi ya kila siku ya eSats hushika hadi sats 5,000. Kiasi kinachozidi huhifadhiwa salama kaunta ya Mint Hall — fika muda wowote ukichukue au ukitume moja kwa moja kwa pochi ya maunzi.",
+    "from": "Huduma za Kaunta, Mint Hall"
+  },
+  "blindEnvelopeEtiquette": {
+    "title": "Sahihi Fiche: Tunza Siri za Kuficha",
+    "body": "Unapoweka sats, pochi yako hufunga kila noti ndani ya bahasha fiche ili walinzi wasaini bila kuona namba. Usishirikishe mtu siri zako za kuficha; ikifunguliwa noti hufanya kazi kila mahali kwa faragha.",
+    "from": "Dawati la Kriptografia la Mint"
+  },
+  "quorumReminder": {
+    "title": "Kanuni ya Kizingiti: Mkono Mmoja Hausaini",
+    "body": "Kila utoaji na badiliko la sheria linahitaji makubaliano ya kizingiti cha walinzi. Mtu akidai mlinzi mmoja aliidhinisha njia ya mkato peke yake, kataa na uripoti ndani ya Hall.",
+    "from": "Mlinzi Mkuu, Chumba cha Kusaini"
+  },
+  "backupWordsCheck": {
+    "title": "Kagua Maneno Yako Kumi na Mawili ya Akiba",
+    "body": "Kifaa chako kikipotea au kuanguka kutoka feri, maneno yako kumi na mawili ndiyo njia pekee ya kurejesha noti za ecash ambazo hazijatumika. Yaweke nje ya mtandao kwenye karatasi au chuma.",
+    "from": "Usalama wa Mint Hall"
+  },
+  "rotationDrill": {
+    "title": "Zoezi la Kubadilisha Seti ya Funguo",
+    "body": "Walinzi wataendesha jaribio la kawaida la kubadilisha seti ya funguo Jumapili hii usiku wa manane. Huduma itaendelea kuwa hewani na noti zote halali za awali zitaendelea kutumika kwa thamani kamili.",
+    "from": "Uendeshaji wa Shirikisho"
   }
 }

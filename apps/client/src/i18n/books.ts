@@ -5,13 +5,13 @@ import english from './books.en.json' with { type: 'json' };
 import { getLocale, onLocaleChange, type Locale } from './index.js';
 
 /** The primers on how a federation keeps money safe, which any shelf may hold. */
-export const PRIMER_IDS = ['generals', 'third', 'blind', 'twice', 'powers', 'keepers'] as const;
+export const PRIMER_IDS = ['generals', 'third', 'blind', 'twice', 'powers', 'keepers', 'gateways', 'backups'] as const;
 /** The books only a home keeps. */
-export const HOME_BOOK_IDS = ['harbourTales', 'gullSongs', 'saltKitchen', 'lighthouseKid', 'nightFerry'] as const;
+export const HOME_BOOK_IDS = ['harbourTales', 'gullSongs', 'saltKitchen', 'lighthouseKid', 'nightFerry', 'gullmoorGuide'] as const;
 /** The books City Hall keeps. */
-export const CIVIC_BOOK_IDS = ['charter', 'harbourHistory', 'councilMinutes'] as const;
+export const CIVIC_BOOK_IDS = ['charter', 'harbourHistory', 'councilMinutes', 'mintAudit', 'harbourByelaws'] as const;
 /** The books an office keeps. */
-export const OFFICE_BOOK_IDS = ['tideTables', 'ledgerCraft', 'merchantLetters'] as const;
+export const OFFICE_BOOK_IDS = ['tideTables', 'ledgerCraft', 'merchantLetters', 'cipherNotes', 'portDirectory'] as const;
 /** Every book a shelf can hold. */
 export const BOOK_IDS = [...PRIMER_IDS, ...HOME_BOOK_IDS, ...CIVIC_BOOK_IDS, ...OFFICE_BOOK_IDS] as const;
 /** A book on the shelves. */
@@ -37,17 +37,24 @@ export const BOOK_COLORS: Readonly<Record<BookId, string>> = {
   twice: '#a8823a',
   powers: '#5f8f4e',
   keepers: '#7a4a7e',
+  gateways: '#3c7fa6',
+  backups: '#6f5c43',
   harbourTales: '#c46a3c',
   gullSongs: '#6f9fbf',
   saltKitchen: '#d19a3e',
   lighthouseKid: '#d4584f',
   nightFerry: '#2f4566',
+  gullmoorGuide: '#4f8c76',
   charter: '#8a3b3b',
   harbourHistory: '#5d6f4a',
   councilMinutes: '#6b5a8e',
+  mintAudit: '#8f6b32',
+  harbourByelaws: '#5a4e7c',
   tideTables: '#2f7f86',
   ledgerCraft: '#4f5a3a',
   merchantLetters: '#9a6b47',
+  cipherNotes: '#3d5875',
+  portDirectory: '#9c5a4a',
 };
 
 const LOADERS: Readonly<Partial<Record<Locale, () => Promise<unknown>>>> = {

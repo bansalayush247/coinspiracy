@@ -465,6 +465,7 @@
           <article id="pick-book" class="pick-book" hidden>
             <p id="pick-by" class="modal-sub"></p>
             <div id="pick-paper" class="pick-paper"><p id="pick-page" class="pick-page" aria-live="polite"></p></div>
+            <div id="pick-dots" class="pick-dots" aria-hidden="true"></div>
             <div id="pick-turn" class="pick-turn">
               <button id="pick-prev" type="button" data-i18n="books.prev">Previous</button>
               <span id="pick-count" class="pick-count"></span>
@@ -476,6 +477,7 @@
           </div>
           <div id="pick-actions" class="pick-actions" hidden>
             <button id="pick-shelf" type="button" data-i18n="books.all" hidden>All books</button>
+            <span id="pick-keys" class="pick-keys" data-i18n="books.keys" hidden>← → turn pages · Esc close</span>
           </div>
         </section>
         <section id="wardrobe" class="panel modal wardrobe" role="dialog" aria-modal="true" aria-labelledby="wardrobe-title" tabindex="-1" hidden>
@@ -499,6 +501,7 @@
           </header>
           <div id="story-art" class="story-art"></div>
           <p id="story-text" class="story-text" aria-live="polite"></p>
+          <div id="story-book-dots" class="pick-dots story-dots" aria-hidden="true"></div>
           <div class="story-nav">
             <button id="story-back" type="button" data-i18n="common.back">Back</button>
             <span id="story-page" class="story-page"></span>

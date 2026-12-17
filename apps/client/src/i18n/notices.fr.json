@@ -148,5 +148,95 @@
     "title": "Attention aux faux gardiens",
     "body": "Quelqu’un en robe empruntée propose de « doubler tes billets » devant le Mint Hall. Aucun gardien ne proposera jamais de doubler, garder ou améliorer ton argent. Les vrais gardiens portent un badge numéroté, travaillent dans le Hall et ne te demandent jamais de billets ni de mots de récupération. Si une offre semble trop belle pour être vraie, c’est qu’elle l’est. Signale-la au comptoir.",
     "from": "Sécurité du Mint Hall"
+  },
+  "ferryTimetable": {
+    "title": "Embarcadère du ferry et bonnes manières",
+    "body": "Les ferries circulent sans arrêt entre le quai de Saltmarket, Beach Town et les îles ouvertes. Laisse les passerelles libres lors des manœuvres, attache ton vélo et ne nourris pas les mouettes depuis le pont supérieur.",
+    "from": "Capitainerie du Port"
+  },
+  "lighthouseOpenDay": {
+    "title": "Portes ouvertes au phare de Concord Point",
+    "body": "Gravis les cent douze marches ce samedi de 10 h à 15 h pour admirer la baie et le Récif. L’aide-gardienne Pip montrera le mécanisme en laiton, et des biscuits au gingembre tout chauds t’attendront à la porte.",
+    "from": "Gardiens de Concord Point"
+  },
+  "saltmarketStalls": {
+    "title": "Balances du marché et prix honnêtes",
+    "body": "Chaque étal de Saltmarket doit afficher ses prix en sats, peser sur des balances contrôlées et accepter les billets valides de la Monnaie sans demander le nom du client. Toute balance truquée sera signalée.",
+    "from": "Bureau des Poids et Mesures"
+  },
+  "harbourChoir": {
+    "title": "Chorale du jeudi à Harbour Chapel",
+    "body": "La chorale du port répète le jeudi à 18 h à Harbour Chapel, juste avant le Conseil pour que personne n’arrive enroué. Toutes les voix sont bienvenues, partitions fournies, et chai épicé servi ensuite.",
+    "from": "Chorale de Harbour Chapel"
+  },
+  "stormSandbags": {
+    "title": "Sacs de sable pour les grandes marées",
+    "body": "Les vives-eaux coïncident cette semaine avec un fort vent du sud-ouest. Des sacs de sable sont offerts derrière le Hangar 3 pour les habitants de Low Tide. Merci de rendre secs les sacs non utilisés.",
+    "from": "Travaux du Port"
+  },
+  "streetlampNotice": {
+    "title": "Entretien des réverbères à Council Hill",
+    "body": "Les allumeurs poliront les lanternes et tailleront les mèches sur Council Hill et Signet Row mardi dès 8 h. Des échelles seront posées près de l’arche de la Gate Tower ; attention à la suie.",
+    "from": "Équipe d’Éclairage Public"
+  },
+  "verifyInvoices": {
+    "title": "Vérifiez chaque billet avant signature",
+    "body": "Les commis réglant des factures doivent faire vérifier chaque billet ecash entrant par la Monnaie avant de clôturer la note. Une capture d’écran ou une promesse orale ne solde jamais le livre de caisse.",
+    "from": "Bureau des Comptes du Port"
+  },
+  "dispatchCutoff": {
+    "title": "Heure limite d’envoi par le ferry",
+    "body": "Les colis pour Beach Town et les îlots doivent arriver à la table du courrier avant 16 h 30. Enveloppez les registres dans de la toile cirée et ne placez jamais de hareng fumé près des actes juridiques.",
+    "from": "Vance & Daughters Expéditions"
+  },
+  "exchangeReminder": {
+    "title": "Note pratique sur Harbour Exchange",
+    "body": "Le graphique BTC/USD de Harbour Exchange rejoue vite des journées réelles passées. Testez d’abord vos idées avec des sats factices et ne misez jamais l’argent du loyer sur la prochaine bougie.",
+    "from": "Comptoir de Harbour Exchange"
+  },
+  "stationeryCupboard": {
+    "title": "Règles de l’armoire à fournitures",
+    "body": "L’encre verte est réservée aux auditeurs ; cessez de l’utiliser pour commander le déjeuner. Celui qui a emprunté l’agrafeuse en laiton du bureau 4 est prié de la rendre avant vendredi.",
+    "from": "Gestion de l’immeuble, 2e étage"
+  },
+  "roofTerraceGulls": {
+    "title": "Terrasse : surveillez votre repas",
+    "body": "La terrasse du 4e étage est ouverte pour la pause thé avec vue sur les Reef Docks. Attention : deux gros goélands savent ouvrir les boîtes en carton. Lestez le couvercle ou mangez à l’intérieur.",
+    "from": "Services généraux, 4e étage"
+  },
+  "annualStocktake": {
+    "title": "Inventaire semestriel et rapprochement",
+    "body": "Chaque service doit compter sa petite caisse, comparer les reçus du Mint Hall au registre et remettre les totaux signés avant vendredi midi. Ne cachez jamais un écart sous « divers ».",
+    "from": "Euphemia Rook, cheffe de bureau"
+  },
+  "hardwareWalletDesk": {
+    "title": "Gardez vos grosses économies sous vos clés",
+    "body": "Les pièces en poche servent dans la rue et les eSats au quotidien. Quand ton solde grandit, achète un portefeuille matériel chez Keystone Electronics et mets ton épargne à l’abri chez toi.",
+    "from": "Gardiens de la Monnaie"
+  },
+  "esatsCapNote": {
+    "title": "Plafond eSats et sommes gardées à la Monnaie",
+    "body": "Ton portefeuille eSats quotidien contient jusqu’à 5 000 sats pour payer vite. Tout surplus attend en sécurité au guichet du Mint Hall : viens le retirer dès que tu as de la place ou vers ta clé matérielle.",
+    "from": "Guichet du Mint Hall"
+  },
+  "blindEnvelopeEtiquette": {
+    "title": "Signatures aveugles : gardez le masque secret",
+    "body": "Lors d’un dépôt, ton portefeuille scelle chaque billet dans une enveloppe aveugle pour que les gardiens signent sans voir le numéro. Ne partage jamais tes facteurs d’aveuglement.",
+    "from": "Bureau Cryptographie du Mint"
+  },
+  "quorumReminder": {
+    "title": "Règle du seuil : aucune main ne signe seule",
+    "body": "Tout retrait et changement de règle exige l’accord d’un quorum de gardiens. Si quelqu’un prétend qu’un seul gardien a validé un raccourci d’urgence, considère cela comme faux et signale-le.",
+    "from": "Gardien principal, Salle des Signatures"
+  },
+  "backupWordsCheck": {
+    "title": "Vérifiez vos douze mots de sauvegarde",
+    "body": "Si ton appareil tombe du ferry ou se perd, tes douze mots restent le seul moyen de récupérer les billets ecash non dépensés. Garde-les hors ligne sur papier ou acier, jamais dans un message en ligne.",
+    "from": "Sécurité du Mint Hall"
+  },
+  "rotationDrill": {
+    "title": "Exercice prévu de rotation de clés",
+    "body": "Les gardiens mèneront un test de rotation de jeu de clés ce dimanche à minuit. Le service reste ouvert pendant l’opération et tous les billets valides précédents restent échangeables à pleine valeur.",
+    "from": "Opérations de la Fédération"
   }
 }

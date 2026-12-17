@@ -148,5 +148,95 @@
     "title": "Ku Yi Hattara da Masu Gadin Bogi",
     "body": "Wani sanye da aron riga yana tayin “ninka takardunka sau biyu” a wajen Mint Hall. Babu mai gadi da zai taɓa tayin ninkawa, kula da ko inganta kuɗinka. Masu gadi na gaske suna sa alama mai lamba, suna aiki a cikin Zauren, kuma ba sa taɓa neman ka ba su takardu ko kalmomin ajiya. Idan tayi ya yi kyau fiye da gaskiya, to ba gaskiya ba ne. Ka kai rahoto a kanta.",
     "from": "Tsaron Mint Hall"
+  },
+  "ferryTimetable": {
+    "title": "Gaɓar Jirgin Ruwa da Dokokin Tafiya",
+    "body": "Jiragen ruwa suna tafiya akai-akai tsakanin Saltmarket, Beach Town da tsibirai. A bar hanyoyi a buɗe lokacin ɗaure igiya, a ajiye kekuna a tsari, kuma kada a ba gulls abinci daga saman bene.",
+    "from": "Ofishin Shugaban Tasha"
+  },
+  "lighthouseOpenDay": {
+    "title": "Ranar Buɗe Hasumiyar Concord Point",
+    "body": "Hau matakai ɗari da goma sha biyu wannan Asabar daga 10 na safe zuwa 3 na rana don ganin mashigar ruwa. Pip za ta nuna agogon tagulla, kuma za a raba biskit na citta mai ɗumi a ƙofa.",
+    "from": "Masu Kula da Concord Point"
+  },
+  "saltmarketStalls": {
+    "title": "Ma’aunan Kasuwa da Farashi Masu Adalci",
+    "body": "Kowace rumfa a Saltmarket ta nuna farashi a fili da sats, ta auna da ma’auni mai gaskiya kuma ta karɓi takardun Mint ba tare da tambayar sunan mai saye ba. A kai rahoton duk ma’aunin zamba.",
+    "from": "Ofishin Ma’auni da Nauyi"
+  },
+  "harbourChoir": {
+    "title": "Mawaƙan Alhamis a Harbour Chapel",
+    "body": "Ƙungiyar Mawaƙan Tasha tana atisaye kowace Alhamis ƙarfe 6 na yamma a Harbour Chapel — kafin zaman Majalisa. Kowa yana da maraba, da takardun waƙa da shayin chai mai ƙamshi bayan taron.",
+    "from": "Mawaƙan Harbour Chapel"
+  },
+  "stormSandbags": {
+    "title": "Buhunan Yashi Don Babban Ruwa",
+    "body": "Babban ruwan teku ya haɗu da iskar kudu maso yamma wannan mako. An ajiye buhunan yashi kyauta bayan Rumfa 3 don mazauna Low Tide. A mayar da waɗanda ba a yi amfani da su ba a bushe.",
+    "from": "Sashen Ayyukan Tasha"
+  },
+  "streetlampNotice": {
+    "title": "Gyaran Fitilun Titi a Council Hill",
+    "body": "Masu kula da fitilu za su goge gilashi su gyara lagwani a Council Hill da Signet Row ranar Talata da ƙarfe 8 na safe. Za a kafa tsani kusa da Gate Tower; a yi hankali wurin wucewa.",
+    "from": "Tawagar Hasken Jama’a"
+  },
+  "verifyInvoices": {
+    "title": "Tantance Kowane Takarda Kafin Sa Hannu",
+    "body": "Magatakardu masu biyan lissafi su bar Mint ya tantance kowace takardar ecash kafin a rubuta an biya. Hoton allo ko alƙawarin biya bayan cin abinci ba ya daidaita littafin kuɗi.",
+    "from": "Ofishin Lissafin Tasha"
+  },
+  "dispatchCutoff": {
+    "title": "Lokacin Rufe Aikewa ta Jirgin Ruwa",
+    "body": "Kayan da za a aika Beach Town da tsibirai su iso teburin saƙo kafin 4:30 na yamma. A nannade littattafai a kyallen hana ruwa kuma kada a haɗa kifi mai hayaƙi da wasiƙun shari’a.",
+    "from": "Vance & Daughters Aikewa"
+  },
+  "exchangeReminder": {
+    "title": "Tunatarwa Game da Harbour Exchange",
+    "body": "Jadawalin BTC/USD a Harbour Exchange yana maimaita farashin tarihi da sauri. Sabbin ma’aikata su fara gwaji da sats na wasa kuma kada su sanya kuɗin haya a kan hasashen gaba.",
+    "from": "Teburin Harbour Exchange"
+  },
+  "stationeryCupboard": {
+    "title": "Dokokin Ma’ajiyar Kayan Rubutu",
+    "body": "Koren tawada na Masu Binciken Lissafi ne kaɗai; a daina amfani da shi wajen odar abinci. Duk wanda ya ari babbar na’urar haɗa takardu daga Tebur 4 ya mayar da ita kafin Juma’a.",
+    "from": "Gudanarwar Ofis, Hawa na 2"
+  },
+  "roofTerraceGulls": {
+    "title": "Saman Bene: Kula da Abincinka",
+    "body": "Saman bene na 4 yana buɗe don shan shayi tare da kyakkyawan kallo zuwa Reef Docks. Amma manyan gulls biyu sun koyi buɗe akwatin abinci. A dora kofi a kan murfi ko a ci a ciki.",
+    "from": "Kulawa, Hawa na 4"
+  },
+  "annualStocktake": {
+    "title": "Ƙidayar Kayan Tsakiyar Shekara",
+    "body": "Dukan sassa su ƙirga ƙaramin kuɗi, su daidaita rasidin ajiyar Mint Hall da littafi su mika jimilla mai sa hannu kafin tsakar ranar Juma’a. Kada a ɓoye giɓi ƙarƙashin “daban-daban”.",
+    "from": "Euphemia Rook, Babbar Magatakarda"
+  },
+  "hardwareWalletDesk": {
+    "title": "Ajiye Babban Tsimi a Maɓallanka",
+    "body": "Kuɗin aljihu na titi ne, eSats kuma na kashewar yau da kullum. Idan kuɗinka suka ƙaru, sayi hardware wallet a Keystone Electronics ka mayar da ajiya a teburin gidanka.",
+    "from": "Masu Gadin Mint"
+  },
+  "esatsCapNote": {
+    "title": "Yadda Iyakar eSats da Ajiyar Mint Ke Aiki",
+    "body": "Jakar eSats ta yau da kullum tana riƙe har sats 5,000. Duk abin da ya wuce haka yana jiranka lafiya a kantar Mint Hall — ka karɓa duk lokacin da akwai gurbi ko ka tura zuwa hardware wallet.",
+    "from": "Kantar Mint Hall"
+  },
+  "blindEnvelopeEtiquette": {
+    "title": "Sa Hannu a Makance: Kare Sirrinka",
+    "body": "Lokacin ajiye sats, jakarka tana rufe kowace takarda cikin ambulan mai ɓoyewa don masu gadi su sa hannu ba tare da ganin lamba ba. Kada ka raba sirrikan ɓoyewarka da kowa.",
+    "from": "Teburin Sirrin Mint"
+  },
+  "quorumReminder": {
+    "title": "Dokar Iyaka: Hannu Ɗaya Ba Ya Sa Hannu",
+    "body": "Kowane cire kuɗi da gyaran doka na buƙatar yarjejeniyar iyaka ta masu gadi. Idan wani ya ce mai gadi guda ya yarda shi kaɗai, ƙarya ce kuma a kai rahoto cikin zaure.",
+    "from": "Babban Mai Gadi, Ɗakin Sa Hannu"
+  },
+  "backupWordsCheck": {
+    "title": "Duba Kalmominka Goma Sha Biyu na Ajiya",
+    "body": "Idan na’urarka ta ɓace ko ta faɗi teku, kalmominka goma sha biyu ne kaɗai za su dawo da takardun ecash da ba a kashe ba. Ajiye su a takarda ko ƙarfe, ba a intanet ko saƙon waya ba.",
+    "from": "Tsaron Mint Hall"
+  },
+  "rotationDrill": {
+    "title": "Gwajin Sauya Saitin Maɓallai",
+    "body": "Masu gadi za su gudanar da gwajin sauya saitin maɓallai wannan Lahadi da tsakar dare. Ayyuka za su ci gaba ba tare da tsayawa ba, kuma dukan tsoffin takardu nagari za su ci gaba da aiki.",
+    "from": "Ayyukan Tarayya"
   }
 }

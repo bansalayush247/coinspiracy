@@ -178,5 +178,113 @@
     "title": "Beware of Fake Guardians",
     "body": "Someone in a borrowed robe has been offering to “double your notes” outside the Mint Hall. No guardian will ever offer to double, mind or upgrade your money. Real guardians wear a numbered badge, work inside the Hall and never ask you to hand over notes or backup words. If an offer sounds too good to be true, it is. Report it at the counter.",
     "from": "Mint Hall Security"
+  },
+  "ferryTimetable": {
+    "board": "cityHall",
+    "title": "Ferry Pier & Harbour Etiquette",
+    "body": "Ferries sail continuously between Saltmarket Quay, Beach Town and unlocked islands across the bay. Keep gangways clear while lines are cast, stow bicycles neatly, and please do not feed gulls from the upper deck—they follow the ship all the way to the Shallows.",
+    "from": "Harbourmaster’s Office"
+  },
+  "lighthouseOpenDay": {
+    "board": "cityHall",
+    "title": "Open Day at Concord Point Lighthouse",
+    "body": "Climb all one hundred and twelve steps this Saturday between 10 am and 3 pm for a clear view of the bay and the Reef. Assistant Keeper Pip will demonstrate the brass clockwork, and warm ginger biscuits will be waiting at the cottage door.",
+    "from": "Concord Point Keepers"
+  },
+  "saltmarketStalls": {
+    "board": "cityHall",
+    "title": "Market Scales & Fair Prices",
+    "body": "Every stall in Saltmarket must display prices openly in sats, weigh goods on inspected scales and accept valid Mint notes without asking a buyer’s name. Any crooked scale reported before noon will earn a prompt visit from the Clerk of Weights.",
+    "from": "Weights & Measures Office"
+  },
+  "harbourChoir": {
+    "board": "cityHall",
+    "title": "Thursday Choir at Harbour Chapel",
+    "body": "The Harbour Choir rehearses Thursdays at 6 pm in Harbour Chapel—right before Council sits, so councillors have no excuse to arrive hoarse. All voices welcome, sheet music provided, and spiced chai poured in the vestry afterwards.",
+    "from": "Harbour Chapel Choir"
+  },
+  "stormSandbags": {
+    "board": "cityHall",
+    "title": "Spring Tide Sandbags Available",
+    "body": "High spring tides coincide with fresh south-westerlies this week. Sandbags are stacked free of charge behind Shed 3 for Low Tide residents and basement shops. Please return unused bags dry so we can stack them for autumn.",
+    "from": "Harbour Works Department"
+  },
+  "streetlampNotice": {
+    "board": "cityHall",
+    "title": "Streetlamp Cleaning on Council Hill",
+    "body": "The lamp-lighters will polish lanterns and trim wicks along Council Hill and Signet Row on Tuesday morning from 8 am. Ladders will be placed near the Gate Tower arch; please mind your step and watch for falling soot.",
+    "from": "Public Lighting Crew"
+  },
+  "verifyInvoices": {
+    "board": "office",
+    "title": "Verify Every Note Before Signing Off",
+    "body": "Clerks settling supplier bills must let the Mint verify every incoming ecash note before marking an invoice paid. A screenshot, a handwritten serial or a promise to “settle after lunch” does not balance the cash book.",
+    "from": "Harbour Accounts Office"
+  },
+  "dispatchCutoff": {
+    "board": "office",
+    "title": "Daily Ferry Dispatch Cutoff",
+    "body": "Parcels bound for Beach Town and the outer islets must reach the mail table by 4:30 pm sharp. Wrap ledgers in oiled cloth, mark fragile bottles clearly, and never pack smoked herring next to outgoing legal correspondence.",
+    "from": "Vance & Daughters Dispatch"
+  },
+  "exchangeReminder": {
+    "board": "office",
+    "title": "Harbour Exchange Practice Note",
+    "body": "The BTC/USD chart at the Harbour Exchange replays historical market days quickly. New clerks are reminded to test strategies with paper sats first—and never stake rent money on where the next candle goes.",
+    "from": "Harbour Exchange Desk"
+  },
+  "stationeryCupboard": {
+    "board": "office",
+    "title": "Stationery Cupboard Etiquette",
+    "body": "Green ink is reserved strictly for Auditors; please stop using it on lunch orders. Whoever borrowed the heavy brass stapler from Desk 4 is asked to return it before Friday’s filing, no questions asked.",
+    "from": "Office Management, 2nd Floor"
+  },
+  "roofTerraceGulls": {
+    "board": "office",
+    "title": "Roof Terrace: Mind Your Lunch",
+    "body": "The 4th-floor terrace is open for tea breaks, with a fine view of the Reef Docks. However, two large herring gulls have learned to open cardboard lunch boxes. Keep lids weighted down with a mug or eat indoors.",
+    "from": "Facilities, 4th Floor"
+  },
+  "annualStocktake": {
+    "board": "office",
+    "title": "Mid-Year Stocktake & Reconciliation",
+    "body": "All departments must count petty cash, match Mint Hall deposit slips against the ledger and submit signed totals by Friday noon. Unexplained gaps must be investigated—never tucked into “sundries”.",
+    "from": "Euphemia Rook, Chief Clerk"
+  },
+  "hardwareWalletDesk": {
+    "board": "mintHall",
+    "title": "Keep Big Savings on Your Own Keys",
+    "body": "Pocket coins are for street stalls and eSats are for daily spending. Once your balance grows, pick up a hardware wallet at Keystone Electronics in Saltmarket and move long-term savings onto keys only you hold at your home desk.",
+    "from": "Guardians of the Mint"
+  },
+  "esatsCapNote": {
+    "board": "mintHall",
+    "title": "How the eSats Cap & Held Coins Work",
+    "body": "Everyday eSats wallets hold up to 5,000 sats for quick spending. Any payout past that cap is held safely for you at the Mint counter—drop by anytime to collect it as your wallet has room or send it straight to your hardware wallet.",
+    "from": "Counter Services, Mint Hall"
+  },
+  "blindEnvelopeEtiquette": {
+    "board": "mintHall",
+    "title": "Blind Signatures: Keep Your Blinds Secret",
+    "body": "When depositing sats, your wallet seals each note inside a cryptographic blind so guardians sign without seeing the serial. Never share your blinding secrets; once unblinded, the note works anywhere in Port Concord privately.",
+    "from": "Mint Cryptography Desk"
+  },
+  "quorumReminder": {
+    "board": "mintHall",
+    "title": "Threshold Rule: No Single Hand Signs",
+    "body": "Every withdrawal and rule change requires a quorum of guardians to agree together. If any person claims a single guardian approved an emergency shortcut alone, treat it as forged and report it inside the Hall.",
+    "from": "Senior Guardian, Signing Room"
+  },
+  "backupWordsCheck": {
+    "board": "mintHall",
+    "title": "Check Your Twelve Backup Words",
+    "body": "If your device is lost or dropped off the ferry, your twelve backup words are the only way to recover unspent ecash notes from the Mint. Keep them offline on paper or steel—never in a cloud note or chat message.",
+    "from": "Mint Hall Security"
+  },
+  "rotationDrill": {
+    "board": "mintHall",
+    "title": "Scheduled Keyset Rotation Drill",
+    "body": "Guardians will run a routine keyset rotation test this Sunday at midnight. Service stays online throughout, and all valid notes from previous epochs remain redeemable at full value at the counter and shops.",
+    "from": "Federation Operations"
   }
 }
