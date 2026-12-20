@@ -1,5 +1,5 @@
 import { audio } from '../audio/engine.js';
-import { BOOK_COLORS, bookText, loadBooks, type BookId } from '../i18n/books.js';
+import { BOOK_COLORS, bookText, loadBooks, pageHeaded, type BookId } from '../i18n/books.js';
 import { t, tn } from '../i18n/index.js';
 import { loadNotices, noticeText } from '../i18n/notices.js';
 import { el, h } from './dom.js';
@@ -31,6 +31,7 @@ interface Readable {
   readonly kind?: 'book' | 'note';
   readonly color?: string;
   readonly onPage?: (page: number, total: number) => void;
+  readonly headed?: (page: number) => boolean;
 }
 
 const QUEST_COLOR = '#ffd27a';
@@ -57,7 +58,7 @@ function saveReadBooks(ids: ReadonlySet<string>): void {
   }
 }
 
-function renderFormattedPage(target: HTMLElement, text: string): void {
+function renderFormattedPage(target: HTMLElement, text: string, headed: boolean): void {
   if (text.includes(' / ')) {
     const parts = text.split(' / ');
     const first = parts[0] ?? '';
@@ -74,7 +75,7 @@ function renderFormattedPage(target: HTMLElement, text: string): void {
     target.replaceChildren(...nodes);
     return;
   }
-  const lead = /^([^.।!?\n]{2,56}[.:।])\s+([\s\S]{30,})$/.exec(text);
+  const lead = headed ? /^([^.।!?\n]{2,80}[.।])\s+([\s\S]{30,})$/.exec(text) : null;
   if (lead !== null) {
     target.replaceChildren(h('span', 'pick-lead', lead[1] ?? ''), h('span', 'pick-space', ' '), h('span', 'pick-prose', lead[2] ?? ''));
     return;
@@ -205,6 +206,7 @@ export class PickPanel {
                 pages: b.pages,
                 kind: 'book',
                 color: BOOK_COLORS[id],
+                headed: (page) => pageHeaded(id, page),
                 onPage: (page, total) => {
                   if (page >= total - 1 && !this.#readBooks.has(id)) {
                     this.#readBooks.add(id);
@@ -388,7 +390,7 @@ export class PickPanel {
     this.#by.textContent = words.by;
     this.#by.hidden = words.by === '';
     const pageText = words.pages[r.page] ?? '';
-    renderFormattedPage(this.#page, pageText);
+    renderFormattedPage(this.#page, pageText, words.headed?.(r.page) ?? false);
     const total = words.pages.length;
     words.onPage?.(r.page, total);
     this.#count.textContent = t('books.page', { n: String(r.page + 1), total: String(total) });

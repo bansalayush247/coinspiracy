@@ -95,5 +95,18 @@ describe('the pick window', () => {
     noteBtn?.click();
     expect(at('pick-paper').classList.contains('is-note')).toBe(true);
     expect(at('pick-dots').hidden).toBe(true);
+    expect(document.querySelector('#pick-page .pick-lead')).toBeNull();
+  });
+
+  it('heads a chapter with its name, and leaves a primer’s first sentence as prose', async () => {
+    const panel = new PickPanel();
+    await panel.openShelf(['nightFerry', 'generals']);
+    document.querySelector<HTMLButtonElement>('#pick-list .pick-option')?.click();
+    expect(document.querySelector('#pick-page .pick-lead')?.textContent).toBe('Chapter One.');
+    at('pick-shelf').click();
+    await Promise.resolve();
+    document.querySelectorAll<HTMLButtonElement>('#pick-list .pick-option')[1]?.click();
+    expect(document.querySelector('#pick-page .pick-lead')).toBeNull();
+    expect(at('pick-page').textContent).toContain('Picture a ring of generals');
   });
 });

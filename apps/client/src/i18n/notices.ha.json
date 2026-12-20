@@ -101,7 +101,7 @@
   },
   "signingRota": {
     "title": "Jadawalin Masu Gadi: Aikin Sa Hannu",
-    "body": "Teburin sa hannu a wannan mako: Litinin da Talata, Masu Gadi Ada da Bram; Laraba da Alhamis, Chen da Dela; Juma’a, kowa da kowa don binciken wata-wata. Teburin yana sa ido ne; ba ya yanke hukunci. Kowace takarda tana buƙatar masu gadi da suka kai iyaka su amince. Za ka musanya aiki? Rubuta a wannan takarda. Kada ka taɓa sa hannu a madadin wani.",
+    "body": "Teburin sa hannu a wannan mako: Litinin da Talata, Masu Gadi Ivy da Bram; Laraba da Alhamis, Chen da Dela; Juma’a, Mai Gadi Rosa, da kowa don binciken wata-wata. Teburin yana sa ido; ba ya yanke hukunci. Kowace takarda tana buƙatar iyakar masu gadi su amince. Canza lokaci? Rubuta a nan. Kada ka sa hannu a madadin wani.",
     "from": "Babban Mai Gadi, Ɗakin Sa Hannu"
   },
   "neverShareKeys": {
@@ -130,8 +130,8 @@
     "from": "Tsaron Mint Hall"
   },
   "newGuardians": {
-    "title": "Barka da Zuwa, Sababbin Masu Gadi!",
-    "body": "Ku yi maraba da Masu Gadi Rosa, Kwame da Tobiah, da aka rantsar ranar Asabar a gaban majalisa da jama’a masu mutunci. Kowannensu na riƙe da kason maɓalli, kuma babu wanda zai iya sa hannu shi kaɗai. Rantsuwarsu, kamar kullum: sa sabar ta ci gaba da aiki, duba kowace shawara, ƙi sa hannu a abin da ba za ka iya tantancewa ba. An raba kek. Tsuntsun teku ɗaya ya halarta, aka fitar da shi da ladabi.",
+    "title": "Barka da Zuwa, Mai Gadi Rosa!",
+    "body": "Ku yi maraba da Mai Gadi Rosa, da aka rantsar Asabar a gaban majalisa da jama’a masu mutunci. Ta maye gurbin Mai Gadi Tobiah, wanda ya yi ritaya don kiwon zuma; an daina amfani da kason maɓallinsa a daren. Rantsuwarta, kamar kullum: sa sabar ta yi aiki, duba kowace shawara, ƙi sa hannu a abin da ba za ki iya tantancewa ba. An raba kek. Tsuntsun teku ɗaya ya halarta aka fitar da shi da ladabi.",
     "from": "Tarayyar Port Concord"
   },
   "federationThanks": {
@@ -150,8 +150,8 @@
     "from": "Tsaron Mint Hall"
   },
   "ferryTimetable": {
-    "title": "Gaɓar Jirgin Ruwa da Dokokin Tafiya",
-    "body": "Jiragen ruwa suna tafiya akai-akai tsakanin Saltmarket, Beach Town da tsibirai. A bar hanyoyi a buɗe lokacin ɗaure igiya, a ajiye kekuna a tsari, kuma kada a ba gulls abinci daga saman bene.",
+    "title": "Ladabi a Gaɓar Jirgi",
+    "body": "Jirgin Beach Town yana tashi duk lokacin da yake gaɓa, kuma kwale-kwalen tsibiran nesa suna ɗaukar masu gadi da Academy ta horar. Bar hanyar shiga a buɗe yayin cire igiya, ajiye keke a jikin shinge, kuma kada ka ba tsuntsayen teku abinci daga saman bene. Za su bi ka har ƙetare, su kuma kawo abokai.",
     "from": "Ofishin Shugaban Tasha"
   },
   "lighthouseOpenDay": {
@@ -161,12 +161,12 @@
   },
   "saltmarketStalls": {
     "title": "Ma’aunan Kasuwa da Farashi Masu Adalci",
-    "body": "Kowace rumfa a Saltmarket ta nuna farashi a fili da sats, ta auna da ma’auni mai gaskiya kuma ta karɓi takardun Mint ba tare da tambayar sunan mai saye ba. A kai rahoton duk ma’aunin zamba.",
+    "body": "Kowace rumfa a Saltmarket ta nuna farashi a sats, ta auna a sikeli da birni ya duba, ta kuma karɓi takardun Mint nagari ba tare da tambayar sunan mai saye ba. Ka kai rahoton karkataccen sikeli kafin rana, kuma Magatakardar Ma’auni za ta zo da yammacin ranar, da nata sikeli da fuska mai tsanani.",
     "from": "Ofishin Ma’auni da Nauyi"
   },
   "harbourChoir": {
     "title": "Mawaƙan Alhamis a Harbour Chapel",
-    "body": "Ƙungiyar Mawaƙan Tasha tana atisaye kowace Alhamis ƙarfe 6 na yamma a Harbour Chapel — kafin zaman Majalisa. Kowa yana da maraba, da takardun waƙa da shayin chai mai ƙamshi bayan taron.",
+    "body": "Ƙungiyar Mawaƙan Tasha tana atisaye Alhamis ƙarfe 6 na yamma a Harbour Chapel, awa ɗaya kafin zaman majalisa, don kada ɗan majalisa ya iso da murya a ɗame. Kowace murya tana da maraba, da takardun waƙa da shayin chai a ɗakin kaya bayan taron. Ana neman masu muryar tenor sosai. Muna da ɗaya, kuma ya gaji.",
     "from": "Mawaƙan Harbour Chapel"
   },
   "stormSandbags": {
@@ -191,7 +191,7 @@
   },
   "exchangeReminder": {
     "title": "Tunatarwa Game da Harbour Exchange",
-    "body": "Jadawalin BTC/USD a Harbour Exchange yana maimaita farashin tarihi da sauri. Sabbin ma’aikata su fara gwaji da sats na wasa kuma kada su sanya kuɗin haya a kan hasashen gaba.",
+    "body": "Jadawalin Harbour Exchange yana maimaita tsoffin ranakun kasuwar bitcoin, da sauri. Ana tunatar da sabbin magatakarda su yi atisaye da sats na takarda da farko, kuma kada su saka kuɗin haya a inda kyandir na gaba zai nufa. Jadawalin ya ga komai a baya. Kai ba ka gani ba.",
     "from": "Teburin Harbour Exchange"
   },
   "stationeryCupboard": {
@@ -206,37 +206,37 @@
   },
   "annualStocktake": {
     "title": "Ƙidayar Kayan Tsakiyar Shekara",
-    "body": "Dukan sassa su ƙirga ƙaramin kuɗi, su daidaita rasidin ajiyar Mint Hall da littafi su mika jimilla mai sa hannu kafin tsakar ranar Juma’a. Kada a ɓoye giɓi ƙarƙashin “daban-daban”.",
+    "body": "Dukan sassa su ƙirga ƙaramin kuɗi, su daidaita rasidin Mint Hall da littafi, su miƙa jimilla mai sa hannu kafin tsakar ranar Juma’a. Giɓin da ba za a iya bayyanawa ba dole a bincike shi, kada a ɓoye ƙarƙashin “daban-daban”. Mrs Rook za ta sani. Mrs Rook kullum tana sani.",
     "from": "Euphemia Rook, Babbar Magatakarda"
   },
   "hardwareWalletDesk": {
     "title": "Ajiye Babban Tsimi a Maɓallanka",
-    "body": "Kuɗin aljihu na titi ne, eSats kuma na kashewar yau da kullum. Idan kuɗinka suka ƙaru, sayi hardware wallet a Keystone Electronics ka mayar da ajiya a teburin gidanka.",
+    "body": "Kuɗin aljihu na titi ne, eSats kuma na kashewar yau da kullum, har sats 5,000. Ga abin da ya wuce haka, sayi hardware wallet a Keystone Electronics a Saltmarket ka mayar da ajiyarka a teburin gidanka. Ajiyar kan maɓallan da kai kaɗai ke riƙe ba ta dogara da kowa ba, har da mu.",
     "from": "Masu Gadin Mint"
   },
   "esatsCapNote": {
-    "title": "Yadda Iyakar eSats da Ajiyar Mint Ke Aiki",
-    "body": "Jakar eSats ta yau da kullum tana riƙe har sats 5,000. Duk abin da ya wuce haka yana jiranka lafiya a kantar Mint Hall — ka karɓa duk lokacin da akwai gurbi ko ka tura zuwa hardware wallet.",
+    "title": "Idan eSats Ya Cika",
+    "body": "eSats yana ɗaukar har sats 5,000 na kuɗin kashewa. Duk abin da aka biya ka ya wuce haka ana ajiye maka a nan Mint, lafiya kuma ƙirgagge. Karɓa a kanta yayin da walat ɗinka ya sami sarari, ko idan kana da hardware wallet, aika duka kai tsaye can.",
     "from": "Kantar Mint Hall"
   },
   "blindEnvelopeEtiquette": {
-    "title": "Sa Hannu a Makance: Kare Sirrinka",
-    "body": "Lokacin ajiye sats, jakarka tana rufe kowace takarda cikin ambulan mai ɓoyewa don masu gadi su sa hannu ba tare da ganin lamba ba. Kada ka raba sirrikan ɓoyewarka da kowa.",
+    "title": "Abin da Masu Gadi Ba Su Taɓa Gani Ba",
+    "body": "Idan ka fitar da takardu, walat ɗinka yana rufe kowace cikin ambulan mai ɓoyewa sai masu gadi su sa hannu ta cikinta ba tare da sun gan ta ba. Walat ɗinka ne kaɗai zai iya buɗe ta. Shi ya sa babu wanda, har ma masu gadi, zai iya gane wacce ce taka; duk mai neman sirrin walat ɗinka ba daga Mint yake ba.",
     "from": "Teburin Sirrin Mint"
   },
   "quorumReminder": {
-    "title": "Dokar Iyaka: Hannu Ɗaya Ba Ya Sa Hannu",
-    "body": "Kowane cire kuɗi da gyaran doka na buƙatar yarjejeniyar iyaka ta masu gadi. Idan wani ya ce mai gadi guda ya yarda shi kaɗai, ƙarya ce kuma a kai rahoto cikin zaure.",
+    "title": "Hannu Ɗaya Ba Ya Sa Hannu",
+    "body": "Kowace sabuwar takarda da kowane gyaran doka na buƙatar isassun masu gadi su amince tare. Idan wani ya nuna maka takarda tana cewa mai gadi ɗaya ya yarda shi kaɗai “cikin gaggawa”, ƙarya ce: babu mai gadi da zai iya. Kada ka yi aiki da ita. Kawo ta kanta.",
     "from": "Babban Mai Gadi, Ɗakin Sa Hannu"
   },
   "backupWordsCheck": {
     "title": "Duba Kalmominka Goma Sha Biyu na Ajiya",
-    "body": "Idan na’urarka ta ɓace ko ta faɗi teku, kalmominka goma sha biyu ne kaɗai za su dawo da takardun ecash da ba a kashe ba. Ajiye su a takarda ko ƙarfe, ba a intanet ko saƙon waya ba.",
+    "body": "Idan wayarka ta ɓace ko ta faɗi daga jirgi, kalmominka goma sha biyu ne kaɗai za su dawo da takardun da ba a kashe ba. Ajiye su a wajen intanet, a takarda ko ƙarfe. Kada ka sa a hoto, girgije ko hira. Idan ba ka taɓa rubuta su ba, yi yau, kafin tsuntsayen teku su sani.",
     "from": "Tsaron Mint Hall"
   },
   "rotationDrill": {
-    "title": "Gwajin Sauya Saitin Maɓallai",
-    "body": "Masu gadi za su gudanar da gwajin sauya saitin maɓallai wannan Lahadi da tsakar dare. Ayyuka za su ci gaba ba tare da tsayawa ba, kuma dukan tsoffin takardu nagari za su ci gaba da aiki.",
+    "title": "Gwajin Juya Maɓallai Ranar Lahadi",
+    "body": "Masu gadi za su gwada juya maɓallansu wannan Lahadi da tsakar dare, kamar kowane kwata. Walat ɗinka zai ci gaba da aiki kuma kowace tsohuwar takarda nagari za ta riƙe darajarta a kanta da kowane shago. Idan wani ya ce dole a “musaya su kafin Litinin”, ba daga Mint yake ba.",
     "from": "Ayyukan Tarayya"
   }
 }

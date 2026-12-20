@@ -93,6 +93,19 @@ export function bookText(id: BookId): Book {
   return loaded.get(getLocale())?.[id] ?? ENGLISH[id];
 }
 
+// A heading is a short first sentence that names the page: a chapter, an article or an item, or words in Title Case.
+const NAMED = /^(Chapter|Article|Item|Addendum|Preamble)\b/;
+const FIRST = /^([^.!?\n]{2,56})\.\s/;
+
+/** Whether a page of a book opens with a heading. Judged on the English, so a page is headed the same in every language. */
+export function pageHeaded(id: BookId, page: number): boolean {
+  const first = FIRST.exec(ENGLISH[id].pages[page] ?? '')?.[1];
+  if (first === undefined) return false;
+  if (NAMED.test(first)) return true;
+  const words = first.replace(/\([^)]*\)/g, ' ').split(/[\s,:&]+/).filter((w) => w.length >= 5);
+  return words.every((w) => /^\p{Lu}/u.test(w));
+}
+
 onLocaleChange(() => {
   void loadBooks();
 });

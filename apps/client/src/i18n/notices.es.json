@@ -101,7 +101,7 @@
   },
   "signingRota": {
     "title": "Turnos de guardianes: mesa de firmas",
-    "body": "Mesa de firmas esta semana: lunes y martes, los guardianes Ada y Bram; miércoles y jueves, Chen y Dela; viernes, todos a la auditoría mensual. La mesa vigila; no decide. Cada nota sigue necesitando el acuerdo de un umbral de guardianes. ¿Cambias un turno? Anótalo en esta hoja. Nunca firmes en nombre de otra persona.",
+    "body": "Mesa de firmas esta semana: lunes y martes, guardianes Ivy y Bram; miércoles y jueves, Chen y Dela; viernes, guardiana Rosa, y todos presentes para la auditoría mensual. La mesa vigila; no decide. Cada nota aún requiere el acuerdo de un umbral de guardianes. ¿Cambias turno? Anótalo aquí. Nunca firmes en nombre de nadie más.",
     "from": "Guardián mayor, Sala de Firmas"
   },
   "neverShareKeys": {
@@ -130,8 +130,8 @@
     "from": "Seguridad del Mint Hall"
   },
   "newGuardians": {
-    "title": "¡Bienvenidos, nuevos guardianes!",
-    "body": "Den la bienvenida a los guardianes Rosa, Kwame y Tobiah, que juraron el sábado ante el consejo y un público respetable. Cada uno tiene ya una parte de la llave, y ninguno puede firmar solo. Su juramento, como siempre: mantener el servidor en marcha, revisar cada propuesta y no firmar lo que no puedan verificar. Hubo pastel. Vino una gaviota, a la que se invitó con cortesía a irse.",
+    "title": "¡Bienvenida, guardiana Rosa!",
+    "body": "Damos la bienvenida a la guardiana Rosa, juramentada el sábado ante el consejo y un público respetable. Releva al guardián Tobiah, que se retira a cuidar abejas; su parte de llave se retiró esa noche. Su juramento, como siempre: mantener el servidor activo, revisar cada propuesta y no firmar lo que no pueda verificar. Hubo pastel. Una gaviota asistió y fue invitada con cortesía a irse.",
     "from": "La Federación de Port Concord"
   },
   "federationThanks": {
@@ -150,8 +150,8 @@
     "from": "Seguridad del Mint Hall"
   },
   "ferryTimetable": {
-    "title": "Muelle del ferri y normas a bordo",
-    "body": "Los ferris salen sin pausa entre el muelle de Saltmarket, Beach Town y las islas abiertas. Mantén despejadas las pasarelas al soltar amarras, sujeta bien tu bicicleta y no alimentes a las gaviotas desde cubierta: siguen al barco hasta The Shallows.",
+    "title": "Modales en el muelle del ferri",
+    "body": "El ferri a Beach Town sale siempre que está en puerto, y los botes a islas lejanas llevan guardianes formados en la Academia. Deja libre la pasarela al soltar amarras, deja la bici junto a la barandilla y no alimentes gaviotas desde cubierta. Te seguirán todo el trayecto y traerán amigas.",
     "from": "Capitanía del Puerto"
   },
   "lighthouseOpenDay": {
@@ -161,12 +161,12 @@
   },
   "saltmarketStalls": {
     "title": "Balanzas del mercado y precios justos",
-    "body": "Todo puesto de Saltmarket debe mostrar precios claros en sats, pesar en balanzas revisadas y aceptar notas válidas del Mint sin pedir el nombre al comprador. Cualquier balanza trucada recibirá visita del Inspector de Pesos.",
+    "body": "Todo puesto en Saltmarket debe mostrar precios en sats, pesar en balanza revisada por la ciudad y aceptar notas válidas del Mint sin pedir el nombre del comprador. Denuncia una balanza trucada antes del mediodía y la empleada de Pesas irá esa misma tarde, con su propia balanza y una cara muy seria.",
     "from": "Oficina de Pesos y Medidas"
   },
   "harbourChoir": {
     "title": "Coro de los jueves en Harbour Chapel",
-    "body": "El coro del puerto ensaya los jueves a las 18:00 en Harbour Chapel, justo antes del Consejo, para que los concejales no lleguen afónicos. Todas las voces son bienvenidas, hay partituras y luego servimos chai especiado.",
+    "body": "El coro del puerto ensaya los jueves a las 18:00 en Harbour Chapel, una hora antes del consejo, para que los concejales no lleguen afónicos. Todas las voces son bienvenidas, hay partituras y luego chai especiado en la sacristía. Buscamos tenores sobre todo. Tenemos uno, y está cansado.",
     "from": "Coro de Harbour Chapel"
   },
   "stormSandbags": {
@@ -191,7 +191,7 @@
   },
   "exchangeReminder": {
     "title": "Nota de práctica en Harbour Exchange",
-    "body": "El gráfico BTC/USD de Harbour Exchange reproduce jornadas pasadas a toda velocidad. Se recuerda a los nuevos empleados probar primero con sats de práctica y nunca apostar el dinero del alquiler a la siguiente vela.",
+    "body": "El gráfico de Harbour Exchange repite viejos días del mercado de bitcoin, y rápido. Se recuerda a los nuevos empleados practicar primero con sats de papel y nunca apostar el alquiler a dónde irá la siguiente vela. El gráfico ya lo vivió todo. Tú no.",
     "from": "Mesa de Harbour Exchange"
   },
   "stationeryCupboard": {
@@ -206,37 +206,37 @@
   },
   "annualStocktake": {
     "title": "Inventario de medio año y conciliación",
-    "body": "Todos los departamentos deben contar la caja chica, cruzar los recibos del Mint Hall con el libro mayor y entregar totales firmados antes del viernes al mediodía. Nunca escondas diferencias bajo “varios”.",
+    "body": "Todos los departamentos deben contar la caja chica, cruzar los depósitos del Mint Hall con el libro mayor y entregar totales firmados el viernes al mediodía. Toda diferencia sin explicar se investiga, nunca se esconde en “varios”. La señora Rook lo sabrá. La señora Rook siempre lo sabe.",
     "from": "Euphemia Rook, jefa de oficina"
   },
   "hardwareWalletDesk": {
     "title": "Guarda grandes ahorros bajo tus llaves",
-    "body": "Las monedas de bolsillo son para la calle y los eSats para el gasto diario. Cuando tu saldo crezca, compra una billetera física en Keystone Electronics y mueve tus ahorros en el escritorio de tu casa.",
+    "body": "Las monedas de bolsillo son para la calle y los eSats para el gasto diario, hasta 5,000 sats. Para más, compra una billetera física en Keystone Electronics en Saltmarket y pasa tus ahorros en el escritorio de casa. Lo guardado con llaves solo tuyas no depende de nadie, ni siquiera de nosotros.",
     "from": "Guardianes de la Casa de la Moneda"
   },
   "esatsCapNote": {
-    "title": "Cómo funcionan el límite de eSats y lo guardado",
-    "body": "Tu billetera diaria de eSats guarda hasta 5.000 sats para gastar rápido. Lo que supere ese límite queda a salvo en el mostrador del Mint: recógelo cuando tengas sitio o envíalo a tu billetera física.",
+    "title": "Cuando eSats está lleno",
+    "body": "eSats guarda hasta 5,000 sats para gastos. Todo lo que recibas por encima se queda aquí en el Mint, seguro y contado. Recógelo en el mostrador cuando tu billetera tenga espacio o, si tienes billetera física, mándalo todo directo allí.",
     "from": "Mostrador del Mint Hall"
   },
   "blindEnvelopeEtiquette": {
-    "title": "Firmas ciegas: guarda en secreto tu cegado",
-    "body": "Al depositar sats, tu billetera sella cada nota en un sobre ciego para que los guardianes firmen sin ver la serie. Nunca compartas tus factores de cegado; al abrir el sobre, la nota vale en todo Port Concord.",
+    "title": "Lo que los guardianes nunca ven",
+    "body": "Al sacar notas, tu billetera sella cada una en un sobre ciego y los guardianes firman a través sin verla. Solo tu billetera vuelve a abrir el sobre. Por eso nadie, ni los guardianes, sabe qué nota es tuya, y quien pida los secretos de tu billetera no es del Mint.",
     "from": "Mesa de Criptografía del Mint"
   },
   "quorumReminder": {
-    "title": "Regla del umbral: ninguna mano firma sola",
-    "body": "Todo retiro y cambio de reglas exige el acuerdo de un quórum de guardianes. Si alguien afirma que un solo guardián aprobó un atajo de emergencia, trátalo como falso y avisa dentro del Hall.",
+    "title": "Ninguna mano firma sola",
+    "body": "Cada nota nueva y cada cambio de reglas exige el acuerdo de suficientes guardianes. Si alguien te muestra un papel diciendo que un guardián aprobó algo solo, “de emergencia”, es falso: ninguno puede. No le hagas caso. Tráelo al mostrador.",
     "from": "Guardián mayor, Sala de Firmas"
   },
   "backupWordsCheck": {
     "title": "Revisa tus doce palabras de respaldo",
-    "body": "Si pierdes tu dispositivo o cae desde el ferri, tus doce palabras son la única forma de recuperar notas de ecash no gastadas. Guárdalas sin conexión en papel o acero, nunca en un chat ni en la nube.",
+    "body": "Si pierdes el teléfono o se cae del ferri, tus doce palabras son la única forma de traer a casa tus notas sin gastar. Guárdalas fuera de línea, en papel o acero. Nunca en foto, nube ni chat. Si aún no las escribiste, hazlo hoy, antes de que se enteren las gaviotas.",
     "from": "Seguridad del Mint Hall"
   },
   "rotationDrill": {
-    "title": "Simulacro programado de rotación de llaves",
-    "body": "Los guardianes harán una prueba rutinaria de rotación de llaves este domingo a medianoche. El servicio seguirá activo y todas las notas válidas de épocas anteriores seguirán canjeándose al valor completo.",
+    "title": "Simulacro de rotación el domingo",
+    "body": "Los guardianes practicarán rotar sus llaves este domingo a medianoche, como cada trimestre. Tu billetera sigue funcionando y toda nota válida firmada con las llaves viejas conserva su valor en el mostrador y en cada tienda. Si alguien dice que debes “cambiarlas antes del lunes”, no es del Mint.",
     "from": "Operaciones de la Federación"
   }
 }

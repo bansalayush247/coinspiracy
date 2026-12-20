@@ -101,7 +101,7 @@
   },
   "signingRota": {
     "title": "Uhlelo Lwabagadi: Umsebenzi Wokusayina",
-    "body": "Ideski lokusayina kuleli sonto: uMsombuluko noLwesibili, abagadi u-Ada no-Bram; uLwesithathu noLwesine, u-Chen no-Dela; uLwesihlanu, bonke ekuhlolweni kwanyanga zonke. Ideski liyaqapha; alinqumi. Lonke inothi lisadinga umkhawulo wabagadi abavumelanayo. Ushintsha ishifu? Kubhale kuleli phepha. Ungalokothi usayine egameni lomunye umuntu.",
+    "body": "Ideski lokusayina kuleli sonto: uMsombuluko noLwesibili, abagadi u-Ivy no-Bram; uLwesithathu noLwesine, u-Chen no-Dela; uLwesihlanu, umgadi u-Rosa, nabo bonke ekuhlolweni kwanyanga zonke. Ideski liyabheka; alithathi izinqumo. Lonke inothi lidinga abagadi abanele bavume. Uyashintsha ishift? Bhala lapha. Ungasayineli omunye.",
     "from": "Umgadi Omkhulu, i-Signing Room"
   },
   "neverShareKeys": {
@@ -130,8 +130,8 @@
     "from": "Ezokuphepha, i-Mint Hall"
   },
   "newGuardians": {
-    "title": "Siyanamukela, Bagadi Abasha!",
-    "body": "Sicela namukele abagadi u-Rosa, u-Kwame no-Tobiah, abafungiswe ngoMgqibelo phambi komkhandlu nesixuku esihloniphekile. Ngamunye manje uphethe ingxenye yokhiye, futhi akekho ongasayina yedwa. Isifungo sabo, njengenjwayelo: gcina iseva isebenza, hlola sonke isiphakamiso, wenqabe ukusayina lokho ongakwazi ukukuqinisekisa. Kwaphakwa ikhekhe. Kwafika inyoni yasolwandle eyodwa, yakhishwa ngenhlonipho.",
+    "title": "Siyakwamukela, Mgadi u-Rosa!",
+    "body": "Sicela namukele umgadi u-Rosa, ofungiswe ngoMgqibelo phambi komkhandlu nesixuku esihloniphekile. Uthatha indawo ka-Tobiah, othathe umhlalaphansi ayofuya izinyosi; ingxenye yakhe yokhiye yahoxiswa ngalobo busuku. Isifungo sakhe, njengenjwayelo: gcina iseva isebenza, hlola sonke isiphakamiso, wenqabe ukusayina okungaqinisekiseki. Kwaphakwa ikhekhe. Inyoni yasolwandle yafika, yakhishwa ngenhlonipho.",
     "from": "Isimbumbano sase-Port Concord"
   },
   "federationThanks": {
@@ -150,8 +150,8 @@
     "from": "Ezokuphepha, i-Mint Hall"
   },
   "ferryTimetable": {
-    "title": "Isikhumulo Sezikebhe Nemithetho",
-    "body": "Izikebhe zihamba njalo phakathi kwe-Saltmarket Quay, i-Beach Town neziqhingi ezivuliwe. Gcina izindlela zikhululekile uma kuboshwa izintambo, beka ibhayisikili kahle, futhi ungaphi izinyoni ukudla phezulu.",
+    "title": "Imithetho Esitebele Sesikebhe",
+    "body": "Isikebhe esiya e-Beach Town siyasuka uma sisesiteshini, kanti izikebhe eziya eziqhingini ezikude zithatha abagadi abaqeqeshwe yi-Academy. Gcina indlela ivulekile uma kukhululwa izintambo, beka ibhayisikili emngceleni, ungaphi izinyoni phezulu. Zizokulandela kuze kube ngaphesheya, zilethe nabangane.",
     "from": "Ihhovisi Lomphathi Wetheku"
   },
   "lighthouseOpenDay": {
@@ -161,12 +161,12 @@
   },
   "saltmarketStalls": {
     "title": "Izikali Zemakethe Namanani Athembekile",
-    "body": "Sonke isitebele e-Saltmarket kumele sibonise amanani ngama-sats obala, sikale ngezikalishi ezihloliwe futhi samukele amanothi e-Mint ngaphandle kokubuza igama lomthengi. Bika noma yisiphi isikali esikhohlisayo.",
+    "body": "Sonke isitebele e-Saltmarket kumele sibonise amanani ngama-sat, sikale ngesikali esihlolwe yidolobha, samukele amanothi amahle e-Mint ngaphandle kokubuza igama lomthengi. Bika isikali esigwegwile ngaphambi kwemini noMabhalane Wezisindo uyofika ntambama, nesikali sakhe nobuso obuqondile.",
     "from": "Ihhovisi Lezilinganiso"
   },
   "harbourChoir": {
     "title": "Ikhwaya YangoLwesine e-Harbour Chapel",
-    "body": "Ikhwaya Yetheku iyaprakthiza njalo ngoLwesine ngo-6 ntambama e-Harbour Chapel — ngaphambi nje komhlangano womkhandlu. Wonke amazwi amukelekile, amaphepha omculo akhona, ne-chai eshisayo ngemva kwalokho.",
+    "body": "Ikhwaya Yetheku iyaprakthiza ngoLwesine ngo-6 ntambama e-Harbour Chapel, ihora ngaphambi komkhandlu, ukuze amakhansela angafiki ehoshobele. Wonke amazwi amukelekile, umculo ukhona, ne-chai enezinongo ngemva kwalokho. Ama-tenor afunwa kakhulu. Sinaye oyedwa, futhi ukhathele.",
     "from": "Ikhwaya ye-Harbour Chapel"
   },
   "stormSandbags": {
@@ -191,7 +191,7 @@
   },
   "exchangeReminder": {
     "title": "Isikhumbuzo Sase-Harbour Exchange",
-    "body": "Ishadi le-BTC/USD e-Harbour Exchange lidlala kabusha izinsuku zemakethe ngokushesha. Omabhalane abasha mabaqale ngama-sats okuzilolonga futhi bangalokothi babheje ngemali yerenti.",
+    "body": "Ishadi lase-Harbour Exchange liphinda izinsuku ezindala zemakethe ye-bitcoin ngokushesha. Omabhalane abasha bakhunjuzwa ukuthi bazijwayeze ngama-sat ephepha kuqala, bangalokothi babeke irenti ekhandleleni elilandelayo. Ishadi selikubonile konke. Wena awukakuboni.",
     "from": "Ideski le-Harbour Exchange"
   },
   "stationeryCupboard": {
@@ -206,37 +206,37 @@
   },
   "annualStocktake": {
     "title": "Ukubalwa Kwempahla Phakathi Nonyaka",
-    "body": "Yonke iminyango kumele ibale imali encane, iqhathanise amarisidi e-Mint Hall nebhuku bese iletha izamba ezisayiniwe ngoLwesihlanu emini. Ungalokothi ufihle igebe ngaphansi kokuthi “okunye”.",
+    "body": "Yonke iminyango kumele ibale imali encane, iqhathanise amarisidi e-Mint Hall nebhuku, ilethe izamba ezisayiniwe ngoLwesihlanu emini. Igebe elingachazeki kumele lihlolwe, lingafihlwa ngaphansi kokuthi “okunye”. UNkk Rook uzokwazi. UNkk Rook uhlala azi.",
     "from": "Euphemia Rook, uMabhalane Omkhulu"
   },
   "hardwareWalletDesk": {
     "title": "Gcina Ukonga Okukhulu Kookhiye Bakho",
-    "body": "Izinhlamvu zasephaketheni ngezemigwaqo nama-eSat ngawokusetshenziswa nsuku zonke. Uma ibhalansi yakho ikhula, thenga i-hardware wallet kwa-Keystone Electronics bese uthumela ukonga edeskini lakho ekhaya.",
+    "body": "Izinhlamvu zasephaketheni ngezomgwaqo, nama-eSat ngawokusetshenziswa nsuku zonke, kuze kube ama-sat angu-5,000. Ngokungaphezu kwalokho, thenga i-hardware wallet kwa-Keystone Electronics e-Saltmarket uthumele ukonga edeskini lakho ekhaya. Okugcinwe kokhiye obaphethe wedwa akuthembele muntu, ngisho nakithi.",
     "from": "Abagadi be-Mint"
   },
   "esatsCapNote": {
-    "title": "Umkhawulo Wama-eSat Nemali Egciniwe",
-    "body": "I-wallet yansuku zonke yama-eSat igcina kufika ku-5,000 sats. Okungaphezulu kwalokho kugcinwa ngokuphepha ekhawunteni ye-Mint Hall — woza uzokulanda noma nini noma ukuthumele ku-hardware wallet yakho.",
+    "title": "Lapho ama-eSat Egcwele",
+    "body": "Ama-eSat agcina kuze kube ama-sat angu-5,000 okusebenzisa. Okudlula lapho kugcinelwa lapha e-Mint, kuphephile futhi kubaliwe. Kulande ekhawunteni uma i-wallet inendawo, noma uma une-hardware wallet, kuthumele konke ngqo lapho.",
     "from": "Ikhawunta ye-Mint Hall"
   },
   "blindEnvelopeEtiquette": {
-    "title": "Iziginesha Ezingaboni: Gcina Imfihlo Yakho",
-    "body": "Uma ufaka ama-sat, i-wallet yakhoivala inothi ngalinye emvilophini efihlayo ukuze abagadi basayine bengayiboni inombolo. Ungalokothi wabelane ngezimfihlo zakho zokufihla nanoma ubani.",
+    "title": "Lokho Abagadi Abangakuboni",
+    "body": "Uma ukhipha amanothi, i-wallet yakho ivala inothi ngalinye emvilophini efihlayo abagadi basayine ngaphezu kwayo bengaliboni. Yi-wallet yakho kuphela engayivula futhi. Yingakho akekho, ngisho nabagadi, owazi ukuthi yiliphi elakho, futhi ocela izimfihlo ze-wallet akaveli e-Mint.",
     "from": "Ideski Le-Cryptography ye-Mint"
   },
   "quorumReminder": {
-    "title": "Umthetho Womkhawulo: Akekho Osayina Yedwa",
-    "body": "Konke ukukhipha imali noshintsho lwemithetho kudinga isivumelwano sabagadi abanele. Uma othile ethi umgadi oyedwa ugunyaze indlela enqamulelayo yedwa, kuthatha njengomgunyathi futhi ubike e-Hall.",
+    "title": "Akekho Osayina Yedwa",
+    "body": "Lonke inothi elisha nawo wonke umthetho omusha kudinga abagadi abanele bavume ndawonye. Uma othile ekubonisa iphepha elithi umgadi oyedwa uvume yedwa “njengesimo esiphuthumayo”, kungamanga: akekho ongakwenza lokho. Ungayinaki. Yilethe ekhawunteni.",
     "from": "Umgadi Omkhulu, Igumbi Lokusayina"
   },
   "backupWordsCheck": {
     "title": "Hlola Amagama Akho Ayishumi Nambili",
-    "body": "Uma idivayisi yakho ilahleka noma iwela esikebheni, amagama akho ayishumi nambili kuphela angabuyisa amanothi e-ecash angakasetshenziswa. Wagcine ephepheni noma ensimbini, hhayi ku-inthanethi.",
+    "body": "Uma ifoni yakho ilahleka noma iwela esikebheni, amagama akho ayishumi nambili kuphela angabuyisa amanothi angakasetshenziswa. Wagcine ngaphandle kwe-inthanethi, ephepheni noma ensimbini. Ungalokothi esithombeni, efwini noma engxoxweni. Uma ungakawabhali, yenza namuhla, zingakatholi izinyoni.",
     "from": "Ezokuphepha ze-Mint Hall"
   },
   "rotationDrill": {
-    "title": "Ukuzilolonga Kokushintsha Isethi Yokhiye",
-    "body": "Abagadi bazokwenza isivivinyo sokushintsha isethi yokhiye ngeSonto phakathi kwamabili. Insizakalo izohlala isebenza, nawo wonke amanothi asemthethweni akudala azohlala esebenza ngenani lawo eligcwele.",
+    "title": "Umsebenzi Wokushintsha Okhiye NgeSonto",
+    "body": "Abagadi bazozijwayeza ukushintsha okhiye ngeSonto phakathi kwamabili, njengakuyo yonke ikota. I-wallet yakho izosebenza futhi lonke inothi elihle elidala lihlala linexabiso eligcwele ekhawunteni naso sonke isitolo. Uma othile ethi kumele “ashintshwe ngaphambi koMsombuluko”, akaveli e-Mint.",
     "from": "Ukusebenza Kwesimbumbano"
   }
 }

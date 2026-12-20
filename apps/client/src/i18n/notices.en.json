@@ -122,7 +122,7 @@
   "signingRota": {
     "board": "mintHall",
     "title": "Guardian Rota: Signing Duty",
-    "body": "Signing desk this week: Monday and Tuesday, Guardians Ada and Bram; Wednesday and Thursday, Chen and Dela; Friday, all hands for the monthly audit. The desk keeps watch; it does not decide. Every note still needs a threshold of guardians to agree. Swapping a shift? Write it on this sheet. Never sign on anyone else's behalf.",
+    "body": "Signing desk this week: Monday and Tuesday, Guardians Ivy and Bram; Wednesday and Thursday, Chen and Dela; Friday, Guardian Rosa, and all hands for the monthly audit. The desk keeps watch; it does not decide. Every note still needs a threshold of guardians to agree. Swapping a shift? Write it on this sheet. Never sign on anyone else's behalf.",
     "from": "Senior Guardian, Signing Room"
   },
   "neverShareKeys": {
@@ -157,8 +157,8 @@
   },
   "newGuardians": {
     "board": "mintHall",
-    "title": "Welcome, New Guardians!",
-    "body": "Please welcome Guardians Rosa, Kwame and Tobiah, sworn in on Saturday before the council and a respectable crowd. Each now holds a key share, and none can sign alone. Their oath, as ever: keep the server running, check every proposal, refuse to sign what you cannot verify. Cake was served. One gull attended and was politely sworn out.",
+    "title": "Welcome, Guardian Rosa!",
+    "body": "Please welcome Guardian Rosa, sworn in on Saturday before the council and a respectable crowd. She takes the place of Guardian Tobiah, who retires to keep bees; his key share was retired the same night. Her oath, as ever: keep the server running, check every proposal, refuse to sign what you cannot verify. Cake was served. One gull attended and was politely sworn out.",
     "from": "The Federation of Port Concord"
   },
   "federationThanks": {
@@ -181,9 +181,9 @@
   },
   "ferryTimetable": {
     "board": "cityHall",
-    "title": "Ferry Pier & Harbour Etiquette",
-    "body": "Ferries sail continuously between Saltmarket Quay, Beach Town and unlocked islands across the bay. Keep gangways clear while lines are cast, stow bicycles neatly, and please do not feed gulls from the upper deck—they follow the ship all the way to the Shallows.",
-    "from": "Harbourmaster’s Office"
+    "title": "Ferry Pier Manners",
+    "body": "The ferry to Beach Town sails whenever she is in, and boats for the islands further out take guardians the Academy has trained for them. Keep the gangway clear while the lines are cast, stow bicycles at the rail, and please do not feed the gulls from the upper deck. They will follow you all the way across, and they will bring friends.",
+    "from": "Harbourmaster's Office"
   },
   "lighthouseOpenDay": {
     "board": "cityHall",
@@ -194,13 +194,13 @@
   "saltmarketStalls": {
     "board": "cityHall",
     "title": "Market Scales & Fair Prices",
-    "body": "Every stall in Saltmarket must display prices openly in sats, weigh goods on inspected scales and accept valid Mint notes without asking a buyer’s name. Any crooked scale reported before noon will earn a prompt visit from the Clerk of Weights.",
+    "body": "Every stall in Saltmarket must show its prices in sats, weigh on a scale the city has checked, and take good Mint notes without asking the buyer's name. Report a crooked scale before noon and the Clerk of Weights will call the same afternoon, with a scale of her own and a very straight face.",
     "from": "Weights & Measures Office"
   },
   "harbourChoir": {
     "board": "cityHall",
     "title": "Thursday Choir at Harbour Chapel",
-    "body": "The Harbour Choir rehearses Thursdays at 6 pm in Harbour Chapel—right before Council sits, so councillors have no excuse to arrive hoarse. All voices welcome, sheet music provided, and spiced chai poured in the vestry afterwards.",
+    "body": "The Harbour Choir rehearses on Thursdays at 6 pm in the Harbour Chapel, an hour before the council sits, so councillors have no excuse to arrive hoarse. All voices welcome, music provided, and spiced chai in the vestry afterwards. Tenors especially wanted. We have one, and he is tired.",
     "from": "Harbour Chapel Choir"
   },
   "stormSandbags": {
@@ -230,13 +230,13 @@
   "exchangeReminder": {
     "board": "office",
     "title": "Harbour Exchange Practice Note",
-    "body": "The BTC/USD chart at the Harbour Exchange replays historical market days quickly. New clerks are reminded to test strategies with paper sats first—and never stake rent money on where the next candle goes.",
+    "body": "The chart at the Harbour Exchange replays old bitcoin market days, fast. New clerks are reminded to practise with paper sats first, and never to stake the rent on where the next candle goes. The chart has seen it all before. You have not.",
     "from": "Harbour Exchange Desk"
   },
   "stationeryCupboard": {
     "board": "office",
     "title": "Stationery Cupboard Etiquette",
-    "body": "Green ink is reserved strictly for Auditors; please stop using it on lunch orders. Whoever borrowed the heavy brass stapler from Desk 4 is asked to return it before Friday’s filing, no questions asked.",
+    "body": "Green ink is reserved strictly for Auditors; please stop using it on lunch orders. Whoever borrowed the heavy brass stapler from Desk 4 is asked to return it before Friday's filing, no questions asked.",
     "from": "Office Management, 2nd Floor"
   },
   "roofTerraceGulls": {
@@ -248,43 +248,43 @@
   "annualStocktake": {
     "board": "office",
     "title": "Mid-Year Stocktake & Reconciliation",
-    "body": "All departments must count petty cash, match Mint Hall deposit slips against the ledger and submit signed totals by Friday noon. Unexplained gaps must be investigated—never tucked into “sundries”.",
+    "body": "All departments must count their petty cash, match Mint Hall deposit slips against the ledger, and hand in signed totals by noon on Friday. A gap you cannot explain is to be looked into, never tucked away under “sundries”. Mrs Rook will know. Mrs Rook always knows.",
     "from": "Euphemia Rook, Chief Clerk"
   },
   "hardwareWalletDesk": {
     "board": "mintHall",
     "title": "Keep Big Savings on Your Own Keys",
-    "body": "Pocket coins are for street stalls and eSats are for daily spending. Once your balance grows, pick up a hardware wallet at Keystone Electronics in Saltmarket and move long-term savings onto keys only you hold at your home desk.",
+    "body": "Pocket coins are for the street, and eSats for everyday spending, up to 5,000 sats. For anything more, buy a hardware wallet at Keystone Electronics in Saltmarket and move your savings onto it at the desk in your home. Savings on keys only you hold do not depend on anyone else, not even on us.",
     "from": "Guardians of the Mint"
   },
   "esatsCapNote": {
     "board": "mintHall",
-    "title": "How the eSats Cap & Held Coins Work",
-    "body": "Everyday eSats wallets hold up to 5,000 sats for quick spending. Any payout past that cap is held safely for you at the Mint counter—drop by anytime to collect it as your wallet has room or send it straight to your hardware wallet.",
+    "title": "When eSats Is Full",
+    "body": "eSats holds up to 5,000 sats of spending money. Anything paid to you past that is held for you here at the Mint, safe and counted. Collect it at the counter as your wallet makes room, or, if you own a hardware wallet, send it all straight there.",
     "from": "Counter Services, Mint Hall"
   },
   "blindEnvelopeEtiquette": {
     "board": "mintHall",
-    "title": "Blind Signatures: Keep Your Blinds Secret",
-    "body": "When depositing sats, your wallet seals each note inside a cryptographic blind so guardians sign without seeing the serial. Never share your blinding secrets; once unblinded, the note works anywhere in Port Concord privately.",
+    "title": "What the Guardians Never See",
+    "body": "When you take out notes, your wallet seals each one in a blinding envelope, and the guardians sign through it without ever seeing the note. Only your wallet can open the envelope again. That is why nobody, not even the guardians, can tell which note is yours, and why anyone who asks for your wallet's secrets is not from the Mint.",
     "from": "Mint Cryptography Desk"
   },
   "quorumReminder": {
     "board": "mintHall",
-    "title": "Threshold Rule: No Single Hand Signs",
-    "body": "Every withdrawal and rule change requires a quorum of guardians to agree together. If any person claims a single guardian approved an emergency shortcut alone, treat it as forged and report it inside the Hall.",
+    "title": "No Single Hand Signs",
+    "body": "Every new note and every change to the rules needs enough guardians to agree together. If anyone shows you a paper saying one guardian approved something alone, “as an emergency”, it is false: no guardian can. Do not act on it. Bring it to the counter.",
     "from": "Senior Guardian, Signing Room"
   },
   "backupWordsCheck": {
     "board": "mintHall",
     "title": "Check Your Twelve Backup Words",
-    "body": "If your device is lost or dropped off the ferry, your twelve backup words are the only way to recover unspent ecash notes from the Mint. Keep them offline on paper or steel—never in a cloud note or chat message.",
+    "body": "If your phone is lost, or dropped off the ferry, your twelve backup words are the only way to bring your unspent notes home. Keep them offline, on paper or steel. Never in a photo, a cloud note or a chat. If you have never written them down, do it today, before the gulls find out.",
     "from": "Mint Hall Security"
   },
   "rotationDrill": {
     "board": "mintHall",
-    "title": "Scheduled Keyset Rotation Drill",
-    "body": "Guardians will run a routine keyset rotation test this Sunday at midnight. Service stays online throughout, and all valid notes from previous epochs remain redeemable at full value at the counter and shops.",
+    "title": "Key Rotation Drill on Sunday",
+    "body": "The guardians will practise rotating their keys this Sunday at midnight, as they do every quarter. Your wallet keeps working throughout, and every good note signed under the old keys stays good, at full value, at the counter and in every shop. If anyone tells you old notes must be “swapped before Monday”, they are not from the Mint.",
     "from": "Federation Operations"
   }
 }

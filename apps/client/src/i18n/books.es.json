@@ -7,7 +7,7 @@
       "Ahora supón que algunos generales son traidores. Un traidor puede decirle a un vecino “ataca” y a otro “retírate”. Los mensajeros pueden llegar tarde. Nadie puede ver lo que pasa en la tienda de otro.",
       "Los informáticos llaman a esto el problema de los generales bizantinos. Un sistema que sigue poniéndose de acuerdo aunque algunos miembros mientan, se queden callados o digan cosas distintas a distintos compañeros se llama tolerante a fallos bizantinos.",
       "Una federación de guardianes es un sistema así. Los guardianes honestos no necesitan saber quiénes son los traidores. Necesitan suficientes voces honestas y una regla que convierta esas voces en una sola decisión.",
-      "En la plaza de la Ciudadela del Mint, el consenso funciona igual. Cada estación que completas, cada retiro que auditas y cada voto sereno en el consejo ayudan a que las voces honestas sigan por encima del umbral, incluso cuando unos pocos intentan dividir la sala."
+      "En Mint Island, los guardianes de Mint Citadel lo practican cada día. No empiezan cazando traidores. Mantienen las estaciones en marcha, revisan cada firma y conservan suficientes voces honestas en la sala, y los traidores descubren que ya no queda nada que dividir."
     ]
   },
   "third": {
@@ -18,7 +18,7 @@
       "¿Por qué un tercio? Dos grupos cualesquiera lo bastante grandes para decidir deben compartir al menos un miembro honesto. Si más de un tercio pudiera mentir, dos decisiones opuestas podrían parecer válidas a la vez, y la federación se dividiría.",
       "Así, cuatro guardianes resisten a uno malo, siete resisten a dos y diez resisten a tres. Un quinto o un sexto guardián no da más seguridad; solo el séptimo hace que un segundo fallo sea seguro.",
       "Recuerda esta aritmética en cada votación del consejo. Cada guardián honesto revocado por error acerca a los bizantinos a ese tercio, y cuando lo alcanzan, la federación se detiene.",
-      "Por eso abstenerse en una votación cuando las pruebas son escasas suele ser la jugada más valiente en la cámara. Un consejo sereno y prudente gana tiempo para auditar retiros y atrapar a un falsificador real con las manos en la masa."
+      "Por eso, cuando las pruebas son flojas, saltarse la votación suele ser la jugada más sabia en la cámara. Una corazonada errónea cuesta una llave honesta para siempre. Saltarse un voto solo cuesta un día, y un día suele bastarle a un falsificador para firmar una nota de más y caer."
     ]
   },
   "blind": {
@@ -29,7 +29,7 @@
       "Una firma ciega resuelve esto. Antes de entregar tu nota, la metes en un sobre que la tapa, y la casa de moneda firma a través del sobre sin ver lo que hay dentro.",
       "Ya en casa, quitas el sobre. La firma sigue valiendo en la nota de debajo, y aun así la casa de moneda nunca la ha visto. Cuando la nota vuelve para gastarse, la casa de moneda puede comprobar la firma, pero no puede saber de quién era la nota.",
       "David Chaum describió esta idea en 1982, y es el corazón del ecash. En una federación, los guardianes manejan la casa de moneda juntos, así que ningún guardián puede firmar notas por su cuenta ni imprimir más a escondidas.",
-      "Cada denominación usa una clave compartida publicada por toda la federación. Como el billete de 16 sats de cualquier ciudadano lleva exactamente la misma clave pública, gastarlo no revela dónde se acuñó, quién lo tuvo ni por cuántas manos pasó."
+      "Cada tamaño de nota tiene su propia llave, publicada por toda la federación, así que toda nota de 16 sats en la ciudad lleva la firma de la misma llave. Gastar una solo le dice al Mint que es una nota auténtica de 16 sats: no para quién se creó, ni dónde estuvo, ni por cuántos bolsillos pasó."
     ]
   },
   "twice": {
@@ -40,7 +40,7 @@
       "La casa de moneda guarda una lista de cada nota ya gastada. Cuando llega una nota, los guardianes revisan la lista. Si la nota está en ella, se rechaza; si no, se acepta y se añade.",
       "Los guardianes tienen que estar de acuerdo sobre esa lista. Si un guardián aceptara una nota que otro rechazó, la misma moneda podría gastarse en dos lugares. Por eso cada gasto pasa por el consenso.",
       "En el Ledger Archive buscas justo esto: una nota que aparece dos veces, o una firma que no coincide. Atrapar una mantiene honesta a toda la federación.",
-      "Incluso cuando compras un café en Saltmarket, la misma regla te protege. Tu billetera cambia el billete antiguo en la Casa de la Moneda por cambio nuevo y retira para siempre el número de serie gastado, para que nadie pueda reclamarlo otra vez."
+      "La misma regla te protege al comprar un café en Saltmarket. La billetera de la cafetería entrega tus notas directo al Mint, que las apunta en la lista de gastadas y le da notas nuevas. Desde ese instante tus notas viejas no valen nada para nadie, ni siquiera para un empleado que las haya copiado."
     ]
   },
   "powers": {
@@ -51,7 +51,7 @@
       "Los tamaños fijos ayudan a la privacidad. Cuando las notas de todos vienen en las mismas pocas cantidades, una nota de 64 sats no dice nada sobre quién la tiene ni para qué era.",
       "Cuando pagas, entregas notas que cubren el precio. La casa de moneda las recibe y emite notas nuevas para tu cambio, así que nada de lo que gastaste se puede vincular con lo que recibes de vuelta.",
       "Por eso las tiendas de Beach Town y Port Concord te piden que elijas notas de tu billetera. Si entregas una nota que no hace falta, se rechaza: la casa de moneda da cambio, pero no aceptará más de lo que debes.",
-      "Con el tiempo, un bolsillo con movimiento junta muchos billetes diminutos de 1 y 2 sats. Las buenas billeteras los ordenan en silencio en potencias de dos más grandes durante pagos normales, manteniendo ligero tu bolsillo sin revelar tu saldo."
+      "En una semana movida, una billetera se llena de unos y doses, como un monedero lleno de monedas sueltas. Una buena billetera las ordena sobre la marcha: cada vez que el Mint da cambio, pide los tamaños que le faltan. Nadie afuera puede notarlo, y nadie sabe cuánto hay dentro."
     ]
   },
   "keepers": {
@@ -62,29 +62,29 @@
       "Para firmar, tiene que estar de acuerdo un umbral de guardianes. Con cuatro guardianes, el umbral es tres; con siete, es cinco. Por debajo del umbral, no se mueve nada.",
       "Los guardianes suelen ser personas que ya confían entre sí: los tenderos de un pueblo, los mayores de una comunidad, amigos que mantienen servidores en marcha. La federación reparte la confianza en lugar de amontonarla en un solo lugar.",
       "Ser guardián es un deber, no una corona. Mantienes tu servidor encendido, revisas cada propuesta y te niegas a firmar lo que no puedes verificar. Ese es todo el trabajo, y todo el juego.",
-      "Como el umbral deja margen para uno o dos custodios ausentes, un guardián puede reparar su tejado, navegar a los islotes o dormir toda la noche sin congelar el dinero del puerto. El deber compartido hace resistente a la ciudad."
+      "El umbral también deja sitio a la vida normal. Con cinco guardianes, uno puede estar arreglando un tejado, navegando a las islas o dormido como un tronco, y el dinero de la ciudad sigue andando. Un Mint que se para cada vez que alguien estornuda no es una federación. Es un rehén."
     ]
   },
   "gateways": {
     "title": "Faroles en el arrecife: cómo pagan las pasarelas",
     "author": "Soren Lindqvist",
     "pages": [
-      "Dentro de Port Concord, el ecash circula entre vecinos que confían en los mismos guardianes. Fuera de las murallas del puerto, otros pueblos tienen sus propias casas de moneda o solo hablan Bitcoin por Lightning.",
-      "Una pasarela Lightning une ambos mundos. Piénsala como un muelle iluminado con faroles, con un pie en el Mint y el otro en el arrecife abierto de Lightning.",
-      "Cuando pagas una factura fuera de la ciudad, entregas notas de ecash a la pasarela dentro de un contrato inteligente. La pasarela solo cobra tu ecash cuando demuestra, con una preimagen criptográfica, que pagó la factura Lightning.",
-      "Si algún canal de la ruta no tiene liquidez suficiente, el pago falla limpiamente y tu ecash sigue intacto en tu bolsillo. Ni tú ni la pasarela tienen que confiar a ciegas en el otro.",
-      "Las comunidades no necesitan un único banco gigante para comerciar entre sí. Muchas federaciones pequeñas y confiables pueden enlazarse mediante pasarelas abiertas, manteniendo privacidad local en casa y pagos rápidos por el mar."
+      "Dentro de Port Concord, el ecash circula entre vecinos que confían en los mismos guardianes. Pero la prima del pescadero vive tres islas más allá, y su pueblo confía en otros guardianes, o en ninguno. Para pagarle, una nota debe salir del puerto como bitcoin, por la red Lightning.",
+      "Para eso existe una pasarela. Imagina un muelle iluminado con faroles, un pie en el muelle del Mint y el otro en el arrecife Lightning. El encargado de la pasarela guarda ecash de un lado y canales Lightning del otro, y cambia uno por otro a cambio de una pequeña comisión.",
+      "Cuando pagas una factura Lightning, tus notas no van directo al encargado. Quedan bloqueadas en un contrato que vigilan los guardianes. El encargado solo puede tomarlas mostrando prueba de que el pago llegó: un secreto llamado preimagen, que quien cobra solo revela cuando recibe el dinero.",
+      "Si el pago no logra pasar, porque un canal está vacío o la otra orilla duerme, el contrato vence y las notas regresan a tu billetera. No tienes que confiar en el encargado, ni él en ti. Ambos solo tienen que confiar en la aritmética.",
+      "Así, un pueblo no necesita un banco gigante para comerciar con el mundo. Muchos Mint pequeños, cada uno dirigido por gente que se conoce, pueden pagarse al otro lado del agua. La privacidad se queda en casa; solo viajan los pagos."
     ]
   },
   "backups": {
     "title": "Doce palabras en acero",
     "author": "Teo Okafor",
     "pages": [
-      "Si se te cae el teléfono al puerto, un billete de papel se iría flotando. Con ecash, doce palabras de respaldo escritas en papel o grabadas en acero pueden traer cada satoshi de vuelta a casa.",
-      "Tu billetera deriva en orden los secretos de cegado de cada nota a partir de esas doce palabras. Si pierdes tu dispositivo, una billetera nueva pregunta a los guardianes qué notas de tu secuencia siguen sin gastarse y las restaura.",
-      "Esas doce palabras son la llave maestra de tu bolsillo. Ningún guardián, oficinista, barquero ni concejal te pedirá jamás que las leas en voz alta, las anotes en un formulario o las escribas en una página web.",
-      "Guarda dinero pequeño de gasto diario en eSats para tiendas y ferris. Cuando tu saldo supere lo que llevarías de noche por Low Tide, mueve ahorros a una billetera física donde solo tus propias llaves firman.",
-      "Confía en una federación para efectivo diario rápido y privado; confía en tus propias llaves frías para ahorros a largo plazo. Saber qué bolsa va en cada bolsillo es la mitad de la sabiduría de Port Concord."
+      "Si se te cae un monedero al puerto, las monedas se pierden para siempre. Si se te cae el teléfono y anotaste tus doce palabras, ni un sat tiene por qué perderse. Esas doce palabras, en su orden exacto, son toda tu billetera.",
+      "Cada secreto que usa tu billetera para cegar una nota sale de esas palabras, uno tras otro, siempre en el mismo orden. Una billetera nueva con las mismas palabras calcula los mismos secretos, pregunta a los guardianes qué notas firmaron y siguen sin gastar, y las trae a casa.",
+      "Eso significa que quien lea las palabras es dueño de la billetera: un ladrón, un vecino curioso o un extraño que vea una foto. Ningún guardián, empleado, barquero ni concejal te las pedirá jamás. Ni en un formulario, ni en un mostrador, ni en una web idéntica a la del Mint.",
+      "Así que escríbelas en papel o grábalas en acero, y guárdalas lejos del agua, el fuego y las visitas. Nunca en una foto, un chat ni una nota del teléfono. Dos copias en dos sitios seguros vencen a una bajo el colchón.",
+      "Y ten en eSats solo lo que llevarías por Low Tide de noche. El dinero diario vive en el Mint, donde es rápido y privado. Los ahorros van en una billetera física en casa, con llaves que solo tú controlas. Un guardián sensato sabe qué bolsa va en cada bolsillo."
     ]
   },
   "harbourTales": {
@@ -95,7 +95,7 @@
       "El panadero de Low Tide. Las calles de Low Tide son duras, pero a las cuatro de la mañana huelen a cardamomo. Es la panadería de Ravi Menon, que no tiene letrero porque no le hace falta. Cada noche, Ravi deja en el escalón una bandeja con los bollos sobrantes del día para quien los necesite. Una vez, alguien se llevó la bandeja entera. A la noche siguiente volvió, bien fregada, con una nota de agradecimiento y una hogaza hecha en casa, algo quemada. Ravi clavó la nota encima del horno, donde sigue colgada, tostándose despacito.",
       "Turno de noche en Signet Row. La enfermera Imogen Tal lleva once años trabajando de noche en el hospital, y durante nueve de ellos un palomo le ha picoteado la ventana a las tres en punto. Ella lo llama el Registrador, porque lo inspecciona todo y no aprueba nada. Un invierno, el Registrador dejó de venir, e Imogen se sorprendió de cuánto le importaba. En marzo volvió con pareja y una ramita, y construyó un nido en la cornisa, justo al lado del cartel que dice PROHIBIDO ANIDAR.",
       "El contador de gaviotas. En las rocas de Gullmoor se sienta Barnaby Quist con una libreta y un cabo de lápiz, contando gaviotas. Las cuenta cada mañana desde que se jubiló de los ferris, aunque nadie se lo pidió nunca. “Alguien debería saberlo”, dice. Suelen ser unas cuatrocientas. Una vez fueron cuatrocientas una, y Barnaby pasó una semana entera averiguando por qué. Era un charrán: perdido, avergonzado y, en su meditada opinión, muy bienvenido.",
-      "El relojero de Council Hill. El maestro Idris Bell da cuerda al reloj del Ayuntamiento cada domingo al mediodía, y cada domingo lo deja exactamente cuatro minutos adelantado. “La puntualidad es un acuerdo social”, explica, ajustando el péndulo de latón. “Si todos saben que adelanta, llegan a las siete en punto.”"
+      "El relojero de Council Hill. Cada domingo al mediodía, el maestro Idris Bell da cuerda al reloj de la sala del Ayuntamiento, y cada domingo lo deja exactamente cuatro minutos adelantado. El consejo lleva treinta años pidiéndole que lo arregle. “Todos saben que adelanta”, dice, “así que se apuran y la reunión empieza a tiempo. Arréglenlo y nadie volverá a apurarse”. Lo dice mientras pule el péndulo, y nadie ha encontrado aún la respuesta."
     ]
   },
   "gullSongs": {
@@ -129,7 +129,7 @@
       "Una noche de tormenta, la abuela estornudó tan fuerte que se sentó en la escalera y ya no pudo levantarse. “Mis rodillas”, dijo, “han dimitido.” La lámpara aún no estaba encendida. Afuera, bajo la lluvia, el ferri nocturno volvía a casa, y las rocas de Gullmoor lo esperaban, negras y pacientes. Pip miró los ciento doce escalones. Luego miró al gato. El gato miró hacia otro lado. “Está bien”, dijo Pip. “Voy yo.”",
       "Pip subió. En el escalón cuarenta aulló el viento. En el ochenta, la torre se meció, solo un poquito, como hacen las torres. En el ciento doce encontró la gran llave de latón, dio cuerda al reloj exactamente como la abuela, diez vueltas y ni una más, y encendió la lámpara. Despertó con un ¡fuuum! Su haz giró sobre el agua, una y otra vez, diciendo lo que los faros dicen siempre: aquí están las rocas, allí está el puerto, vuelve a casa por aquí.",
       "Mar adentro, el capitán del ferri vio la luz, giró el timón y entró a salvo en Port Concord, con todos los pasajeros secos y refunfuñando. A la mañana siguiente, el capitán subió la colina con una lata de galletas y un cojín para las rodillas de la abuela. ¿Y Pip? Pip recibió una insignia de latón que decía Ayudante del Faro, y la llevó todos los días, incluso en la bañera. El gato recibió una galleta, que no merecía, pero que se comió con gran dignidad.",
-      "Cada invierno después de aquello, cuando la niebla marina cubría Gullmoor Head, Pip subía junto a su abuela a la galería alta con una taza de leche tibia. Contaban juntas los destellos —uno largo, dos cortos, pausa— viendo a los ferris guiñar con sus faroles al volver a casa."
+      "Cada invierno desde entonces, cuando la niebla marina cubría Gullmoor Head, Pip subía junto a su abuela a la galería alta con una taza de leche tibia. Contaban juntas los destellos, uno largo y dos cortos, y veían a los ferris guiñar con sus faroles al rodear la boya rumbo a casa. El gato se quedaba abajo. Ya había visto un faro antes."
     ]
   },
   "nightFerry": {
@@ -140,8 +140,8 @@
       "Capítulo dos. A mitad de la travesía, las luces parpadearon y se apagaron. Durante once segundos solo se oyó el crujido del casco y una larga nota sobresaltada del acordeón. Cuando volvió la luz, la bolsa de terciopelo yacía vacía sobre la mesa. La Copa había desaparecido. El señor Hobb soltó un ruido de tetera. La capitana cerró con llave las puertas del salón. “Nadie sale”, dijo, “hasta que amarremos en The Shallows.” La señorita Crane dejó su cacao. Iba a ser, presentía, uno de esos jueves.",
       "Capítulo tres. La señorita Crane hizo una lista, porque las bibliotecarias siempre la hacen. La nevera del pescadero estaba muy fría y pesaba mucho. El acordeonista tenía las mangas mojadas, aunque no llovía. El joven guardián se negó a abrir el maletín y solo dijo que contenía “asuntos de la federación”. Y el sobrecargo había pulido la Copa esa misma mañana, así que sus huellas no probaban nada. Junto al ojo de buey encontró una sola lentejuela dorada y una mancha de algo que olía a abrillantador de latón y a menta.",
       "Capítulo cuatro. “Señor Hobb”, dijo la señorita Crane, “¿quién sabía que la Copa iría a bordo esta noche?” “Solo el comité”, dijo el sobrecargo, “y quien lea el tablón de The Reef Docks.” O sea, todo el mundo. La señorita Crane suspiró y miró por el ojo de buey. Debajo, meciéndose en una cuerda en la estela oscura del ferri, había una pequeña boya naranja que no estaba allí al zarpar. Sonrió por primera vez en toda la noche. “Capitana”, dijo, “¿podríamos ir un poquito más despacio?”",
-      "Capítulo cinco. El marinero izó la cuerda goteante por la popa. Atada bajo la boya naranja había una cartera impermeable, y dentro, envuelta en un paño, brillaba la Copa de la Regata. “Alguien la sacó por el ojo de buey durante el apagón para recogerla después”, dijo la señorita Crane. “Y quien ató ese nudo olía fuerte a menta.” El acordeonista guardó un envoltorio de caramelo en su puño, notando tarde que su manga de lentejuelas seguía húmeda.",
-      "Capítulo seis. Cuando el ferri atracó en The Shallows, la capitana había anotado el nombre del ladrón, el joven guardián por fin respiró aliviado y el señor Hobb volvía a sacarle brillo a la Copa con su pañuelo. Al desembarcar, el acordeonista preguntó qué sería de su instrumento. “A Objetos Perdidos del Ayuntamiento”, dijo la señorita Crane levantando su paraguas. “Donde no volverá a estropear una travesía del jueves.”"
+      "Capítulo cinco. El ferri frenó, la cuerda se aflojó y el marinero izó la boya por la popa. Debajo colgaba una bolsa de lona y dentro, envuelta en un paño de cocina, estaba la Copa de Regata. “Alguien la pasó por el ojo de buey a oscuras”, dijo la señorita Crane, “y la ató a la popa para soltarla cerca de The Shallows para un amigo en un bote de remos. Alguien de mangas mojadas, chaqueta que suelta lentejuelas doradas y dedos pegajosos.” Olió la mancha del ojo de buey. “Abrillantador de latón, de la Copa. Y menta.”",
+      "Capítulo seis. Todas las cabezas se volvieron hacia el acordeonista, que abría un caramelo de menta. Lo guardó. Su nota larga en la oscuridad, resultó, había tapado el clic de la caja de fusibles junto a su silla. Al rozar el muelle de The Shallows, un bote de remos con un farol tapado dio media vuelta en silencio rumbo a casa. El joven guardián abrió al fin el maletín: un pastel de cumpleaños para el comité, algo aplastado. Y la capitana se quedó el acordeón hasta terminar la regata, lo que todos consideraron la verdadera justicia."
     ]
   },
   "gullmoorGuide": {
@@ -164,7 +164,7 @@
       "Artículo II: El puerto. El puerto es de todos, y nadie puede bloquearlo. Todo barco cede el paso a un barco en apuros. El faro de Concord Point se encenderá cada noche sin excepción, incluso en días festivos, incluso de mal humor. El pescado vendido en Saltmarket se pesará con honradez, y toda balanza tramposa se expondrá en el Ayuntamiento con una etiqueta que explique lo que hizo.",
       "Artículo III: La Casa de la Moneda. Las notas de la ciudad las firma una federación de guardianes, nunca una sola mano. Ningún guardián puede firmar lo que no ha revisado, y cualquier ciudadano puede preguntar cómo lleva sus cuentas la Casa de la Moneda. Los guardianes sirven a la ciudad; la ciudad no sirve a los guardianes. Al guardián que traicione la confianza lo destituirán sus compañeros, y su túnica pasará a alguien con mejores modales.",
       "Artículo IV: Los vecinos. Cada ciudadano puede practicar su culto como quiera: en la Harbour Chapel, en los mandires, en el Tidewater Temple o en una roca tranquila de The Shallows. Toda casa puede tender la ropa los lunes. El ruido pasada la medianoche solo se permite en bodas, fiestas y emergencias de verdad, y una gaviota no es una emergencia de verdad. Para cambiar esta Carta hacen falta dos tercios del consejo y una taza de té por concejal.",
-      "Artículo V: Pesos, medidas y sello. Todo puesto de Saltmarket exhibirá sus precios abiertamente, y ningún mercader podrá rechazar notas válidas del Mint ni exigir el nombre de un ciudadano antes de dar cambio. Adoptado en Council Hill por nueve concejales y sellado con el Ancla de Latón."
+      "Artículo V: Comercio justo. Todo puesto de Saltmarket mostrará sus precios en sats y pesará en una balanza revisada por la ciudad. Ningún mercader rechazará notas válidas del Mint ni pedirá el nombre del comprador antes de dar cambio, pues el dinero que pide un nombre no es dinero sino un diario. Aprobada en el Ayuntamiento por nueve concejales, ante el Capitán del Puerto y una gaviota, y sellada con el Ancla de Latón."
     ]
   },
   "harbourHistory": {
@@ -175,7 +175,7 @@
       "El pueblo que creció sobre la arena se llamó, sin mucha imaginación, Beach Town. Era alegre, embarrado y ruidoso, y allí iba a parar toda clase de comercio: sal, cuerda, especias y chismes. Cuando el mercado ya no cupo en la arena, los comerciantes se mudaron tierra adentro, a calles de verdad, y techaron la lonja con pizarra. Los mercaderes de sal tenían los puestos más grandes y las voces más fuertes, y para cuando se volvieron a dibujar los mapas, Beach Town se había convertido en Saltmarket.",
       "Con el comercio creció la preocupación. Piratas había pocos, pero recaudadores de impuestos de más arriba en la costa, muchos. Así que los vecinos construyeron una casa de guardia en la colina sobre el puerto, con un solo camino de entrada y una gran puerta de roble. Quien guardaba la puerta guardaba la paz. Con los años, a la casa de guardia le crecieron una sala de consejo, luego oficinas, luego un reloj, y la colina pasó a llamarse Council Hill. La vieja Gate Tower sigue en pie, y su puerta aún se atasca cuando llueve.",
       "El último gran cambio llegó con la Casa de la Moneda. Los mercaderes estaban hartos de confiar en un solo prestamista que guardaba su libro de cuentas bajo el sombrero. Así que la ciudad eligió una federación de guardianes para firmar juntos sus notas, de modo que ningún custodio pudiera hacer trampa y ningún fallo aislado pudiera detener el dinero de la ciudad. El Mint Hall se construyó sobre la vieja cordelería. Desde entonces, Port Concord ha discutido por casi todo, pero nunca por eso.",
-      "Más tarde llegaron The Reef Docks y las pasarelas Lightning, conectando Port Concord con islotes lejanos sin renunciar a su Mint local. Hoy los ferris cruzan cada día a Beach Town y las islas exteriores, llevando cardamomo, madera, visitantes curiosos y notas selladas que no pesan nada."
+      "Al final llegó el ferri. Algunos comerciantes de Saltmarket extrañaban tanto la arena que cruzaron la bahía y volvieron a empezar en una isla con mejor playa, y la llamaron, con aún menos imaginación, Beach Town. El ferri ha unido ambos puertos desde entonces, llevando cardamomo, madera, visitantes y notas que no pesan nada. Por las pasarelas Lightning, el dinero de la ciudad viaja hoy mucho más lejos que el ferri."
     ]
   },
   "councilMinutes": {
@@ -191,24 +191,24 @@
   },
   "mintAudit": {
     "title": "Auditoría anual de la Casa de la Moneda",
-    "author": "Euphemia Rook & Duty Guardians",
+    "author": "Euphemia Rook y los guardianes de turno",
     "pages": [
-      "Por qué auditar sin nombres. Los ciudadanos suelen preguntar cómo se verifica un Mint que nunca anota nombres de clientes. La respuesta es sencilla: no hace falta saber quién tiene una nota para contar cuántas existen y compararlas con las reservas.",
-      "Contar las reservas. El primer sábado del año, los cinco guardianes firman una prueba pública de las reservas en Bitcoin y Lightning bajo custodia de la federación. Cualquier ciudadano puede revisar el saldo en la galería del Mint Hall o desde casa.",
-      "Contar las notas en circulación. Cada nota emitida pertenece a un juego de claves numerado, y cada nota gastada deja su serie retirada en la lista de gastadas. Restar lo canjeado del total emitido da el pasivo exacto del Mint hasta el último sat.",
-      "Comprobar el balance. Cuando las reservas igualan o superan las notas en circulación, el Mint es solvente. Ningún guardián puede imprimir notas sin respaldo en secreto, porque cada nueva emisión exige acuerdo de umbral.",
-      "Resultado de auditoría, Año 14. Reservas verificadas: 100,00 %. Diferencias sin explicar: cero. Notas falsas detectadas y frenadas en mostradores de Saltmarket: tres. Un paraguas olvidado en la galería; reclamar en Recepción."
+      "Por qué una auditoría no pide nombres. Los ciudadanos suelen preguntar cómo auditar un Mint que nunca anota quién tiene qué. Es fácil: para saber si el Mint está sano necesitas dos números, no una lista de nombres. Cuánto bitcoin guarda y cuánto debe en notas.",
+      "El primer número: reservas. El primer sábado del año los guardianes publican dónde se guarda el bitcoin de la federación. Cualquiera puede revisar esas monedas en la cadena pública, desde la galería del Mint Hall o desde su cocina, sin preguntarle nada a ningún guardián.",
+      "El segundo número: notas emitidas. Cada nota que firman los guardianes se cuenta por tamaño al salir, y cada nota gastada se cuenta al volver. Lo que salió menos lo que volvió es lo que el Mint debe, hasta el último sat. La cuenta nunca necesita saber de quién eran.",
+      "Comprobar el balance. Si las reservas cubren las notas en circulación, el Mint está sano. Ningún guardián puede imprimir notas a escondidas porque ninguno firma solo: cada nota nueva exige el acuerdo de suficientes guardianes, y todas se cuentan.",
+      "Resultado de la auditoría, año catorce. Notas emitidas: cubiertas por completo. Diferencias sin explicar: ninguna. Notas falsas rechazadas en puestos de Saltmarket: tres. Latas de galletas desaparecidas de la sala de firmas: una, hallada bajo una silla. Paraguas olvidados en la galería: uno, ahora en recepción."
     ]
   },
   "harbourByelaws": {
     "title": "Ordenanzas del puerto y nombres de calles",
     "author": "Dr Ambrose Kettlewell, City Archivist",
     "pages": [
-      "Saltmarket y Signet Row. Saltmarket debe su nombre a los cobertizos de salazón que había junto al malecón. Signet Row se construyó para grabadores de latón y escribanos antes de fundarse el Mint Hall; sus losas aún muestran marcas de cincel.",
-      "Low Tide y The Shallows. Low Tide queda bajo el viejo muro de tormenta y drena despacio tras la lluvia; sus callejones son ásperos al anochecer, así que lleva pocas monedas encima. The Shallows son los bancos de arena al este del muelle.",
-      "Council Hill y The Heights. Council Hill sube pasado el Gate Tower hacia el Ayuntamiento y el Mint. Más arriba, The Heights dominan toda la bahía, recibiendo el primer sol de la mañana y cada vendaval del cabo.",
-      "Farolas y horas de silencio. Las farolas del puerto se encienden veinte minutos antes del ocaso y se atenúan al alba. Bocinas y tambores cesan a las once en punto, salvo en Noche de Farolillos, Diwali y el sábado de regata.",
-      "Bancos públicos y árboles. Cada tilo de Harbour Parade está numerado en el registro de Parques; no se recomienda trepar a ellos para espiar votaciones del consejo. Los bancos miran al mar por antigua costumbre, para ver llegar los ferris."
+      "Saltmarket y Signet Row. Saltmarket debe su nombre a los mercaderes de sal, cuyos barriles se apilaban en tres filas junto al malecón. Signet Row se construyó para los grabadores que tallaban sellos de comerciantes antes de existir el Mint; las losas frente a la papelería aún muestran marcas de cincel.",
+      "Low Tide y The Shallows. Low Tide queda bajo el viejo muro de tormentas y es la última calle en secarse tras la lluvia. Sus callejones se ponen bravos de noche, así que lleva poco en el bolsillo al cruzarla. The Shallows son los bancos de arena al este del muelle: seguros en marea muerta, traicioneros en marea viva.",
+      "Council Hill y The Heights. Council Hill sube pasado el Gate Tower hasta el Ayuntamiento, y el Mint Hall ocupa su propio rincón en la vieja cordelería de al lado. Más arriba, The Heights dominan toda la bahía, recibiendo el primer sol de la mañana y cada vendaval del cabo.",
+      "Farolas y horas de silencio. Las farolas del puerto se encienden veinte minutos antes del ocaso y se apagan al alba. Bocinas y tambores cesan a medianoche, salvo en Noche de Farolillos, Diwali y el sábado de regata, como permite la Carta. Las campanas del ferri solo suenan al zarpar y con niebla.",
+      "Bancos y árboles. Cada tilo de Harbour Parade tiene número en el registro de parques, y no se recomienda treparlos para espiar un voto del consejo por la ventana. Los bancos miran al agua por antigua costumbre, para que quien descanse vea llegar el ferri."
     ]
   },
   "tideTables": {
@@ -243,29 +243,29 @@
       "Estimada señora Vance: ¡Jengibre! Llevo once años vendiéndole jengibre a esta gente. Saben lo que es el jengibre. Ahora me cuenta el capitán de puerto que el Gannet fue avistado frente a Gullmoor el martes pasado, navegando con brío en dirección contraria. ¿Encalmado, señora? ¿Con brío? Adjunto la nota del capitán de puerto. Explíquemelo, si puede, con palabras de una sola sílaba. Suyo, enfadado, B. Crisp.",
       "Estimado señor Crisp: El Gannet navegaba en sentido contrario porque un pesquero había perdido sus redes y su timón, y mi capitán lo remolcó a puerto, como debe hacer todo barco. La tripulación del Marlinspike le da las gracias y le envía además una caja de caballa ahumada, que le hago llegar. El cardamomo desembarca el jueves. Le he rebajado una décima parte del saldo por las molestias. Suya, algo menos serena, O. Vance.",
       "Estimada señora Vance: El cardamomo ha llegado, el chai está en el fuego y la caballa estaba excelente. Retiro lo de “con brío” y todo lo que dije después. Pagué el saldo en el mostrador del Mint Hall descontando su décima parte, y luego volví a sumarla, porque un barco que se detiene a ayudar a otro vale el precio completo. La próxima temporada quisiera ochenta cajas. Envíelas, por favor, en un barco con un poco menos de conciencia y un poco más de viento. Suyo, con cariño, Bartholomew.",
-      "Posdata del archivero. El otoño siguiente, las ochenta cajas de cardamomo llegaron dos días antes a bordo del Gannet. El señor Crisp envió una lata de té especiado a la Oficina 3B, la señora Vance devolvió dos frascos de jengibre y la tripulación del Marlinspike compartió caballa en el muelle."
+      "Posdata del archivero. El otoño siguiente, las ochenta cajas de cardamomo llegaron dos días antes a bordo del Gannet. El señor Crisp envió una lata de té especiado a la Oficina 3B. La señora Vance devolvió dos frascos de jengibre con una nota que solo decía: “Para sus clientes”. La tripulación del Marlinspike se reunió con ambos en el muelle con caballa fresca, y los tres siguieron discutiendo alegremente del clima hasta anochecer."
     ]
   },
   "cipherNotes": {
     "title": "Manual de claves y sellos para oficinistas",
     "author": "Mara Quell",
     "pages": [
-      "Qué demuestra un sello. Una firma no prueba quién escribió una carta si antes no conoces su clave pública. Antes de confiar en cualquier nota o recibo firmado, compara el identificador de juego de claves del sello con la lista publicada por la federación.",
-      "Detectar un sello hueco. Quienes falsifican rara vez inventan un sello nuevo; imitan uno que casi cuela a simple vista. Busca un prefijo de clave distinto, un número de serie ya gastado o un monto fuera de las potencias de dos.",
-      "Por qué las partes del umbral van separadas. En Port Concord, cuatro de cinco guardianes deben combinar firmas parciales para aprobar un cambio o retiro. Nunca guardes dos partes en la misma máquina ni en la misma valija.",
-      "Rotar una clave. Cuando un guardián se retira o sospecha una filtración, el consejo vota rotar claves. Una rotación limpia abre una nueva época de claves para que las notas nuevas pasen al quórum sano mientras las válidas siguen canjeables.",
-      "La regla de oro del oficinista. La prisa es la mejor aliada del falsificador. Cuando alguien te ruegue aceptar una nota fuera de registro “solo hasta que abra el Mint”, sonríe con educación, ofrece té y espera la verificación."
+      "Qué demuestra un sello. Una firma no prueba nada hasta saber qué llave la hizo. Antes de confiar en una nota o recibo firmado, revisa su juego de claves en la lista que publica la federación. Un sello que no puedes comprobar es solo un bonito dibujo.",
+      "Detectar un sello hueco. Los falsificadores rara vez inventan un sello nuevo; copian uno que casi cuela de un vistazo. Busca un juego de claves que la federación nunca publicó, una nota ya gastada o un monto que no sea potencia de dos. Cualquiera de esas basta para decir no.",
+      "Por qué las partes van separadas. Cada uno de los cinco guardianes del Mint guarda una parte de la llave de firma, y las reglas nuevas requieren cuatro de esas partes juntas. Una parte solo es segura si está sola. Nunca guardes dos en una máquina, ni las lleves en la misma bolsa, ni cuides la de un colega en vacaciones.",
+      "Rotar una llave. Cuando un guardián se retira o una parte pudo filtrarse, los guardianes acuerdan rotar sus llaves. Las notas nuevas se firman con el nuevo juego de claves, y cada nota válida del anterior sigue sirviendo a valor completo. Nadie tiene que apurarse, y nadie debería decirte que lo hagas.",
+      "La regla de oro del empleado. La prisa es la mejor amiga del falsificador. Cuando alguien te ruegue aceptar una nota fuera de libros “solo hasta que abra el Mint”, sonríe, ofrécele una taza de té y espera a que tu billetera la verifique. El dinero honesto nunca tiene prisa."
     ]
   },
   "portDirectory": {
     "title": "Directorio de oficios y navegación de Port Concord",
     "author": "Hector Lumley",
     "pages": [
-      "Council Hill y barrio cívico. Ayuntamiento (Sala del Consejo arriba, Objetos Perdidos en Recepción, archivos en la estantería). Mint Hall (Puerta de la Bóveda al este, mostrador de depósitos dentro). Hospital del Puerto (esquina de Signet Row).",
-      "Saltmarket y frente marítimo. Lonja de Saltmarket (caballa fresca, ostras y tortitas de pescado). Keystone Electronics (billeteras físicas y llaves frías). Harbour Exchange (mesa de precios BTC/USD en vivo). Terminal del Ferri.",
-      "Low Tide y los muelles. Panadería de Ravi Menon (bollos de cardamomo a las 4 a. m.). Reef Docks Company, Nave 7 (capataz Duda, guardia nocturna). Vance & Daughters Shipping, Oficina 3B. Gullmoor Salvage.",
-      "Lugares tranquilos y cultura. Harbour Chapel (velas y coro vespertino). Shri Ram Mandir (Signet Row y The Shallows, diyas y aarti). Tidewater Temple (cojines de meditación y campana). Pixel Pier Arcade (ejercicios de la Academia).",
-      "Horario diario de ferris. Los ferris cruzan de continuo entre el muelle de Saltmarket, Beach Town y las islas del archipiélago una vez desbloqueadas. Lleva algunos eSats para pasajes y vigila tu almuerzo cerca de las gaviotas."
+      "Council Hill y el Mint. Ayuntamiento de Port Concord: sala del consejo arriba, Objetos Perdidos en recepción y registros municipales en los estantes. El Gate Tower, cuya puerta se atasca con humedad. El Mint Hall: mostrador dentro, puerta de la bóveda en el muro este y galería abierta los sábados.",
+      "Saltmarket y frente marítimo. Lonja de Saltmarket: caballa, ostras y tortitas de pescado. Keystone Electronics: billeteras físicas, para guardar ahorros en llaves propias. Harbour Exchange: viejas jornadas del mercado de bitcoin, repetidas para practicar. Terminal del ferri, hacia Beach Town y las islas lejanas.",
+      "Low Tide y los muelles. Panadería de Ravi Menon: bollos de cardamomo desde las cuatro de la mañana, sin cartel. Reef Docks Company, Nave 7: pregunta por el capataz Duda. The Bollard Café, para quien pasó la noche en vela. Vance & Daughters Shipping, Oficina 3B: carga y mensajería. Gullmoor Salvage: equipo costero y curiosidades.",
+      "Lugares tranquilos. Harbour Chapel: velas, y coro los jueves. Shri Ram Mandir en Signet Row y Shri Shiv Mandir en The Shallows: diyas y aarti vespertino. Tidewater Temple: cojines y la campana del puerto. Hospital de Port Concord, en Signet Row. Pixel Pier Arcade: ejercicios de la Academia y farolillos en fiestas.",
+      "El ferri. El ferri a Beach Town zarpa cada vez que atraca, que es casi siempre. Los botes a las islas más lejanas solo llevan guardianes con suficientes estrellas de la Academia, por orden del Capitán del Puerto, después de lo que pasó con la bañera."
     ]
   }
 }

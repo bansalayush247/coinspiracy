@@ -101,7 +101,7 @@
   },
   "signingRota": {
     "title": "Planning des gardiens : poste de signature",
-    "body": "Poste de signature cette semaine : lundi et mardi, gardiens Ada et Bram ; mercredi et jeudi, Chen et Dela ; vendredi, tout le monde pour l’audit mensuel. Le poste veille ; il ne décide pas. Chaque billet doit toujours obtenir l’accord d’un seuil de gardiens. Tu échanges un créneau ? Note-le sur cette feuille. Ne signe jamais à la place de quelqu’un.",
+    "body": "Poste de signature cette semaine : lundi et mardi, gardiens Ivy et Bram ; mercredi et jeudi, Chen et Dela ; vendredi, gardienne Rosa, et tout le monde pour l’audit mensuel. Le poste veille ; il ne décide pas. Chaque billet exige toujours un seuil de gardiens d’accord. Échange de tour ? Note-le ici. Ne signe jamais pour un autre.",
     "from": "Gardien principal, salle des signatures"
   },
   "neverShareKeys": {
@@ -130,8 +130,8 @@
     "from": "Sécurité du Mint Hall"
   },
   "newGuardians": {
-    "title": "Bienvenue aux nouveaux gardiens !",
-    "body": "Accueillons les gardiens Rosa, Kwame et Tobiah, assermentés samedi devant le conseil et une foule respectable. Chacun détient désormais une part de clé, et aucun ne peut signer seul. Leur serment, comme toujours : garder le serveur en marche, vérifier chaque proposition, refuser de signer ce qu’on ne peut pas vérifier. Il y avait du gâteau. Une mouette est venue et a été poliment désassermentée.",
+    "title": "Bienvenue à la gardienne Rosa !",
+    "body": "Accueillons la gardienne Rosa, assermentée samedi devant le conseil et une foule respectable. Elle remplace le gardien Tobiah, parti élever des abeilles ; sa part de clé a été retirée le soir même. Son serment, comme toujours : garder le serveur actif, vérifier chaque proposition, refuser de signer l’invérifiable. Il y eut du gâteau. Une mouette est venue et fut poliment désassermentée.",
     "from": "La Fédération de Port Concord"
   },
   "federationThanks": {
@@ -150,8 +150,8 @@
     "from": "Sécurité du Mint Hall"
   },
   "ferryTimetable": {
-    "title": "Embarcadère du ferry et bonnes manières",
-    "body": "Les ferries circulent sans arrêt entre le quai de Saltmarket, Beach Town et les îles ouvertes. Laisse les passerelles libres lors des manœuvres, attache ton vélo et ne nourris pas les mouettes depuis le pont supérieur.",
+    "title": "Savoir-vivre à l’embarcadère",
+    "body": "Le ferry pour Beach Town part dès qu’il est à quai, et les bateaux vers les îles lointaines prennent les gardiens formés par l’Académie. Laisse la passerelle libre aux manœuvres, range ton vélo contre la rambarde et ne nourris pas les mouettes depuis le pont supérieur. Elles te suivront et amèneront des amies.",
     "from": "Capitainerie du Port"
   },
   "lighthouseOpenDay": {
@@ -161,12 +161,12 @@
   },
   "saltmarketStalls": {
     "title": "Balances du marché et prix honnêtes",
-    "body": "Chaque étal de Saltmarket doit afficher ses prix en sats, peser sur des balances contrôlées et accepter les billets valides de la Monnaie sans demander le nom du client. Toute balance truquée sera signalée.",
+    "body": "Chaque étal de Saltmarket doit afficher ses prix en sats, peser sur une balance vérifiée par la ville et accepter les bons billets de la Monnaie sans demander le nom de l’acheteur. Signale une balance faussée avant midi : l’inspectrice des Poids passera l’après-midi même, avec sa balance et un air très sérieux.",
     "from": "Bureau des Poids et Mesures"
   },
   "harbourChoir": {
     "title": "Chorale du jeudi à Harbour Chapel",
-    "body": "La chorale du port répète le jeudi à 18 h à Harbour Chapel, juste avant le Conseil pour que personne n’arrive enroué. Toutes les voix sont bienvenues, partitions fournies, et chai épicé servi ensuite.",
+    "body": "La chorale du port répète le jeudi à 18 h à Harbour Chapel, une heure avant le conseil, afin qu’aucun conseiller n’arrive enroué. Toutes les voix sont bienvenues, partitions fournies et chai épicé servi à la sacristie. Ténors très recherchés. Nous en avons un, et il est fatigué.",
     "from": "Chorale de Harbour Chapel"
   },
   "stormSandbags": {
@@ -191,7 +191,7 @@
   },
   "exchangeReminder": {
     "title": "Note pratique sur Harbour Exchange",
-    "body": "Le graphique BTC/USD de Harbour Exchange rejoue vite des journées réelles passées. Testez d’abord vos idées avec des sats factices et ne misez jamais l’argent du loyer sur la prochaine bougie.",
+    "body": "Le graphique de Harbour Exchange rejoue d’anciennes journées du marché bitcoin, en accéléré. Les nouveaux commis s’entraînent d’abord avec des sats fictifs, sans jamais miser le loyer sur la prochaine bougie. Le graphique a déjà tout vu. Pas toi.",
     "from": "Comptoir de Harbour Exchange"
   },
   "stationeryCupboard": {
@@ -206,37 +206,37 @@
   },
   "annualStocktake": {
     "title": "Inventaire semestriel et rapprochement",
-    "body": "Chaque service doit compter sa petite caisse, comparer les reçus du Mint Hall au registre et remettre les totaux signés avant vendredi midi. Ne cachez jamais un écart sous « divers ».",
+    "body": "Chaque service doit compter sa petite caisse, croiser les reçus du Mint Hall avec le registre et remettre les totaux signés vendredi à midi. Tout écart inexpliqué doit être vérifié, jamais glissé sous « divers ». Mme Rook le saura. Mme Rook sait toujours.",
     "from": "Euphemia Rook, cheffe de bureau"
   },
   "hardwareWalletDesk": {
     "title": "Gardez vos grosses économies sous vos clés",
-    "body": "Les pièces en poche servent dans la rue et les eSats au quotidien. Quand ton solde grandit, achète un portefeuille matériel chez Keystone Electronics et mets ton épargne à l’abri chez toi.",
+    "body": "Les pièces sont pour la rue, les eSats pour le quotidien, jusqu’à 5 000 sats. Au-delà, achète un portefeuille matériel chez Keystone Electronics à Saltmarket et transfères-y ton épargne à ton bureau. L’argent sur tes seules clés ne dépend de personne, pas même de nous.",
     "from": "Gardiens de la Monnaie"
   },
   "esatsCapNote": {
-    "title": "Plafond eSats et sommes gardées à la Monnaie",
-    "body": "Ton portefeuille eSats quotidien contient jusqu’à 5 000 sats pour payer vite. Tout surplus attend en sécurité au guichet du Mint Hall : viens le retirer dès que tu as de la place ou vers ta clé matérielle.",
+    "title": "Quand eSats est plein",
+    "body": "eSats contient jusqu’à 5 000 sats à dépenser. Tout ce qu’on te verse au-delà t’attend ici à la Monnaie, compté et en sécurité. Récupère-le au guichet dès que ton portefeuille a de la place ou, si tu as un portefeuille matériel, envoie-le-lui directement.",
     "from": "Guichet du Mint Hall"
   },
   "blindEnvelopeEtiquette": {
-    "title": "Signatures aveugles : gardez le masque secret",
-    "body": "Lors d’un dépôt, ton portefeuille scelle chaque billet dans une enveloppe aveugle pour que les gardiens signent sans voir le numéro. Ne partage jamais tes facteurs d’aveuglement.",
+    "title": "Ce que les gardiens ne voient pas",
+    "body": "Quand tu retires des billets, ton portefeuille scelle chacun dans une enveloppe aveugle que les gardiens signent sans jamais le voir. Seul ton portefeuille peut la rouvrir. Voilà pourquoi personne, pas même les gardiens, ne reconnaît ton billet, et quiconque demande tes secrets n’est pas de la Monnaie.",
     "from": "Bureau Cryptographie du Mint"
   },
   "quorumReminder": {
-    "title": "Règle du seuil : aucune main ne signe seule",
-    "body": "Tout retrait et changement de règle exige l’accord d’un quorum de gardiens. Si quelqu’un prétend qu’un seul gardien a validé un raccourci d’urgence, considère cela comme faux et signale-le.",
+    "title": "Aucune main ne signe seule",
+    "body": "Chaque nouveau billet et chaque changement de règle exige l’accord d’assez de gardiens ensemble. Si quelqu’un te montre un papier affirmant qu’un gardien a tout validé seul « en urgence », c’est faux : aucun ne le peut. N’y touche pas. Apporte-le au guichet.",
     "from": "Gardien principal, Salle des Signatures"
   },
   "backupWordsCheck": {
     "title": "Vérifiez vos douze mots de sauvegarde",
-    "body": "Si ton appareil tombe du ferry ou se perd, tes douze mots restent le seul moyen de récupérer les billets ecash non dépensés. Garde-les hors ligne sur papier ou acier, jamais dans un message en ligne.",
+    "body": "Si ton téléphone est perdu ou tombe du ferry, tes douze mots de sauvegarde sont le seul moyen de ramener tes billets non dépensés. Garde-les hors ligne, sur papier ou acier. Jamais en photo, dans le cloud ni en message. Si tu ne les as pas notés, fais-le aujourd’hui, avant que les mouettes s’en mêlent.",
     "from": "Sécurité du Mint Hall"
   },
   "rotationDrill": {
-    "title": "Exercice prévu de rotation de clés",
-    "body": "Les gardiens mèneront un test de rotation de jeu de clés ce dimanche à minuit. Le service reste ouvert pendant l’opération et tous les billets valides précédents restent échangeables à pleine valeur.",
+    "title": "Exercice de rotation dimanche",
+    "body": "Les gardiens s’entraîneront à renouveler leurs clés ce dimanche à minuit, comme chaque trimestre. Ton portefeuille reste actif et tout bon billet ancien garde sa pleine valeur au guichet et en boutique. Si quelqu’un dit qu’il faut « les échanger avant lundi », il n’est pas de la Monnaie.",
     "from": "Opérations de la Fédération"
   }
 }

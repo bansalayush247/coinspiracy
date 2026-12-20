@@ -101,7 +101,7 @@
   },
   "signingRota": {
     "title": "Zamu za Walinzi: Kazi ya Kusaini",
-    "body": "Dawati la kusaini wiki hii: Jumatatu na Jumanne, Walinzi Ada na Bram; Jumatano na Alhamisi, Chen na Dela; Ijumaa, wote kwa ukaguzi wa mwezi. Dawati linaangalia; haliamui. Kila noti bado inahitaji walinzi wanaofikia kizingiti wakubaliane. Unabadilisha zamu? Iandike kwenye karatasi hii. Usisaini kamwe kwa niaba ya mtu mwingine.",
+    "body": "Dawati la kusaini wiki hii: Jumatatu na Jumanne, Walinzi Ivy na Bram; Jumatano na Alhamisi, Chen na Dela; Ijumaa, Mlinzi Rosa, na wote kwa ukaguzi wa mwezi. Dawati linaangalia; haliamui. Kila noti bado inahitaji kizingiti cha walinzi kukubali. Unabadilisha zamu? Andika hapa. Usisaini kwa niaba ya mwingine.",
     "from": "Mlinzi Mkuu, Chumba cha Kusaini"
   },
   "neverShareKeys": {
@@ -130,8 +130,8 @@
     "from": "Usalama wa Mint Hall"
   },
   "newGuardians": {
-    "title": "Karibuni, Walinzi Wapya!",
-    "body": "Tafadhali wakaribisheni Walinzi Rosa, Kwame na Tobiah, walioapishwa Jumamosi mbele ya baraza na umati wa heshima. Kila mmoja sasa anashika sehemu ya ufunguo, na hakuna anayeweza kusaini peke yake. Kiapo chao, kama kawaida: weka seva ikifanya kazi, kagua kila pendekezo, kataa kusaini usichoweza kuthibitisha. Keki iligawiwa. Shakwe mmoja alihudhuria na akatolewa nje kwa adabu.",
+    "title": "Karibu, Mlinzi Rosa!",
+    "body": "Tafadhali mkaribisheni Mlinzi Rosa, aliyeapishwa Jumamosi mbele ya baraza na umati wa heshima. Anachukua nafasi ya Mlinzi Tobiah, anayestaafu ili kufuga nyuki; sehemu yake ya ufunguo ilistaafishwa usiku huohuo. Kiapo chake, kama kawaida: weka seva ikiwaka, kagua kila pendekezo, kataa kusaini usichoweza kuthibitisha. Keki iligawiwa. Shakwe mmoja alihudhuria akatolewa kwa adabu.",
     "from": "Shirikisho la Port Concord"
   },
   "federationThanks": {
@@ -150,8 +150,8 @@
     "from": "Usalama wa Mint Hall"
   },
   "ferryTimetable": {
-    "title": "Gati la Feri na Adabu ya Safari",
-    "body": "Feri husafiri mfululizo kati ya gati la Saltmarket, Beach Town na visiwa vilivyofunguliwa. Acha njia wazi wakati kamba zinafungwa, weka baiskeli vizuri, na usilishe shakwe kutoka sitaha ya juu.",
+    "title": "Adabu ya Gati la Feri",
+    "body": "Feri ya Beach Town huondoka kila inapokuwa gatini, na boti za visiwa vya mbali huchukua walinzi waliofunzwa na Academy. Acha njia wazi kamba zinapofunguliwa, weka baiskeli kwenye reli, na usilishe shakwe kutoka sitaha ya juu. Watakufuata hadi ng’ambo, nao wataleta marafiki.",
     "from": "Ofisi ya Mkuu wa Bandari"
   },
   "lighthouseOpenDay": {
@@ -161,12 +161,12 @@
   },
   "saltmarketStalls": {
     "title": "Mizani ya Soko na Bei za Haki",
-    "body": "Kila kibanda Saltmarket kionyeshe bei kwa sats waziwazi, kipime kwa mizani iliyokaguliwa na kipokee noti halali za Mint bila kuuliza jina la mnunuzi. Mizani yoyote ya udanganyifu iripotiwe mara moja.",
+    "body": "Kila kibanda Saltmarket kionyeshe bei kwa sats, kipime kwa mizani iliyokaguliwa na jiji, na kipokee noti nzuri za Mint bila kuuliza jina la mnunuzi. Ripoti mizani iliyopinda kabla ya adhuhuri na Karani wa Vipimo atapita alasiri hiyohiyo, na mizani yake na uso mkali kabisa.",
     "from": "Ofisi ya Vipimo na Mizani"
   },
   "harbourChoir": {
     "title": "Kwaya ya Alhamisi Harbour Chapel",
-    "body": "Kwaya ya Bandari hufanya mazoezi Alhamisi saa 12 jioni Harbour Chapel — kabla tu ya Baraza kuanza. Sauti zote zinakaribishwa, nyimbo zipo, na chai yenye viungo hutolewa baadaye.",
+    "body": "Kwaya ya Bandari hufanya mazoezi Alhamisi saa 12 jioni Harbour Chapel, saa moja kabla ya baraza kukaa, ili madiwani wasiwe na kisingizio cha sauti zilizokauka. Sauti zote zinakaribishwa, muziki upo, na chai yenye viungo kwenye chumba cha mavazi baadaye. Tenor wanatafutwa hasa. Tuna mmoja, naye amechoka.",
     "from": "Kwaya ya Harbour Chapel"
   },
   "stormSandbags": {
@@ -191,7 +191,7 @@
   },
   "exchangeReminder": {
     "title": "Kumbusho la Mazoezi Harbour Exchange",
-    "body": "Chati ya BTC/USD katika Harbour Exchange hurudia siku za soko za zamani kwa haraka. Makarani wapya wajaribu mbinu zao kwa sats za mazoezi kwanza na wasichezee fedha ya kodi.",
+    "body": "Chati ya Harbour Exchange inarudia siku za zamani za soko la bitcoin, kwa kasi. Makarani wapya wanakumbushwa kufanya mazoezi kwa sats za karatasi kwanza, na kamwe wasiweke kodi ya nyumba kwenye mshumaa ujao. Chati imeona yote hayo. Wewe hujaona.",
     "from": "Meza ya Harbour Exchange"
   },
   "stationeryCupboard": {
@@ -206,37 +206,37 @@
   },
   "annualStocktake": {
     "title": "Hesabu ya Kati ya Mwaka na Ulinganisho",
-    "body": "Idara zote zihesabu fedha ndogo, zilinganishe risiti za Mint Hall na daftari na kuwasilisha jumla zilizosainiwa kufikia Ijumaa adhuhuri. Usifiche pengo chini ya “mengineyo”.",
+    "body": "Idara zote zihesabu fedha ndogo, zilinganishe risiti za Mint Hall na daftari, na kuwasilisha jumla zilizosainiwa kufikia Ijumaa adhuhuri. Pengo usiloweza kulieleza lichunguzwe, lisifichwe chini ya “mengineyo”. Bi Rook atajua. Bi Rook hujua siku zote.",
     "from": "Euphemia Rook, Karani Mkuu"
   },
   "hardwareWalletDesk": {
     "title": "Weka Akiba Kubwa Kwenye Funguo Zako",
-    "body": "Sarafu za mfukoni ni za mtaani na eSats ni za matumizi ya kila siku. Salio likikua, nunua pochi ya maunzi Keystone Electronics uhamishe akiba yako kwenye meza yako ya nyumbani.",
+    "body": "Sarafu za mfukoni ni za mtaani, na eSats za matumizi ya kila siku, hadi sats 5,000. Kwa zaidi ya hapo, nunua pochi ya maunzi Keystone Electronics Saltmarket na uhamishe akiba kwenye meza ya nyumbani. Akiba kwenye funguo ulizo nazo wewe tu haitegemei yeyote, hata sisi.",
     "from": "Walinzi wa Mint"
   },
   "esatsCapNote": {
-    "title": "Kiwango cha eSats na Fedha Zinazoshikiliwa",
-    "body": "Pochi ya kila siku ya eSats hushika hadi sats 5,000. Kiasi kinachozidi huhifadhiwa salama kaunta ya Mint Hall — fika muda wowote ukichukue au ukitume moja kwa moja kwa pochi ya maunzi.",
+    "title": "eSats Ikijaa",
+    "body": "eSats inashika hadi sats 5,000 za matumizi. Chochote utakacholipwa zaidi ya hapo kinashikiliwa hapa Mint, salama na kimehesabiwa. Kichukue kaunta pochi yako ikipata nafasi, au kama una pochi ya maunzi, tuma yote moja kwa moja huko.",
     "from": "Huduma za Kaunta, Mint Hall"
   },
   "blindEnvelopeEtiquette": {
-    "title": "Sahihi Fiche: Tunza Siri za Kuficha",
-    "body": "Unapoweka sats, pochi yako hufunga kila noti ndani ya bahasha fiche ili walinzi wasaini bila kuona namba. Usishirikishe mtu siri zako za kuficha; ikifunguliwa noti hufanya kazi kila mahali kwa faragha.",
+    "title": "Ambavyo Walinzi Hawavioni",
+    "body": "Unapotoa noti, pochi yako hufunga kila moja kwenye bahasha fiche na walinzi husaini kupitia humo bila kuiona noti. Pochi yako pekee inaweza kuifungua tena. Ndiyo maana hakuna, hata walinzi, anayejua noti ipi ni yako, na yeyote anayeomba siri za pochi yako si wa Mint.",
     "from": "Dawati la Kriptografia la Mint"
   },
   "quorumReminder": {
-    "title": "Kanuni ya Kizingiti: Mkono Mmoja Hausaini",
-    "body": "Kila utoaji na badiliko la sheria linahitaji makubaliano ya kizingiti cha walinzi. Mtu akidai mlinzi mmoja aliidhinisha njia ya mkato peke yake, kataa na uripoti ndani ya Hall.",
+    "title": "Hakuna Mkono Mmoja Unaosaini",
+    "body": "Kila noti mpya na kila badiliko la sheria linahitaji walinzi wa kutosha wakubali pamoja. Mtu akikuonyesha karatasi ikisema mlinzi mmoja aliidhinisha kitu peke yake “kama dharura”, ni uongo: hakuna anayeweza. Usiifuate. Ilete kaunta.",
     "from": "Mlinzi Mkuu, Chumba cha Kusaini"
   },
   "backupWordsCheck": {
     "title": "Kagua Maneno Yako Kumi na Mawili ya Akiba",
-    "body": "Kifaa chako kikipotea au kuanguka kutoka feri, maneno yako kumi na mawili ndiyo njia pekee ya kurejesha noti za ecash ambazo hazijatumika. Yaweke nje ya mtandao kwenye karatasi au chuma.",
+    "body": "Simu yako ikipotea au kuanguka kutoka feri, maneno yako kumi na mawili ndiyo njia pekee ya kurudisha noti ambazo hazijatumika. Yaweke nje ya mtandao, kwenye karatasi au chuma. Kamwe si kwenye picha, wingu au gumzo. Kama hujayaandika, fanya leo, kabla shakwe hawajajua.",
     "from": "Usalama wa Mint Hall"
   },
   "rotationDrill": {
-    "title": "Zoezi la Kubadilisha Seti ya Funguo",
-    "body": "Walinzi wataendesha jaribio la kawaida la kubadilisha seti ya funguo Jumapili hii usiku wa manane. Huduma itaendelea kuwa hewani na noti zote halali za awali zitaendelea kutumika kwa thamani kamili.",
+    "title": "Zoezi la Kubadilisha Funguo Jumapili",
+    "body": "Walinzi watafanya mazoezi ya kubadilisha funguo Jumapili hii usiku wa manane, kama kila robo mwaka. Pochi yako itaendelea kufanya kazi na kila noti nzuri ya zamani itabaki na thamani kamili kaunta na kila duka. Mtu akikuambia noti za zamani lazima “zibadilishwe kabla ya Jumatatu”, si wa Mint.",
     "from": "Uendeshaji wa Shirikisho"
   }
 }
