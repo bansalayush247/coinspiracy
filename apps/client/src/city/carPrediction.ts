@@ -1,6 +1,6 @@
 // Client-side prediction for the car this client drives: each tick's input moves the car at once, and every server
 // update rebases it on the server's car and replays the inputs the server has not run yet.
-import { TICK_SECONDS, type Vec2 } from '@byzantine-council/shared';
+import { MAX_PENDING_INPUTS, TICK_SECONDS, type Vec2 } from '@byzantine-council/shared';
 import { driveTick, type CarBody } from '@byzantine-council/shared/city';
 
 /** One tick of a driver's input: a direction to head for, or pedal and wheel. */
@@ -10,7 +10,7 @@ export type DriveInput = { readonly dx: number; readonly dy: number } | { readon
 export type NumberedDrive = DriveInput & { readonly seq: number };
 
 // Past this many unanswered inputs (two seconds) the driver stops sending until the server catches up.
-export const MAX_PENDING_DRIVES = 40;
+export const MAX_PENDING_DRIVES = MAX_PENDING_INPUTS;
 
 /** The driver's own car, moved by its inputs before the server answers and put right when it does. */
 export class CarPredictor {

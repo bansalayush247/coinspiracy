@@ -4,7 +4,7 @@
 // act knows (where the device is, how the guards walk) lives in its rules and never in the state.
 import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
-import { CLOSE_CODES, MovePayloadSchema, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, stepMovement, uniqueNickname, type RandomSource, type Vec2 } from '@byzantine-council/shared';
+import { CLOSE_CODES, MovePayloadSchema, MAX_MESSAGES_PER_SECOND, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, stepMovement, uniqueNickname, type RandomSource, type Vec2 } from '@byzantine-council/shared';
 import {
   AdvancePayloadSchema,
   CAUGHT_MS,
@@ -133,7 +133,7 @@ const RULES: Readonly<Record<ActId, () => ActRules>> = {
 export class MissionRoom extends Room<{ state: MissionState; client: MissionClient }> {
   override maxClients = CREW_MAX;
   override state = new MissionState();
-  override maxMessagesPerSecond = 40;
+  override maxMessagesPerSecond = MAX_MESSAGES_PER_SECOND;
   override seatReservationTimeout = 8;
   // Swapped in tests for a fixed sequence.
   random: RandomSource = cryptoRandom;

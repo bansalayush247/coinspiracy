@@ -10,6 +10,13 @@ export const MAX_STEP_SECONDS = 0.1;
 // Authoritative server simulation rate; each move input covers exactly one tick.
 export const SERVER_TICK_HZ = 20;
 export const TICK_SECONDS = 1 / SERVER_TICK_HZ;
+/** The most moves a client sends that the server has not answered yet, two seconds of them; past it the client waits. */
+export const MAX_PENDING_INPUTS = 2 * SERVER_TICK_HZ;
+/**
+ * The most messages a client may send in one second before the server drops it. A connection that stalls delivers its
+ * whole backlog of moves at once, then a second of fresh ones; the rest is room for jumps, emotes and the like.
+ */
+export const MAX_MESSAGES_PER_SECOND = MAX_PENDING_INPUTS + SERVER_TICK_HZ + 40;
 
 const ZERO: Vec2 = Object.freeze({ x: 0, y: 0 });
 const EPSILON = 1e-6;

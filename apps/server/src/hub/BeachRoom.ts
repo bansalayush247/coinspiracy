@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
-import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, stepMovement, uniqueNickname } from '@byzantine-council/shared';
+import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, MAX_MESSAGES_PER_SECOND, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, stepMovement, uniqueNickname } from '@byzantine-council/shared';
 import type { BeachShopId } from '@byzantine-council/shared/economy';
 import { LOOK_GAP_MS, dress } from './look.js';
 import {
@@ -72,7 +72,7 @@ const IDLE_CHECK_MS = 30_000;
 export class BeachRoom extends Room<{ state: HubState; client: BeachClient }> {
   override maxClients = BEACH_MAX_PLAYERS;
   override state = new HubState();
-  override maxMessagesPerSecond = 40;
+  override maxMessagesPerSecond = MAX_MESSAGES_PER_SECOND;
   override seatReservationTimeout = 8;
   readonly #sims = new Map<string, Sim>();
 

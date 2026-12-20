@@ -15,6 +15,7 @@ import {
   CLOSE_CODES,
   CONSENSUS_GOAL,
   JoinOptionsSchema,
+  MAX_MESSAGES_PER_SECOND,
   MAX_PLAYERS,
   MIN_PLAYERS,
   MovePayloadSchema,
@@ -181,7 +182,7 @@ export class CitadelRoom extends Room<{ state: CitadelState; client: CitadelClie
   override maxClients = MAX_PLAYERS;
   override state = new CitadelState();
   // 20 moves a second plus headroom; above this Colyseus closes the socket with 4002.
-  override maxMessagesPerSecond = 40;
+  override maxMessagesPerSecond = MAX_MESSAGES_PER_SECOND;
   // Seats reserved over HTTP but never claimed over WebSocket expire after this.
   override seatReservationTimeout = 8;
 

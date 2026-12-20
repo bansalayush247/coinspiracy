@@ -1,5 +1,16 @@
 # Changelog
 
+## 20 December 2026
+
+### A short freeze no longer throws you out
+- When your connection or the server stalled for about two seconds, the moves you made meanwhile arrived all at once and
+  the server took them for a flood and dropped you. It now expects that backlog, in the city, at the beach, in missions
+  and in matches, and still drops a client that really floods it.
+
+### Books and notices that agree with the city
+- The new books are fuller, the notices name the Mint's five guardians, and the Night Ferry mystery is solved by the
+  clues it gives. Only real headings, such as chapters, recipes and articles, are printed as headings.
+
 ## 14 December 2026
 
 ### Walk through the city, not over it

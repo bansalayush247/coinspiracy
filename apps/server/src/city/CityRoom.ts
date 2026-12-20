@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
-import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, PLAYER_RADIUS, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, isBlocked, stepMovement, uniqueNickname, type CitadelMap, type RandomSource } from '@byzantine-council/shared';
+import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, PLAYER_RADIUS, MAX_MESSAGES_PER_SECOND, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, isBlocked, stepMovement, uniqueNickname, type CitadelMap, type RandomSource } from '@byzantine-council/shared';
 import { findPath } from '@byzantine-council/shared/pathfinding';
 import { LOOK_GAP_MS, dress } from '../hub/look.js';
 import { dayFor } from '@byzantine-council/shared/progression';
@@ -235,7 +235,7 @@ interface Drop {
 export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
   override maxClients = CITY_MAX_PLAYERS;
   override state = new CityState();
-  override maxMessagesPerSecond = 40;
+  override maxMessagesPerSecond = MAX_MESSAGES_PER_SECOND;
   override seatReservationTimeout = 8;
   readonly #sims = new Map<string, Sim>();
   readonly #drops = new Map<string, Drop>();

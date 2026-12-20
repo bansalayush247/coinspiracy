@@ -1,6 +1,6 @@
 // Client-side prediction for the local player: apply inputs immediately, then rebase on every
 // server update by replaying the inputs the server has not acknowledged yet.
-import { CITADEL_MAP, PLAYER_RADIUS, TICK_SECONDS, isBlocked, stepMovement, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
+import { CITADEL_MAP, MAX_PENDING_INPUTS, PLAYER_RADIUS, TICK_SECONDS, isBlocked, stepMovement, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
 
 export interface PendingInput {
   readonly seq: number;
@@ -9,7 +9,7 @@ export interface PendingInput {
 }
 
 // Past this many unacknowledged inputs (two seconds) the client stops sending until acks catch up.
-export const MAX_PENDING = 40;
+export const MAX_PENDING = MAX_PENDING_INPUTS;
 
 export class Predictor {
   readonly #pending: PendingInput[] = [];

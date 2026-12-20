@@ -1,7 +1,7 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CAR_HALF_LENGTH, CITY_BUILDINGS, CITY_MAP, CITY_MESSAGES, CITY_ROOM, CITY_SPAWNS, CityState, KNOCKOUT_MS, MAX_HEALTH, PUNCH_COOLDOWN_MS, PunchLineSchema, ROUGH_STREETS, districtAt, inSight, isRough, TOUGH_PURSE_MIN, type PunchLine } from '@byzantine-council/shared/city';
-import { PLAYER_RADIUS, isBlocked } from '@byzantine-council/shared';
+import { MAX_MESSAGES_PER_SECOND, MAX_PENDING_INPUTS, PLAYER_RADIUS, SERVER_TICK_HZ, isBlocked } from '@byzantine-council/shared';
 import { EmoteLineSchema, JUMP_GAP_MS, JumpLineSchema } from '@byzantine-council/shared/hub';
 import type { CityRoom } from '../src/city/CityRoom.js';
 import { sdk, startServer, waitFor } from './helpers.js';
@@ -148,6 +148,18 @@ describe('Port Concord', () => {
     await new Promise((r) => setTimeout(r, JUMP_GAP_MS + 50));
     a.send('jump');
     await waitFor(() => seen.length === 2, 'a second jump after the gap');
+  });
+
+  it('keeps a walker whose stalled moves all arrive at once, and still drops a flood', async () => {
+    const stalled = await join('Rook');
+    const flood = await join('Dani');
+    const room = colyseus.getRoomById<CityRoom>(stalled.roomId);
+    for (let seq = 1; seq <= MAX_PENDING_INPUTS + SERVER_TICK_HZ; seq++) stalled.send('move', { seq, dx: 0, dy: 1 });
+    for (let seq = 1; seq <= MAX_MESSAGES_PER_SECOND * 2; seq++) flood.send('move', { seq, dx: 0, dy: 1 });
+    await waitFor(() => !room.state.players.has(flood.sessionId), 'the flood is dropped');
+    await waitFor(() => (stalled.state.players.get(stalled.sessionId)?.ack ?? 0) > 0, 'the backlog is answered');
+    expect(stalled.connection.isOpen).toBe(true);
+    expect(room.state.players.has(stalled.sessionId)).toBe(true);
   });
 
   it('refuses a bad nickname', async () => {
