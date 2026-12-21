@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SPAWN_POINTS, TICK_SECONDS, stepMovement, type Vec2 } from '@byzantine-council/shared';
+import { PLAYER_RADIUS, SPAWN_POINTS, TICK_SECONDS, stepMovement, type Vec2 } from '@byzantine-council/shared';
+import { CITY_BUILDINGS, CITY_MAP, CITY_PROPS, PROP_GIVE, propBounds, shopTradeOf, touchesProp } from '@byzantine-council/shared/city';
 import { CorrectionSmoother, MAX_PENDING, Predictor } from '../src/game/prediction.js';
 
 const START: Vec2 = SPAWN_POINTS[0] ?? { x: 15, y: 12.8 };
@@ -73,6 +74,28 @@ describe('Predictor', () => {
     expect(p.position).toStrictEqual({ x: 10, y: 10 });
     expect(p.pendingCount).toBe(0);
     expect(p.apply(1, 0).seq).toBe(2);
+  });
+});
+
+describe('Predictor in the city', () => {
+  it('walks round a café table just as the server does, never through it', () => {
+    const cafe = CITY_BUILDINGS.find((b) => b.kind === 'shop' && b.district === 'saltmarket' && shopTradeOf(b.seed) === 'cafe');
+    if (cafe === undefined) throw new Error('no café');
+    const front = CITY_PROPS.filter((q) => q.kind === 'building' && propBounds(q)[1] >= cafe.box.r1 + 1 && propBounds(q)[0] >= cafe.box.c0 && propBounds(q)[2] <= cafe.box.c1 + 1);
+    const table = front.find((q) => q.shape === 'round' && q.r > 0.1);
+    if (table?.shape !== 'round') throw new Error('no café table');
+    const start = { x: table.x - 1.5, y: cafe.box.r1 + 1.5 };
+    const p = new Predictor(start, CITY_MAP);
+    const inputs = [];
+    for (let i = 0; i < 30; i++) {
+      inputs.push(p.apply(1, 0));
+      for (const q of front) expect(touchesProp(q, p.position, PLAYER_RADIUS - PROP_GIVE)).toBe(false);
+    }
+    const server = inputs.reduce<Vec2>((pos, i) => stepMovement(pos, { x: i.dx, y: i.dy }, TICK_SECONDS, CITY_MAP), start);
+    expect(p.position).toStrictEqual(server);
+    p.reconcile(server, 30);
+    expect(p.position).toStrictEqual(server);
+    expect(server.x).toBeGreaterThan(table.x);
   });
 });
 

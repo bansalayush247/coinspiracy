@@ -1,6 +1,6 @@
 // Tile pathfinding for practice bots: A* over walkable tiles with clearance for the player's square
-// footprint, then string-pulled into straight segments. Bounded and deterministic.
-import { isWalkableTile, type CitadelMap, type Vec2 } from './map.js';
+// footprint, round what stands on the ground too, then string-pulled into straight segments. Bounded and deterministic.
+import { isWalkableTile, type CitadelMap, type Solids, type Vec2 } from './map.js';
 import { PLAYER_RADIUS, PLAYER_SPEED, TICK_SECONDS } from './movement.js';
 import { err, ok, type Result } from './result.js';
 
@@ -20,6 +20,8 @@ const MAX_SEGMENT_HALF = 0.44;
 const STRAIGHT = 10;
 const DIAGONAL = 14;
 const SAME_POINT = 1e-9;
+// Where on a tile a path may stand when something stands on its centre, nearest first, in a fixed order.
+const SPOT_TRIES: readonly (readonly [number, number])[] = [[0, 0], ...[0.1, 0.18, 0.25].flatMap((d) => [[0, -d], [d, 0], [0, d], [-d, 0]] as const), ...[[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([u = 0, v = 0]) => [u * 0.15, v * 0.15] as const)];
 // N, E, S, W, then the diagonals; fixed so results never depend on anything else.
 const DIRECTIONS: readonly (readonly [number, number])[] = [
   [0, -1],
@@ -80,6 +82,10 @@ function settings(map: CitadelMap, options: PathOptions): Settings | null {
   };
 }
 
+function standingFor(map: CitadelMap, set: Settings): Standing | null {
+  return map.solids === undefined ? null : { solids: map.solids, radius: set.radius };
+}
+
 function finitePoint(p: Vec2): boolean {
   return Number.isFinite(p.x) && Number.isFinite(p.y);
 }
@@ -113,6 +119,33 @@ function walkable(map: CitadelMap): Uint8Array {
   return cells;
 }
 
+// What stands on the ground for a walker of a given half-width, or nothing: sight lines look past it.
+interface Standing {
+  readonly solids: Solids;
+  readonly radius: number;
+}
+
+// Where on each tile a path stands, worked out when first asked: 0 unknown, 1 found (x, y in `at`), 2 nowhere.
+interface Spots {
+  readonly seen: Uint8Array;
+  readonly at: Float64Array;
+}
+
+// Spots per map and walker half-width, kept between searches that add no predicate of their own.
+const SPOTS = new WeakMap<CitadelMap, Map<number, Spots>>();
+
+function newSpots(map: CitadelMap): Spots {
+  return { seen: new Uint8Array(map.width * map.height), at: new Float64Array(map.width * map.height * 2) };
+}
+
+function sharedSpots(map: CitadelMap, radius: number): Spots {
+  const byRadius = SPOTS.get(map) ?? new Map<number, Spots>();
+  SPOTS.set(map, byRadius);
+  const found = byRadius.get(radius) ?? newSpots(map);
+  byRadius.set(radius, found);
+  return found;
+}
+
 // Per-search view of the map: walkability plus the extra predicate, each extra-predicate tile asked at most once.
 class Grid {
   readonly width: number;
@@ -120,12 +153,14 @@ class Grid {
   readonly #walk: Uint8Array;
   // Extra-predicate answers: 0 unknown, 1 open, 2 blocked; only kept when there is a predicate.
   readonly #known: Uint8Array | null;
+  #spots: Spots | null = null;
 
   constructor(
     readonly map: CitadelMap,
     readonly blocked: ((col: number, row: number) => boolean) | undefined,
     // Tile index exempt from the extra predicate (the walker's own tile), or -1.
     readonly exempt = -1,
+    readonly standing: Standing | null = null,
   ) {
     this.width = map.width;
     this.height = map.height;
@@ -150,6 +185,49 @@ class Grid {
     return free;
   }
 
+  // A tile a path may step on: open, with room for the walker somewhere on it among what stands there.
+  node(col: number, row: number): boolean {
+    return this.open(col, row) && this.spot(col, row) !== null;
+  }
+
+  // Where on a tile a path stands: its centre, else the first clear SPOT_TRIES offset; null if none, but never on the walker's own tile.
+  spot(col: number, row: number): Vec2 | null {
+    const standing = this.standing;
+    const middle = center(col, row);
+    if (standing === null) return middle;
+    this.#spots ??= this.blocked === undefined ? sharedSpots(this.map, standing.radius) : newSpots(this.map);
+    const { seen: spots, at } = this.#spots;
+    const i = this.index(col, row);
+    const seen = spots[i] ?? 0;
+    if (seen === 1) return { x: at[i * 2] ?? middle.x, y: at[i * 2 + 1] ?? middle.y };
+    if (seen === 2) return i === this.exempt ? middle : null;
+    const r = standing.radius;
+    const bare = !standing.solids.near(col - r, row - r, col + 1 + r, row + 1 + r);
+    const found = bare ? middle : (SPOT_TRIES.map(([dx, dy]) => ({ x: middle.x + dx, y: middle.y + dy })).find((p) => this.clear(p, r)) ?? null);
+    spots[i] = found === null ? 2 : 1;
+    if (found !== null) at.set([found.x, found.y], i * 2);
+    return found ?? (i === this.exempt ? middle : null);
+  }
+
+  // Nothing standing on the ground is in the way of a footprint of half-width `half` at (x, y).
+  #standingClear(x: number, y: number, half: number): boolean {
+    return this.standing === null || !this.standing.solids.blocks({ x, y }, half);
+  }
+
+  // A walker can go straight from where a path stands on one tile to where it stands on a neighbour, clear all the way.
+  passes(col: number, row: number, nc: number, nr: number): boolean {
+    const standing = this.standing;
+    if (standing === null) return true;
+    const { solids, radius } = standing;
+    const a = this.spot(col, row) ?? center(col, row);
+    const b = this.spot(nc, nr) ?? center(nc, nr);
+    const middles = a.x === col + 0.5 && a.y === row + 0.5 && b.x === nc + 0.5 && b.y === nr + 0.5;
+    if (middles && !solids.near(Math.min(a.x, b.x) - radius, Math.min(a.y, b.y) - radius, Math.max(a.x, b.x) + radius, Math.max(a.y, b.y) + radius)) return true;
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / SEGMENT_STEP);
+    for (let s = 1; s < steps; s++) if (!this.clear({ x: a.x + ((b.x - a.x) * s) / steps, y: a.y + ((b.y - a.y) * s) / steps }, radius)) return false;
+    return true;
+  }
+
   #box(minCol: number, maxCol: number, minRow: number, maxRow: number): boolean {
     for (let row = minRow; row <= maxRow; row++) {
       for (let col = minCol; col <= maxCol; col++) {
@@ -159,9 +237,9 @@ class Grid {
     return true;
   }
 
-  // Square footprint of half-width `half` at `pos` overlaps only open tiles.
+  // Square footprint of half-width `half` at `pos` overlaps only open tiles, and nothing standing on them.
   clear(pos: Vec2, half: number): boolean {
-    return this.#box(Math.floor(pos.x - half), Math.floor(pos.x + half), Math.floor(pos.y - half), Math.floor(pos.y + half));
+    return this.#box(Math.floor(pos.x - half), Math.floor(pos.x + half), Math.floor(pos.y - half), Math.floor(pos.y + half)) && this.#standingClear(pos.x, pos.y, half);
   }
 
   // Samples a ray until the footprint leaves the map or hits a blocked tile, re-testing only when the covered tiles
@@ -181,6 +259,7 @@ class Grid {
       const n1 = Math.floor(x + half);
       const m0 = Math.floor(y - half);
       const m1 = Math.floor(y + half);
+      if (!this.#standingClear(x, y, half)) return s - 1;
       if (n0 === c0 && n1 === c1 && m0 === r0 && m1 === r1) continue;
       c0 = n0;
       c1 = n1;
@@ -324,10 +403,11 @@ function search(
     for (const [dc, dr] of DIRECTIONS) {
       const nc = col + dc;
       const nr = row + dr;
-      if (!grid.open(nc, nr)) continue;
+      if (!grid.node(nc, nr)) continue;
       const diagonal = dc !== 0 && dr !== 0;
       // No corner cutting: a diagonal step sweeps the footprint across both side tiles.
       if (diagonal && (!grid.open(col + dc, row) || !grid.open(col, row + dr))) continue;
+      if (!grid.passes(col, row, nc, nr)) continue;
       const next = grid.index(nc, nr);
       if (closed[next] === gen) continue;
       const g2 = g + (diagonal ? DIAGONAL : STRAIGHT);
@@ -369,7 +449,7 @@ function pull(grid: Grid, from: Vec2, points: readonly Vec2[], half: number): Ve
         j = k;
       }
     }
-    // A step to the next tile centre is always safe, even when the margin check is too strict for it.
+    // A step to the next tile's spot is always safe, even when the margin check is too strict for it.
     const chosen = points[j] ?? first;
     out.push(chosen);
     anchor = chosen;
@@ -394,7 +474,7 @@ export function findPath(map: CitadelMap, from: Vec2, to: Vec2, options: PathOpt
   if (set === null || !insideGrid(map, from) || !insideGrid(map, to)) return err('invalidInput');
   const start = startTile(map, from);
   if (start === null) return err('startBlocked');
-  const grid = new Grid(map, options.blocked, start.row * map.width + start.col);
+  const grid = new Grid(map, options.blocked, start.row * map.width + start.col, standingFor(map, set));
   if (!grid.clear(to, set.radius)) return err('goalBlocked');
   const goalCol = Math.floor(to.x);
   const goalRow = Math.floor(to.y);
@@ -407,7 +487,7 @@ export function findPath(map: CitadelMap, from: Vec2, to: Vec2, options: PathOpt
     set.maxExpansions,
   );
   if (!found.ok) return found;
-  const points = found.value.map((tile) => center(tile % map.width, Math.floor(tile / map.width)));
+  const points = found.value.map((tile) => grid.spot(tile % map.width, Math.floor(tile / map.width)) ?? center(tile % map.width, Math.floor(tile / map.width)));
   // The goal point replaces the goal tile's centre when they coincide.
   const last = points[points.length - 1];
   if (last !== undefined && Math.hypot(last.x - to.x, last.y - to.y) <= SAME_POINT) points.pop();
@@ -430,7 +510,7 @@ export function findPathNear(
   const start = startTile(map, from);
   if (start === null) return err('startBlocked');
   if (Math.hypot(from.x - target.x, from.y - target.y) <= range) return ok([]);
-  const grid = new Grid(map, options.blocked, start.row * map.width + start.col);
+  const grid = new Grid(map, options.blocked, start.row * map.width + start.col, standingFor(map, set));
   const targetCol = Math.floor(target.x);
   const targetRow = Math.floor(target.y);
   const goals = new Set<number>();
@@ -438,7 +518,7 @@ export function findPathNear(
   for (let row = Math.floor(target.y - range); row <= Math.floor(target.y + range); row++) {
     for (let col = Math.floor(target.x - range); col <= Math.floor(target.x + range); col++) {
       const c = center(col, row);
-      if (Math.hypot(c.x - target.x, c.y - target.y) > range || !grid.open(col, row)) continue;
+      if (Math.hypot(c.x - target.x, c.y - target.y) > range || !grid.node(col, row)) continue;
       goals.add(grid.index(col, row));
       spread = Math.max(spread, octile(col - targetCol, row - targetRow));
     }
@@ -453,18 +533,82 @@ export function findPathNear(
     set.maxExpansions,
   );
   if (!found.ok) return found;
-  const points = found.value.map((tile) => center(tile % map.width, Math.floor(tile / map.width)));
+  const points = found.value.map((tile) => grid.spot(tile % map.width, Math.floor(tile / map.width)) ?? center(tile % map.width, Math.floor(tile / map.width)));
   return ok(set.smooth ? pull(grid, from, points, set.segmentHalf) : raw(from, points));
 }
 
-// The walker's footprint fits at `pos` (walkable, not extra-blocked).
+// The walker's footprint fits at `pos` (walkable, clear of what stands on the ground, not extra-blocked).
 export function canStand(map: CitadelMap, pos: Vec2, options: PathOptions = {}): boolean {
   const set = validMap(map) ? settings(map, options) : null;
   if (set === null || !insideGrid(map, pos)) return false;
-  return new Grid(map, options.blocked).clear(pos, set.radius);
+  return new Grid(map, options.blocked, -1, standingFor(map, set)).clear(pos, set.radius);
 }
 
-// A straight walk from `a` to `b` keeps the footprint plus PATH_CLEARANCE off every blocked tile.
+/**
+ * Every tile whose centre a walker starting at `from` can reach by the moves `findPath` takes, as 1 in a tile-indexed
+ * array (row * width + col); all 0 when `from` is not on open ground. For checking that nothing seals a place off.
+ */
+export function reachableTiles(map: CitadelMap, from: Vec2, options: PathOptions = {}): Uint8Array {
+  const set = validMap(map) ? settings(map, options) : null;
+  const out = new Uint8Array(Math.max(0, map.width * map.height));
+  if (set === null || !insideGrid(map, from)) return out;
+  const start = startTile(map, from);
+  if (start === null) return out;
+  const grid = new Grid(map, options.blocked, start.row * map.width + start.col, standingFor(map, set));
+  const queue = [grid.index(start.col, start.row)];
+  out[queue[0] ?? 0] = 1;
+  for (let k = 0; k < queue.length; k++) {
+    const tile = queue[k] ?? 0;
+    const col = tile % map.width;
+    const row = Math.floor(tile / map.width);
+    for (const [dc, dr] of DIRECTIONS) {
+      const [nc, nr] = [col + dc, row + dr];
+      if (!grid.node(nc, nr) || out[grid.index(nc, nr)] === 1) continue;
+      if (dc !== 0 && dr !== 0 && (!grid.open(col + dc, row) || !grid.open(col, row + dr))) continue;
+      if (!grid.passes(col, row, nc, nr)) continue;
+      out[grid.index(nc, nr)] = 1;
+      queue.push(grid.index(nc, nr));
+    }
+  }
+  return out;
+}
+
+/** Spacing of the points `reachableSpots` tries, in tiles: finer than the narrowest gap a walker can squeeze through. */
+export const SPOT_STEP = 0.1;
+
+/**
+ * Every point on a grid `SPOT_STEP` apart (point i at x = (i % n) * SPOT_STEP, y = floor(i / n) * SPOT_STEP, with n =
+ * width / SPOT_STEP) that a walker starting at `from` can reach by small straight steps, its footprint clear of walls
+ * and of what stands on the ground the whole way: 1 reached, 2 tried and blocked, 0 never reached. Finer than
+ * `reachableTiles`, it finds every spot a player could walk to, for checking that nothing walls anyone in.
+ */
+export function reachableSpots(map: CitadelMap, from: Vec2, options: PathOptions = {}): Uint8Array {
+  const set = validMap(map) ? settings(map, options) : null;
+  const n = Math.round(map.width / SPOT_STEP);
+  const rows = Math.round(map.height / SPOT_STEP);
+  const seen = new Uint8Array(n * rows);
+  if (set === null || !insideGrid(map, from)) return seen;
+  const grid = new Grid(map, options.blocked, -1, standingFor(map, set));
+  const first = Math.round(from.x / SPOT_STEP) + Math.round(from.y / SPOT_STEP) * n;
+  if (!grid.clear({ x: (first % n) * SPOT_STEP, y: Math.floor(first / n) * SPOT_STEP }, set.radius)) return seen;
+  const queue = [first];
+  seen[first] = 1;
+  for (let k = 0; k < queue.length; k++) {
+    const at = queue[k] ?? 0;
+    const [i, j] = [at % n, Math.floor(at / n)];
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const [ni, nj] = [i + di, j + dj];
+      if (ni < 0 || nj < 0 || ni >= n || nj >= rows || seen[nj * n + ni] !== 0) continue;
+      const free = grid.clear({ x: ni * SPOT_STEP, y: nj * SPOT_STEP }, set.radius);
+      seen[nj * n + ni] = free ? 1 : 2;
+      if (free) queue.push(nj * n + ni);
+    }
+  }
+  return seen;
+}
+
+// A straight look from `a` to `b` keeps the footprint plus PATH_CLEARANCE off every blocked tile; what stands on the
+// ground (a café table, a post) is seen past, so this is for sight lines rather than walks.
 export function isClearSegment(map: CitadelMap, a: Vec2, b: Vec2, options: PathOptions = {}): boolean {
   const set = validMap(map) ? settings(map, options) : null;
   if (set === null || !insideGrid(map, a) || !insideGrid(map, b)) return false;

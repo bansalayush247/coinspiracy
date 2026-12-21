@@ -62,6 +62,11 @@ export class WorldMap {
     this.#root.hidden = true;
   }
 
+  /** Whether the island map is showing. */
+  get isOpen(): boolean {
+    return !this.#root.hidden;
+  }
+
   // Chapters of the Chronicle are read from the island cards.
   setStory(story: StoryBook): void {
     this.#story = story;

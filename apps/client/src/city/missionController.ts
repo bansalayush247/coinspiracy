@@ -14,7 +14,6 @@ import {
   canWork,
   workLabel,
   nightAt,
-  type ActId,
   type CityPlayer,
   type MissionNpc,
   type MissionResult,
@@ -26,7 +25,7 @@ import { audio } from '../audio/engine.js';
 import type { PlayerInput } from '../game/input.js';
 import { cssColor, seatColors } from '../game/palette.js';
 import { inviteLink } from '../net/invite.js';
-import type { Session } from '../net/session.js';
+import type { MissionStart, Session } from '../net/session.js';
 import type { ProfileApi, ProfileSummary } from '../profile/api.js';
 import { el, h } from '../ui/dom.js';
 import { t } from '../i18n/index.js';
@@ -127,8 +126,8 @@ export class MissionController {
     return this.#room !== null;
   }
 
-  // Starts a new night of the given act, or joins a friend's crew (whatever act it is playing) by its room id.
-  async enter(nickname: string, start: { readonly act?: ActId; readonly roomId?: string }): Promise<void> {
+  // Starts a new night of the given act (or carries one on), or joins a friend's crew (whatever act it is playing) by its room id.
+  async enter(nickname: string, start: MissionStart): Promise<void> {
     const room = await this.session.mission(nickname, start);
     this.#setAct(actOf(room.state.act));
     this.#room = room;
@@ -247,6 +246,12 @@ export class MissionController {
     room.onMessage(MISSION_MESSAGES.RESULT, (payload: unknown) => {
       const result = MissionResultSchema.safeParse(payload);
       if (result.success) this.#ending(result.data);
+    });
+    room.onDrop(() => {
+      this.onToast(t('hud.reconnecting'));
+    });
+    room.onReconnect(() => {
+      this.onToast(t('mission.reconnected'));
     });
     room.onLeave(() => {
       this.#exit();

@@ -67,7 +67,7 @@ import {
   takeFromPile,
   type Fighter,
 } from '../src/city/index.js';
-import { isWalkableTile, tileAt } from '../src/map.js';
+import { isBlocked, isWalkableTile, tileAt } from '../src/map.js';
 import { canStand, findPath } from '../src/pathfinding.js';
 import { PLAYER_RADIUS, stepMovement } from '../src/movement.js';
 
@@ -203,6 +203,7 @@ describe('street fights', () => {
     for (const p of ROUGH_STREETS) {
       expect(isRough(p)).toBe(true);
       expect(walkable(Math.floor(p.x), Math.floor(p.y))).toBe(true);
+      expect(isBlocked(CITY_MAP, p, PLAYER_RADIUS)).toBe(false);
     }
   });
 

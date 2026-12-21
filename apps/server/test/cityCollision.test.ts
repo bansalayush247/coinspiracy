@@ -1,9 +1,15 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { PLAYER_RADIUS, isBlocked } from '@byzantine-council/shared';
+import { PLAYER_RADIUS, TICK_SECONDS, isBlocked, stepMovement, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
 import {
   BUILDING_DOORS,
   CAR_HALF_LENGTH,
+  CITY_BUILDINGS,
+  CITY_PROPS,
+  PROP_GIVE,
+  propBounds,
+  shopTradeOf,
+  touchesProp,
   CITY_MAP,
   CITY_MESSAGES,
   CITY_ROOM,
@@ -107,6 +113,33 @@ describe('guardians on foot', () => {
     expect(c.me.y).toBe(spot.y);
     expect(a.me.inside).toBe(shopA?.building.seed);
     expect(b.me.inside).toBe(shopA?.building.seed);
+  });
+});
+
+describe('things standing in the street', () => {
+  it('keeps a guardian out of a café table where the street view draws one, stepping round it exactly as the client predicts', async () => {
+    const cafe = CITY_BUILDINGS.find((b) => b.kind === 'shop' && b.district === 'saltmarket' && shopTradeOf(b.seed) === 'cafe');
+    if (cafe === undefined) throw new Error('no café');
+    const table = CITY_PROPS.filter((p) => p.kind === 'building' && propBounds(p)[1] >= cafe.box.r1 + 1 && propBounds(p)[0] >= cafe.box.c0 && propBounds(p)[2] <= cafe.box.c1 + 1).find((p) => p.shape === 'round' && p.r > 0.1);
+    if (table?.shape !== 'round') throw new Error('no café table');
+    const a = await join('Diner');
+    const start = { x: table.x - 1.5, y: cafe.box.r1 + 1.5 };
+    a.me.x = start.x;
+    a.me.y = start.y;
+    const moves = 30;
+    for (let seq = 1; seq <= moves; seq++) {
+      a.client.send('move', { seq, dx: 1, dy: 0 });
+      await sleep(60);
+    }
+    await waitFor(() => (a.client.state.players.get(a.client.sessionId)?.ack ?? 0) >= moves, 'moves applied', 6000);
+    const replay = (map: CitadelMap): Vec2 => Array.from({ length: moves }).reduce<Vec2>((at) => stepMovement(at, { x: 1, y: 0 }, TICK_SECONDS, map), start);
+    const predicted = replay(CITY_MAP);
+    const through = replay({ width: CITY_MAP.width, height: CITY_MAP.height, rows: CITY_MAP.rows });
+    expect(touchesProp(table, through, PLAYER_RADIUS - PROP_GIVE) || through.x > table.x).toBe(true);
+    expect(a.me.x).toBeCloseTo(predicted.x, 9);
+    expect(a.me.y).toBeCloseTo(predicted.y, 9);
+    expect(touchesProp(table, a.me, PLAYER_RADIUS - PROP_GIVE)).toBe(false);
+    expect(a.me.x - start.x).toBeGreaterThan(0.8);
   });
 });
 

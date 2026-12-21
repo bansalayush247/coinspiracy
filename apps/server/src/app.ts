@@ -21,6 +21,7 @@ import { log } from './logger.js';
 import { configureRoomPolicy, roomPolicy, type RoomPolicyOptions } from './policy.js';
 import { applyBearerSession } from './profile/bearer.js';
 import { createProfileRouter, type ProfileRouter } from './profile/router.js';
+import { SAVE_CODE_LIMITS } from './profile/saveCode.js';
 import { roomIdForCode } from './roomCodes.js';
 import { createScaling } from './scaling/index.js';
 import { createFeedbackRouter, type FeedbackRouter, type FeedbackSink } from './feedback.js';
@@ -38,6 +39,8 @@ export interface GameServerOptions extends RoomPolicyOptions {
   readonly frameAncestors?: readonly string[];
   /** Discord Activity sign-in; absent or `off` means the token route does not exist. Needs `profiles`. */
   readonly discord?: { readonly config: DiscordConfig; readonly fetch?: FetchLike; readonly perNetworkPerMinute?: number };
+  /** Overrides for the save code redeem limits (tests); defaults are SAVE_CODE_LIMITS. */
+  readonly saveCodes?: { readonly redeemsPerNetworkPerHour?: number; readonly redeemsPerHour?: number };
   /** Where playtest feedback goes; absent means the feedback route does not exist. */
   readonly feedback?: { readonly sink: FeedbackSink; readonly perNetworkPer10Min?: number };
 }
@@ -86,7 +89,17 @@ export function createGameServer(options: GameServerOptions) {
 
   restrictCors(options.allowedOrigins);
   const profileApi: ProfileRouter | null =
-    options.profiles == null ? null : createProfileRouter({ store: options.profiles.store, keys: options.profiles.keys, allowedOrigins: options.allowedOrigins });
+    options.profiles == null
+      ? null
+      : createProfileRouter({
+          store: options.profiles.store,
+          keys: options.profiles.keys,
+          allowedOrigins: options.allowedOrigins,
+          saveCodeRedeems: {
+            perNetwork: scaling.rateLimiter('saveCodeRedeem', options.saveCodes?.redeemsPerNetworkPerHour ?? SAVE_CODE_LIMITS.redeemsPerNetworkPerHour, 3_600_000),
+            overall: scaling.rateLimiter('saveCodeRedeemAll', options.saveCodes?.redeemsPerHour ?? SAVE_CODE_LIMITS.redeemsPerHour, 3_600_000),
+          },
+        });
   const discordApi: DiscordRouter | null =
     options.profiles == null || options.discord === undefined
       ? null

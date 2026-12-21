@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { CITY_BUILDINGS, frontDoorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
 import { styleOf } from '../src/city/buildingStyles.js';
 import { drawBuilding } from '../src/city/cityArt.js';
+import { hasLandmarkStyle, landmarkTop } from '../src/city/landmarkStyles.js';
 import { planFor } from '../src/city/signArt.js';
 import { MeshWriter, MATERIALS, packMaterial } from '../src/drive/mesh.js';
 import { buildSolid, solidSteps } from '../src/drive/solidBuild.js';
 import { SolidPen, type Shape } from '../src/drive/solidPen.js';
+import type { Material } from '../src/game/solid.js';
 import type { V3 } from '../src/drive/types.js';
 import { TALL } from '../src/game/iso.js';
 
@@ -14,6 +16,16 @@ vi.mock('phaser', () => ({ default: {} }));
 const STYLED = CITY_BUILDINGS.filter((b) => styleOf(b) !== null);
 const OVERHANG = 0.62;
 const MOST_TRIANGLES = 16_000;
+const LANDMARK_TRIANGLES = 12_000;
+const ALL_LANDMARK_TRIANGLES = 30_000;
+const LANDMARKS = CITY_BUILDINGS.filter(hasLandmarkStyle);
+const MADE_OF: Readonly<Partial<Record<CityBuilding['kind'], readonly Material[]>>> = {
+  cityHall: ['ashlar', 'slates', 'room', 'glow'],
+  chapel: ['ashlar', 'slates', 'glow'],
+  arcade: ['boards', 'shop', 'glow'],
+  fishMarket: ['brick', 'slates', 'shop', 'room'],
+  gateTower: ['ashlar', 'planks', 'curtain', 'glow'],
+};
 
 const drawn = new Map<number, readonly Shape[]>();
 const shapesOf = (b: CityBuilding): readonly Shape[] => {
@@ -100,6 +112,66 @@ describe('how the city is built', () => {
       buildSolid(out, shapesOf(b), { x: 0, y: 0, z: 0 });
       expect(out.indices / 3, name(b)).toBeLessThan(MOST_TRIANGLES);
     }
+  });
+});
+
+describe('the landmarks', () => {
+  it('builds each of them in a style of its own', () => {
+    expect(LANDMARKS.map((b) => b.kind).sort()).toEqual(['arcade', 'chapel', 'cityHall', 'fishMarket', 'gateTower']);
+    for (const b of LANDMARKS) {
+      const made = new Set(shapesOf(b).flatMap((s) => (s.kind === 'rod' || s.finish === undefined ? [] : [s.finish.made])));
+      for (const want of MADE_OF[b.kind] ?? []) expect(made.has(want), `${b.kind} ${want}`).toBe(true);
+    }
+  });
+
+  it('keeps their doors in the middle of their fronts, one step out on the street', () => {
+    for (const b of LANDMARKS) {
+      const door = frontDoorBySeed(b.seed);
+      if (door === null) continue;
+      expect(door.at, b.kind).toEqual({ x: (b.box.c0 + b.box.c1 + 1) / 2, y: b.box.r1 + 1.5 });
+    }
+  });
+
+  it('keeps every piece over its own ground, out of the earth and under its top', () => {
+    for (const b of LANDMARKS) {
+      const { c0, r0, c1, r1 } = b.box;
+      const top = (landmarkTop(b) ?? 0) / TALL;
+      for (const [x, y, z] of shapesOf(b).flatMap(pointsOf)) {
+        expect(x > c0 - OVERHANG && x < c1 + 1 + OVERHANG && y > r0 - OVERHANG && y < r1 + 1 + OVERHANG, `${b.kind} at ${[x, y, z].map((v) => v.toFixed(2)).join()}`).toBe(true);
+        expect(z, b.kind).toBeGreaterThan(-0.02);
+        expect(z, b.kind).toBeLessThan(top);
+      }
+    }
+  });
+
+  it('hangs nothing flat before a front door or its sign', () => {
+    for (const b of LANDMARKS) {
+      const door = frontDoorBySeed(b.seed);
+      if (door === null) continue;
+      const places: (readonly [string, number, number, number, number])[] = [['door', door.at.x - 0.1, door.at.x + 0.1, 0.25, 0.85]];
+      for (const f of planFor(door).faces) if (f.kind === 'south') places.push(['sign', f.at.x + 0.06, f.at.x + f.w - 0.06, (f.at.z - f.h + 2) / TALL, (f.at.z - 2) / TALL]);
+      for (const s of shapesOf(b)) {
+        if (s.kind !== 'patch') continue;
+        const [xs, ys, zs] = [s.pts.map((p) => p[0]), s.pts.map((p) => p[1]), s.pts.map((p) => p[2])];
+        if (Math.max(...ys) - Math.min(...ys) > 0.01 || Math.min(...ys) < b.box.r1 + 1.07) continue;
+        for (const [what, x0, x1, z0, z1] of places) {
+          const over = Math.min(x1, Math.max(...xs)) - Math.max(x0, Math.min(...xs));
+          const up = Math.min(z1, Math.max(...zs)) - Math.max(z0, Math.min(...zs));
+          expect(over > 0.08 && up > 0.08, `${b.kind} ${what}: ${s.color.toString(16)} at ${Math.min(...xs).toFixed(2)}, ${Math.min(...zs).toFixed(2)}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('stays light enough to draw', () => {
+    let all = 0;
+    for (const b of LANDMARKS) {
+      const out = new MeshWriter();
+      buildSolid(out, shapesOf(b), { x: 0, y: 0, z: 0 });
+      expect(out.indices / 3, b.kind).toBeLessThan(LANDMARK_TRIANGLES);
+      all += out.indices / 3;
+    }
+    expect(all).toBeLessThan(ALL_LANDMARK_TRIANGLES);
   });
 });
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 21 December 2026
+
+### Coming back is easier
+- Leaving the city with coins in your pocket now asks first, and "Take me to the vault" walks you there. Closing the tab
+  with coins asks too.
+- After two days or more away, a "Welcome back" card shows what's waiting: sats the Mint is holding, unfinished quests
+  and the next story act, with a button that takes you straight there.
+- A save code in Settings brings your profile to another browser or device. It is shown once; making a new one stops
+  the old one working.
+- Leave a story night partway and you can carry on from the last checkpoint, with everything you chose kept, for up to
+  seven days. A dropped connection during a night now reconnects by itself.
+
+### No more walking through tables
+- Café tables and stools, porch posts, planters, bollards and the pier's kit now stop walkers and cars in Port Concord,
+  without closing off any door, gate or street. Low flower beds in the parks can still be walked past.
+
+### Landmarks worth the walk
+- City Hall has a columned portico, wings of dressed stone and a clock tower whose clock runs four minutes fast.
+- The Harbour Chapel has a bell tower, stained glass and a churchyard; the Pixel Pier Arcade glows with neon, bulbs and
+  a big wheel on the roof; the Saltmarket Fish Hall opens its bays onto counters of fish; the Gate Tower is a stone keep
+  with an oak door and battlements.
+- The Mint Hall's columns are round, the hospital's windows show the rooms behind them, and the Tidewater Temple's
+  sign reads in full.
+
 ## 20 December 2026
 
 ### A short freeze no longer throws you out

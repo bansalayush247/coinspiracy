@@ -4,12 +4,13 @@ import { epochReward, EPOCH_TIERS, EPOCH_TIER_XP, epochHat } from './epoch.js';
 import { MAX_QUESTS, questById } from './quests.js';
 import { nextUnlock, rankFor, RANK_UP_SATS } from './rank.js';
 import { SEALS, sealProgress, sealVisible } from './seals.js';
-import { displayTitle, ownedFrames, ownedTitles, type Progress, type StoryKey } from './progress.js';
+import { displayTitle, liveCheckpoint, ownedFrames, ownedTitles, type Progress, type StoryKey } from './progress.js';
 
 export function toProgressView(p: Progress, nowMs: number) {
   const rank = rankFor(p.xp);
   const earned = new Set(p.seals);
   const next = nextUnlock(rank.rank);
+  const checkpoint = liveCheckpoint(p.storyCheckpoint, nowMs);
   return {
     xp: p.xp,
     rank: rank.rank,
@@ -54,5 +55,7 @@ export function toProgressView(p: Progress, nowMs: number) {
       open: academyLevelOpen(l.level, p.xp, p.academy),
     })),
     stories: Object.entries(p.story ?? {}).flatMap(([k, r]) => (r.done ? [k as StoryKey] : [])),
+    // Left out when there is none, so clients from before checkpoints still accept the view.
+    ...(checkpoint === null ? {} : { checkpoint: { act: checkpoint.act, step: checkpoint.step } }),
   };
 }

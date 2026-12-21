@@ -1,7 +1,8 @@
 // A story mission: a private instance of Port Concord where a crew of one to four, joined by code, plays one act of
 // "The Cold Key". The room walks the act's script, counts the crew's votes, brings stragglers to scenes, times
 // every dig or signature, sends caught players back, and pays each crew member's first finish once. What only the
-// act knows (where the device is, how the guards walk) lives in its rules and never in the state.
+// act knows (where the device is, how the guards walk) lives in its rules and never in the state. Whoever starts the
+// night keeps a checkpoint at the start of each early step, so a night left partway through can be carried on.
 import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
 import { CLOSE_CODES, MovePayloadSchema, MAX_MESSAGES_PER_SECOND, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, stepMovement, uniqueNickname, type RandomSource, type Vec2 } from '@byzantine-council/shared';
@@ -22,6 +23,7 @@ import {
   WorkPayloadSchema,
   besideSpot,
   canWork,
+  checkpointSteps,
   crewChoice,
   carriedMarks,
   honestIn,
@@ -35,6 +37,8 @@ import {
   type ScriptNode,
   type StoryAct,
 } from '@byzantine-council/shared/city';
+import { canStand } from '@byzantine-council/shared/pathfinding';
+import { STORY_CHECKPOINT_MAX_MARKS, liveCheckpoint, withCheckpoint, type StoryCheckpoint } from '@byzantine-council/shared/progression';
 import { VIEW_TAGS } from '@byzantine-council/shared/state';
 import { ipKey } from '../clientIp.js';
 import { InputQueue, type MoveInput } from '../inputQueue.js';
@@ -66,6 +70,7 @@ import { near, type ActContext, type ActRules } from './acts/rules.js';
 
 interface Auth {
   readonly nickname: string;
+  readonly ipKey: string;
   readonly profileId: string | null;
 }
 type MissionClient = Client<{ auth: Auth }>;
@@ -89,13 +94,17 @@ interface Work {
 
 interface Member {
   readonly id: string;
-  readonly client: MissionClient;
+  // Swapped for the new connection when a dropped member reconnects.
+  client: MissionClient;
   readonly player: CityPlayer;
   readonly inputs: InputQueue;
   readonly profileId: string | null;
   lastActiveMs: number;
   caughtUntil: number;
   work: Work | null;
+  dropped: boolean;
+  // Holding this member's per-network seat while their connection is down, so the drop cannot be used to open more.
+  holdingSlot: boolean;
 }
 
 const IDLE_MS = 10 * 60_000;
@@ -108,6 +117,8 @@ const CHOICE_GRACE_MS = 1_500;
 const MIN_SKIP_MS = 300;
 // Moving further than this from where you started working a spot stops the work.
 const WORK_WOBBLE = 0.35;
+// A ws socket's readyState once it has closed.
+const WS_CLOSED = 3;
 
 const RULES: Readonly<Record<ActId, () => ActRules>> = {
   dump: () => new DumpRules(),
@@ -150,6 +161,14 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
   #opened = false;
   #finished = false;
   #quiet = false;
+  // The starter asked to carry on from their checkpoint for this act (true), or to start it again (false).
+  #resume: boolean | undefined = undefined;
+  // Whoever started the night: the checkpoint is theirs, and is saved only while they are here and connected.
+  #starter: { readonly id: string; readonly profileId: string } | null = null;
+  // Set while earlier steps are replayed to rebuild the act's rules for a night carried on: nothing is sent or saved.
+  #replaying = false;
+  // Profile writes in the order they were made, so a finish always lands after the last checkpoint.
+  #saving: Promise<unknown> = Promise.resolve();
   #ctx: ActContext = this.#context();
 
   override messages = {
@@ -182,6 +201,7 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
     const parsed = MissionJoinSchema.safeParse(options);
     const actId: ActId = parsed.success ? (parsed.data.act ?? 'dump') : 'dump';
     this.act = STORY_ACTS[actId];
+    this.#resume = parsed.success ? parsed.data.resume : undefined;
     this.rules = RULES[actId]();
     this.#ctx = this.#context();
     this.state.act = actId;
@@ -207,12 +227,13 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
     const parsed = MissionJoinSchema.safeParse(options);
     if (!parsed.success) throw new ServerError(ErrorCode.AUTH_FAILED, 'Invalid nickname.');
     if (this.#closed()) throw new ServerError(ErrorCode.MATCHMAKE_INVALID_ROOM_ID, 'That night is nearly over.');
-    if (!(await holdSeat(roomPolicy().ipSlots, ipKey(context.ip), client.ref))) {
+    const key = ipKey(context.ip);
+    if (!(await holdSeat(roomPolicy().ipSlots, key, client.ref))) {
       throw new ServerError(CLOSE_CODES.TOO_MANY_CONNECTIONS, 'Too many players from your network.');
     }
     const profiles = roomPolicy().profiles;
     const profileId = profiles === null ? null : profileIdFromCookieHeader(profiles.keys, context.headers.get('cookie'), Date.now());
-    return { nickname: parsed.data.nickname, profileId };
+    return { nickname: parsed.data.nickname, ipKey: key, profileId };
   }
 
   override onJoin(client: MissionClient): void {
@@ -237,19 +258,74 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
     view.add(player, VIEW_TAGS.OWNER);
     client.view = view;
     const now = Date.now();
-    this.#crew.set(client.sessionId, { id: client.sessionId, client, player, inputs: new InputQueue(), profileId: auth.profileId, lastActiveMs: now, caughtUntil: 0, work: null });
+    this.#crew.set(client.sessionId, {
+      id: client.sessionId,
+      client,
+      player,
+      inputs: new InputQueue(),
+      profileId: auth.profileId,
+      lastActiveMs: now,
+      caughtUntil: 0,
+      work: null,
+      dropped: false,
+      holdingSlot: false,
+    });
     if (this.state.lead === '') this.state.lead = client.sessionId;
     if (!this.#opened) {
       this.#opened = true;
-      if (this.act.carries === true) void this.#carry(auth.profileId);
+      if (auth.profileId !== null) this.#starter = { id: client.sessionId, profileId: auth.profileId };
+      const opening = this.#open(auth.profileId, now);
       this.clock.setTimeout(() => {
-        this.#setStep(this.act.steps[0] ?? 'call', Date.now());
+        void opening.then((checkpoint) => {
+          this.#begin(checkpoint, Date.now());
+        });
       }, OPENING_MS);
     }
   }
 
+  // A lost connection holds the seat for a short while; the client reconnects by itself and carries on.
+  override async onDrop(client: MissionClient): Promise<void> {
+    const m = this.#crew.get(client.sessionId);
+    if (m === undefined) return;
+    m.dropped = true;
+    if (m.work !== null) this.#stopWork(m);
+    m.inputs.flush();
+    if (!m.holdingSlot) {
+      roomPolicy().ipSlots.forceAcquire(client.auth?.ipKey ?? '');
+      m.holdingSlot = true;
+    }
+    try {
+      await this.allowReconnection(client, roomPolicy().reconnectSeconds);
+    } catch {
+      // The window ran out or the room is closing; onLeave runs next.
+    }
+  }
+
+  // onAuth does not run on a reconnect, so the new socket is counted here, but only while it is still open.
+  override onReconnect(client: MissionClient): void {
+    const m = this.#crew.get(client.sessionId);
+    if (m === undefined) return;
+    const key = client.auth?.ipKey ?? '';
+    const slots = roomPolicy().ipSlots;
+    if (m.holdingSlot) {
+      slots.release(key);
+      m.holdingSlot = false;
+    }
+    if ((client.ref as unknown as { readyState?: unknown }).readyState !== WS_CLOSED) {
+      slots.forceAcquire(key);
+      client.ref.once('close', () => {
+        slots.release(key);
+      });
+    }
+    m.client = client;
+    m.dropped = false;
+    m.lastActiveMs = Date.now();
+  }
+
   override onLeave(client: MissionClient): void {
     const m = this.#crew.get(client.sessionId);
+    if (m?.holdingSlot === true) roomPolicy().ipSlots.release(client.auth?.ipKey ?? '');
+    if (this.#starter?.id === client.sessionId) this.#starter = null;
     if (m !== undefined) {
       if (m.work !== null) this.#stopWork(m);
       for (const other of this.#crew.values()) if (other !== m) other.client.view?.remove(m.player);
@@ -281,7 +357,7 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
       anchor: () => this.#anchor(),
       inScene: () => this.#scene !== null,
       setStep: (step, now) => {
-        this.#setStep(step, now);
+        if (!this.#replaying) this.#setStep(step, now);
       },
       mark: (mark) => {
         this.#mark(mark);
@@ -291,7 +367,7 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
         if (member !== undefined) this.#caught(member, by, to, now);
       },
       broadcast: (type, payload) => {
-        this.broadcast(type, payload);
+        if (!this.#replaying) this.broadcast(type, payload);
       },
       moveCrew: (to) => {
         const placed: Vec2[] = [];
@@ -306,20 +382,75 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
     };
   }
 
-  // Brings in what the lead's earlier acts and the ceremony left behind, before the first scene opens.
-  async #carry(profileId: string | null): Promise<void> {
+  // Reads the starter's profile once: brings in what their earlier acts and the ceremony left behind (for acts that
+  // carry it), and finds the checkpoint to carry on from. Starting again clears this act's checkpoint, as does one that
+  // has expired or cannot be carried on; a start that asked neither way leaves it for the night's own checkpoints.
+  async #open(profileId: string | null, now: number): Promise<StoryCheckpoint | null> {
     const profiles = roomPolicy().profiles;
-    if (profiles === null || profileId === null) return;
+    if (profiles === null || profileId === null) return null;
+    const act = this.act;
+    const resume = this.#resume;
+    const read: { story?: ProfileData['progress']['story']; found: StoryCheckpoint | null } = { found: null };
     try {
-      let story: ProfileData['progress']['story'];
-      await profiles.store.change(profileId, null, Date.now(), (data) => {
-        story = data.progress.story;
-        return null;
+      await profiles.store.change(profileId, null, now, (data) => {
+        read.story = data.progress.story;
+        const saved = data.progress.storyCheckpoint;
+        const live = liveCheckpoint(saved, now);
+        const usable = live?.act === act.id && checkpointSteps(act).includes(live.step);
+        if (resume === true && usable) read.found = live;
+        const clear = saved !== undefined && (live === null || (live.act === act.id && (resume === false || !usable)));
+        if (!clear) return null;
+        return { data: { ...data, progress: withCheckpoint(data.progress, null) }, result: null };
       });
-      for (const mark of carriedMarks(story)) this.#mark(mark);
     } catch (error) {
       log.error('story history load failed', error, { roomId: this.roomId });
+      return null;
     }
+    if (act.carries === true) for (const mark of carriedMarks(read.story)) this.#mark(mark);
+    return read.found;
+  }
+
+  // Opens the night at its first step, or for a night carried on, at the checkpoint: the marks it held come back, the
+  // act's rules see the steps before it once more (quietly), and the crew stands where it stood.
+  #begin(checkpoint: StoryCheckpoint | null, now: number): void {
+    const at = checkpoint === null ? -1 : this.act.steps.indexOf(checkpoint.step);
+    if (checkpoint === null || at <= 0) {
+      this.#setStep(this.act.steps[0] ?? 'call', now);
+      return;
+    }
+    for (const mark of checkpoint.marks) this.#mark(mark);
+    this.state.caught = checkpoint.caught;
+    this.#replaying = true;
+    try {
+      for (const step of this.act.steps.slice(0, at)) {
+        this.state.step = step;
+        this.rules.onStep?.(this.#ctx, step, now);
+      }
+    } finally {
+      this.#replaying = false;
+    }
+    const spot = { x: checkpoint.x, y: checkpoint.y };
+    this.#ctx.moveCrew(canStand(CITY_MAP, spot) ? spot : this.act.start);
+    this.#setStep(checkpoint.step, now);
+  }
+
+  // Saves where the night has got to for whoever started it, from the room's own state; never while they are away.
+  #checkpoint(step: string): void {
+    const starter = this.#starter;
+    const profiles = roomPolicy().profiles;
+    const here = starter === null ? undefined : this.#crew.get(starter.id);
+    if (starter === null || profiles === null || here === undefined || here.dropped || this.#replaying) return;
+    if (!checkpointSteps(this.act).includes(step) || this.#marks.size > STORY_CHECKPOINT_MAX_MARKS) return;
+    const where = this.#anchor() ?? here.player;
+    const checkpoint: StoryCheckpoint = { act: this.act.id, step, marks: [...this.#marks], x: where.x, y: where.y, caught: this.state.caught, savedAt: Date.now() };
+    const roomId = this.roomId;
+    this.#saving = this.#saving.then(async () => {
+      try {
+        await profiles.store.change(starter.profileId, null, checkpoint.savedAt, (data) => ({ data: { ...data, progress: withCheckpoint(data.progress, checkpoint) }, result: null }));
+      } catch (error) {
+        log.error('story checkpoint save failed', error, { roomId, act: checkpoint.act });
+      }
+    });
   }
 
   #closed(): boolean {
@@ -390,6 +521,7 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
 
   #setStep(step: string, now: number): void {
     this.state.step = step;
+    this.#checkpoint(step);
     if (this.#closed()) {
       void this.lock();
       this.#gather();
@@ -562,7 +694,7 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
   }
 
   // Saves what the characters remember and pays each crew member's first finish only; a replay changes the memory,
-  // never the wallet. Two seats on one profile share one save.
+  // never the wallet. Two seats on one profile share one save. Finishing the act clears its checkpoint.
   #complete(): void {
     if (this.#finished) return;
     this.#finished = true;
@@ -575,7 +707,7 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
       let save: Promise<MissionResult>;
       if (profiles === null || id === null) save = Promise.resolve({ reason: 'noProfile', paid: 0, honest });
       else {
-        save = saves.get(id) ?? this.#save(profiles.store, id, honest, marks);
+        save = saves.get(id) ?? this.#saving.then(() => this.#save(profiles.store, id, honest, marks));
         saves.set(id, save);
       }
       void save.then((result) => {
@@ -593,7 +725,8 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
         const fee = first ? payCapped(data, act.rewardSats) : null;
         const paid = fee === null ? 0 : fee.paid + fee.held;
         const record = { done: true, honest: honest || before?.honest === true, marks };
-        const progress = { ...data.progress, story: { ...data.progress.story, [act.id]: record } };
+        const kept = data.progress.storyCheckpoint?.act === act.id ? withCheckpoint(data.progress, null) : data.progress;
+        const progress = { ...kept, story: { ...data.progress.story, [act.id]: record } };
         return { data: { ...(fee?.data ?? data), progress }, result: { paid, first } };
       });
       return out.ok ? { reason: out.result.first ? 'paid' : 'replay', paid: out.result.paid, honest } : { reason: 'error', paid: 0, honest };

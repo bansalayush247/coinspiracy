@@ -16,17 +16,20 @@ import { ProfileApi, type ProfileSummary } from './profile/api.js';
 import { ProgressPage } from './profile/progressPage.js';
 import { WorldMap, islandPreviewEnabled } from './profile/worldMap.js';
 import { AcademyPanel } from './profile/academy.js';
+import { CarryOn } from './city/carryOn.js';
 import { Casebook } from './city/casebook.js';
 import { SeasonBanner } from './profile/season.js';
+import { WelcomeBack, awayLongEnough, keepNotingVisits, lastVisit, welcomeNews, type WelcomeAction } from './profile/welcomeBack.js';
 import { StoryBook } from './story/storyBook.js';
 import { BEACH_SCENE_KEY, BeachScene } from './beach/BeachScene.js';
 import { BeachController } from './beach/beachController.js';
 import { CITY_SCENE_KEY, CityScene } from './city/CityScene.js';
 import { CityController } from './city/cityController.js';
 import { MissionController } from './city/missionController.js';
+import type { MissionStart } from './net/session.js';
 import { nextSpeed } from './city/readingPace.js';
 import { storyPrefs } from './city/storyPrefs.js';
-import type { ActId } from '@byzantine-council/shared/city';
+import { STORY_ACTS, type ActId } from '@byzantine-council/shared/city';
 import { FERRY_SCENE_KEY, FerryScene, type FerryLook } from './ferry/FerryScene.js';
 import { PORT_NAMES, departures, isTown, type FerryPort } from './ferry/routes.js';
 import { FerryTerminal, type TerminalVisit } from './ferry/terminal.js';
@@ -42,13 +45,14 @@ import { AUDIO_CONFIG, audio, isMusicChoice, isMusicStyle, type MusicChoice, typ
 import { quality, saveQuality } from './game/quality.js';
 import { MatchView } from './matchView.js';
 import { Hud, type LobbyInfo, type RosterEntry } from './ui/hud.js';
-import { Menu, type MenuAction } from './ui/menu.js';
+import { Menu, nextStoryAct, type MenuAction } from './ui/menu.js';
 import { bindLanguagePicker, getLocale, initLocale, onLocaleChange, t, type PlainKey } from './i18n/index.js';
-import { preloadStory } from './i18n/story.js';
+import { loadStory, preloadStory } from './i18n/story.js';
 import { NO_WEAR } from './game/guardianArt.js';
 import { lookWear } from './game/wear.js';
 import { feedbackWhere } from '@byzantine-council/shared';
 import { FeedbackForm } from './ui/feedback.js';
+import { SaveCodePanel } from './profile/saveCodePanel.js';
 
 const PING_EVERY_MS = 4000;
 const PING_TIMEOUT_MS = 3000;
@@ -162,13 +166,16 @@ class Controller {
   #seasonColors: readonly [string, string] | null = null;
   readonly #academy = new AcademyPanel();
   readonly #casebook = new Casebook();
+  readonly #carryOn = new CarryOn();
   readonly #progressChip = el('open-progress', HTMLButtonElement);
+  readonly #welcome = new WelcomeBack();
 
   constructor(
     private readonly session: Session,
     private readonly scene: CitadelScene,
     private readonly profiles: ProfileApi,
     private readonly feedback: FeedbackForm,
+    private readonly saveCodes: SaveCodePanel,
   ) {
     this.#match = new MatchView(scene, this.#input);
     this.#match.onRewards = () => {
@@ -188,10 +195,13 @@ class Controller {
     this.#casebook.setProfile(p);
     this.#wardrobe.setProfile(p);
     this.#beach?.setProfile(p);
+    this.saveCodes.setProfile(p);
     this.#lastProfile = p;
     el('open-wardrobe', HTMLButtonElement).hidden = false;
+    el('open-savecode', HTMLButtonElement).hidden = false;
+    el('open-savecode-settings', HTMLButtonElement).hidden = false;
     const v = p.progress;
-    this.#menu.setCompletedActs(v.stories);
+    this.#menu.setCompletedActs(v.stories, v.checkpoint?.act ?? null);
     this.#progressChip.hidden = false;
     this.#progressChip.textContent = t('menu.chip', { rank: String(v.rank), sats: p.balance, seals: String(v.seals.filter((s) => s.done).length) });
   }
@@ -321,6 +331,13 @@ class Controller {
     el('open-feedback', HTMLButtonElement).addEventListener('click', () => {
       this.feedback.open('menu');
     });
+    for (const id of ['open-savecode', 'open-savecode-settings']) {
+      el(id, HTMLButtonElement).addEventListener('click', () => {
+        const drawer = document.querySelector<HTMLDetailsElement>('.corner-settings');
+        if (drawer !== null) drawer.open = false;
+        this.saveCodes.open();
+      });
+    }
     el('story-feedback', HTMLButtonElement).addEventListener('click', () => {
       this.feedback.open(feedbackWhere('story', this.#mission?.actId));
     });
@@ -357,11 +374,18 @@ class Controller {
     el('island-ferry', HTMLButtonElement).addEventListener('click', () => {
       if (this.#islandId !== null) this.#openTerminal(this.#islandId);
     });
+    // When the player was last here is read before this visit is noted over it.
+    const lastSeen = lastVisit();
+    keepNotingVisits();
+    this.#welcome.onAction = (action) => {
+      this.#welcomeAction(action);
+    };
     this.#profileReady = this.profiles.session().then((p) => {
       if (p !== null) this.#setProfile(p);
       // A first visit opens the prologue; later visits show new chapters as badges on the map.
       const first = this.#world.firstUnread();
       if (first?.id === 'prologue' && this.#room === null && !this.#story.isOpen && import.meta.env.VITE_E2E !== '1') this.#story.open(first);
+      else if (p !== null) void this.#welcomeBack(p, lastSeen);
       return p;
     });
     // Each sky phenomenon explains itself once per visit.
@@ -464,6 +488,26 @@ class Controller {
     this.#menu.show();
     const token = tokenStore.load();
     if (token !== null) void this.#resume(token);
+  }
+
+  // Once per return after a few days away, on the menu with nothing else open: what is waiting for the player.
+  async #welcomeBack(p: ProfileSummary, lastSeen: number | null): Promise<void> {
+    const away = awayLongEnough(lastSeen, Date.now());
+    if (away === null) return;
+    await loadStory();
+    const busy = this.#busy || this.#room !== null || this.#city?.active === true || this.#beach?.active === true || this.#mission?.active === true || this.#islandId !== null;
+    if (busy || !this.#menu.shown || this.#story.isOpen || this.#world.isOpen) return;
+    this.#welcome.open(away, welcomeNews(p, nextStoryAct(p.progress.stories)));
+  }
+
+  #welcomeAction(action: WelcomeAction): void {
+    if (action.kind === 'story') void this.#playStory({ act: action.act });
+    else if (action.kind === 'quests') this.#progressPage.open('quests');
+    else {
+      void this.#visitCity().then((entered) => {
+        if (entered) this.#city?.walkTo('mint');
+      });
+    }
   }
 
   // An explorer island: from the island map, or off the ferry at its jetty when `byFerry`.
@@ -658,7 +702,14 @@ class Controller {
 
   // A story mission: Port Concord at night, launched in mission mode, in a private room for the crew; a room id joins
   // a friend's crew instead of starting a new night.
-  async #playStory(start: { readonly act?: ActId; readonly roomId?: string }): Promise<void> {
+  async #playStory(asked: { readonly act?: ActId; readonly roomId?: string }): Promise<void> {
+    let start: MissionStart = asked;
+    if (asked.act !== undefined && asked.roomId === undefined) {
+      if (this.#busy || this.#menu.validNickname() === null) return;
+      const choice = await this.#carryOnChoice(asked.act);
+      if (choice === null) return;
+      if (choice !== 'none') start = { act: asked.act, resume: choice === 'resume' };
+    }
     const opened = await this.#openWorld(CITY_SCENE_KEY, () => this.#cityScene(), { mission: true });
     if (opened === null) return;
     if (this.#mission === null) {
@@ -667,6 +718,13 @@ class Controller {
       controller.onFinale = () => {
         const name = this.#menu.validNickname();
         if (name !== null) void this.#join({ kind: 'create', nickname: name, ceremony: true });
+      };
+      const left = controller.onLeft;
+      controller.onLeft = () => {
+        left();
+        void this.profiles.profile().then((p) => {
+          if (p !== null) this.#setProfile(p);
+        });
       };
       this.#mission = controller;
     }
@@ -681,6 +739,17 @@ class Controller {
     } finally {
       this.#busy = false;
     }
+  }
+
+  // An act this profile left partway through asks first: carry on from where they left off, or start again. The
+  // profile is read again, since the checkpoint was saved by the server while the night was being played.
+  async #carryOnChoice(act: ActId): Promise<'resume' | 'fresh' | 'none' | null> {
+    await this.#profileReady;
+    const latest = await this.profiles.profile().catch(() => null);
+    if (latest !== null) this.#setProfile(latest);
+    const checkpoint = (latest ?? this.#lastProfile)?.progress.checkpoint;
+    if (checkpoint?.act !== act) return 'none';
+    return this.#carryOn.ask(STORY_ACTS[act], checkpoint.step);
   }
 
   // Beach Town: switch scenes, join the hub room, and come back to the map on leaving.
@@ -738,7 +807,9 @@ class Controller {
       this.#holdAt(from, false);
     };
     this.#terminal.onSail = (to) => {
-      void this.#sail(from, to);
+      const sail = (): void => void this.#sail(from, to);
+      if (from === 'city' && this.#city !== null) this.#city.beforeLeaving(sail);
+      else sail();
     };
     audio.play('click');
     this.#terminal.open(visit(this.#lastProfile));
@@ -1232,6 +1303,7 @@ function boot(): void {
   let session: Session;
   let profiles: ProfileApi;
   let feedback: FeedbackForm;
+  let saveCodes: SaveCodePanel;
   let platform: Platform;
   try {
     platform = startPlatform(resolveServerEndpoint(import.meta.env.VITE_SERVER_URL, import.meta.env.DEV), (held) => {
@@ -1240,6 +1312,13 @@ function boot(): void {
     session = new Session(platform.server, platform.network);
     profiles = new ProfileApi(platform.server.httpBase, platform.network);
     feedback = new FeedbackForm(platform.server.httpBase);
+    // Only cookie hosts can switch profile: elsewhere the host's sign-in decides who the player is on every launch.
+    saveCodes = new SaveCodePanel(profiles, {
+      canSwitch: platform.network === null && platform.allows.cookies,
+      reload: () => {
+        window.location.reload();
+      },
+    });
   } catch {
     showFatal(t('fatal.noServer'));
     return;
@@ -1252,7 +1331,7 @@ function boot(): void {
     .then((scene) => {
       // Development only (stripped from builds): lets art checks switch the light.
       if (import.meta.env.DEV) Object.assign(window, { __bcScene: scene });
-      new Controller(session, scene, profiles, feedback).start();
+      new Controller(session, scene, profiles, feedback, saveCodes).start();
       platform.loaded();
       if (platform.allows.pwa) void registerServiceWorker();
     })

@@ -32,6 +32,12 @@ export const SCHEMA = [
     count bigint NOT NULL,
     PRIMARY KEY (day, key)
   )`,
+  // One save code per profile, stored only as its SHA-256; deleting a profile deletes its code.
+  `CREATE TABLE IF NOT EXISTS save_codes (
+    hash text PRIMARY KEY CHECK (hash ~ '^[0-9a-f]{64}$'),
+    profile_id text NOT NULL UNIQUE REFERENCES profiles (id) ON DELETE CASCADE,
+    created_ms bigint NOT NULL
+  )`,
 ] as const;
 
 export function pgDatabase(pool: Pool): SqlDatabase {
@@ -119,6 +125,26 @@ export class SqlProfileStore implements ProfileStore {
     const gone = await this.db.query('DELETE FROM profiles WHERE last_seen_day < $1 RETURNING id', [today - RETENTION_DAYS]);
     await this.db.query('DELETE FROM applied_keys WHERE day < $1', [today - KEY_RETENTION_DAYS]);
     return { profiles: gone.rows.length };
+  }
+
+  async setSaveCode(id: string, hash: string, nowMs: number): Promise<void> {
+    const day = utcDayOf(nowMs);
+    await this.db.transaction(async (tx) => {
+      await tx.query('INSERT INTO profiles (id, created_day, last_seen_day, data) VALUES ($1, $2, $2, $3) ON CONFLICT (id) DO NOTHING', [id, day, JSON.stringify(newProfileData(nowMs))]);
+      await tx.query('INSERT INTO save_codes (hash, profile_id, created_ms) VALUES ($1, $2, $3) ON CONFLICT (profile_id) DO UPDATE SET hash = EXCLUDED.hash, created_ms = EXCLUDED.created_ms', [hash, id, nowMs]);
+    });
+  }
+
+  async findSaveCode(hash: string): Promise<string | null> {
+    const r = await this.db.query('SELECT profile_id FROM save_codes WHERE hash = $1', [hash]);
+    const id = r.rows[0]?.['profile_id'];
+    return typeof id === 'string' ? id : null;
+  }
+
+  async saveCodeMadeAt(id: string): Promise<number | null> {
+    const r = await this.db.query('SELECT created_ms FROM save_codes WHERE profile_id = $1', [id]);
+    const raw = r.rows[0]?.['created_ms'];
+    return raw === undefined || raw === null ? null : Number(raw);
   }
 
   close(): Promise<void> {

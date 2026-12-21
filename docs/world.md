@@ -140,6 +140,9 @@ Milestone 3 is the Mint vault (`packages/shared/src/city/vault.ts`):
   idempotency key, so the same coins can never be paid twice. Whatever does not fit goes back in the pocket.
 - At most 300 play sats a UTC day go into the vault (the `vault` daily counter), because loose coins are new money.
 - Guests without a saved profile keep their coins in the pocket.
+- Leaving with coins in the pocket (Back to the map, or the ferry, which also starts a new pocket) first asks: "Take me
+  to the vault" walks the guardian there, "Leave anyway" or "Stay". The vault is only offered when it can take coins
+  (a profile, and room in today's allowance). While the pocket holds coins, closing or reloading the tab asks too.
 - Coins carry the ₿ mark (piles and the pocket HUD), drawn as shapes rather than a font glyph. They stay play sats.
 
 Act one of "The Cold Key", The Dump, is the first story mission (`packages/shared/src/city/dump.ts`, `script.ts`,
@@ -186,6 +189,14 @@ invite link work for both. Up to four join (`CREW_MAX`) until the device is foun
   (the crew sees who). Duncan chases the nearest crew member in his yard.
 - Everyone in the crew at the end is paid their own first finish (250 play sats once per profile, keyed by room and
   profile); two seats on one profile share one save.
+- Carrying on (every act and case): whoever started the night keeps one checkpoint (`progress.storyCheckpoint`),
+  saved by the server as each step from the second up to the start of the work begins (`checkpointSteps`): the
+  step, the marks so far, where the crew stood and the catch count. Opening that act again asks "Carry on from where
+  you left off" or "Start again". Carrying on replays the earlier steps' `onStep` quietly, puts the marks back and
+  opens the step afresh; what happens during the work (digs, signatures, a tide) is not kept, so a night left after
+  the work began starts that work again. A checkpoint lasts 7 days (`STORY_CHECKPOINT_MS`) and is cleared by a
+  finish or by starting again; it never points at a closed step, so the ending and its payment are always played.
+  Friends who join by code keep no checkpoint. A dropped connection holds the seat for `reconnectSeconds`.
 
 Act two, The Ransom Call (`packages/shared/src/city/ransom.ts`; server rules `apps/server/src/city/acts/ransomRules.ts`):
 - The voice on Teo's phone wants the twelve words by midnight. Asking for proof twice plays Teo's line again with

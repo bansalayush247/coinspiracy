@@ -1,6 +1,7 @@
 // Street fights in Port Concord, Teen-rated: cartoon punches and knockouts, no blood. Fights only happen
 // in the rough districts, and a knockout only costs the coins you carry, never what is in a vault.
-import { isWalkableTile, type Vec2 } from '../map.js';
+import { isBlocked, isWalkableTile, type Vec2 } from '../map.js';
+import { PLAYER_RADIUS } from '../movement.js';
 import { CITY_HEIGHT, CITY_MAP, CITY_WIDTH, districtAt, type DistrictId } from './map.js';
 
 export const MAX_HEALTH = 100;
@@ -30,9 +31,9 @@ export function isRough(pos: Vec2): boolean {
   return d !== null && ROUGH_DISTRICTS.includes(d.id);
 }
 
-// Tile centres where loose coins can turn up.
+// Tile centres where loose coins can turn up, clear of anything standing there.
 export const ROUGH_STREETS: readonly Vec2[] = Object.freeze(
-  Array.from({ length: CITY_WIDTH * CITY_HEIGHT }, (_, i) => ({ x: (i % CITY_WIDTH) + 0.5, y: Math.floor(i / CITY_WIDTH) + 0.5 })).filter((p) => isWalkableTile(CITY_MAP, Math.floor(p.x), Math.floor(p.y)) && isRough(p)),
+  Array.from({ length: CITY_WIDTH * CITY_HEIGHT }, (_, i) => ({ x: (i % CITY_WIDTH) + 0.5, y: Math.floor(i / CITY_WIDTH) + 0.5 })).filter((p) => isWalkableTile(CITY_MAP, Math.floor(p.x), Math.floor(p.y)) && isRough(p) && !isBlocked(CITY_MAP, p, PLAYER_RADIUS)),
 );
 
 export interface Fighter extends Vec2 {

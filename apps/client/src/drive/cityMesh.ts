@@ -6,6 +6,7 @@ import { CHUNK, CITY_BUILDINGS, CITY_MAP, FERRY_TUNING, SCRAP, VAULT_GATE, doorB
 import { drawBeachRock, drawUmbrella } from '../beach/beachArt.js';
 import { cityTreeKind, drawBuilding, drawContainer, drawEntranceMarker, drawFlowerBed, drawTreePit, drawVaultMark, hasFlowerBed, streetTree } from '../city/cityArt.js';
 import { styleOf } from '../city/buildingStyles.js';
+import { hasLandmarkStyle } from '../city/landmarkStyles.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from '../city/citySeafront.js';
 import { CRANE_SPOTS } from '../city/craneCycle.js';
 import { dockOwns } from '../city/docksArt.js';
@@ -35,7 +36,7 @@ export type GroundHeight = (x: number, y: number) => number;
 
 // Kinds of building that are drawn all the way round already, and those whose porch belongs on one side only.
 const ALL_ROUND = new Set<CityBuilding['kind']>(['stall', 'lighthouse', 'radioMast', 'warehouse']);
-const allRound = (b: CityBuilding): boolean => ALL_ROUND.has(b.kind) || styleOf(b) !== null;
+const allRound = (b: CityBuilding): boolean => ALL_ROUND.has(b.kind) || styleOf(b) !== null || hasLandmarkStyle(b);
 const ONE_PORCH = new Set<CityBuilding['kind']>(['mandir']);
 
 const at = (c: number, r: number): string => tileAt(CITY_MAP, c, r);
@@ -43,6 +44,16 @@ const at = (c: number, r: number): string => tileAt(CITY_MAP, c, r);
 // The ferry's landing closes its own edges.
 const atLanding = (c: number, r: number): boolean =>
   c + 1 >= FERRY_LANDING.left && c <= FERRY_LANDING.left + FERRY_LANDING.width && r + 1 >= FERRY_LANDING.top && r <= FERRY_LANDING.top + FERRY_LANDING.height;
+
+/** A building as the car view stands it up, its ground at height 0: what the art draws, with its far sides where it has none. */
+export function buildingShapes(b: CityBuilding): Shape[] {
+  const pen = new SolidPen().draw((g) => {
+    // A stall is there to be looked over by the people beside it, who are smaller here than on the map.
+    if (b.kind === 'stall') drawMarketStall(g, b.box, b.seed, PERSON_SCALE);
+    else drawBuilding(g, b);
+  });
+  return allRound(b) ? pen.shapes : withFarSides(pen.shapes, pen.blocks, !ONE_PORCH.has(b.kind));
+}
 
 /**
  * Builds one block of the city a piece at a time, so the caller can spread the work over many frames: each `next()` adds
@@ -62,13 +73,7 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
   for (const b of CITY_BUILDINGS) {
     if (!here(b.box.c1, b.box.r1) || b.kind === 'gatehouse') continue;
     const base = ground((b.box.c0 + b.box.c1 + 1) / 2, b.box.r1 + 1.3);
-    const pen = new SolidPen().draw((g) => {
-      // A stall is there to be looked over by the people beside it, who are smaller here than on the map.
-      if (b.kind === 'stall') drawMarketStall(g, b.box, b.seed, PERSON_SCALE);
-      else drawBuilding(g, b);
-    });
-    yield;
-    const shapes = allRound(b) ? pen.shapes : withFarSides(pen.shapes, pen.blocks, !ONE_PORCH.has(b.kind));
+    const shapes = buildingShapes(b);
     yield;
     yield* solidSteps(out, shapes, { x: 0, y: 0, z: base });
     yield;
@@ -136,8 +141,8 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
   return out.finish();
 }
 
-// Fixes a free-hand piece so that it looks south instead of turning with the viewer.
-const facingSouth = (shape: Shape): Shape =>
+/** Fixes a free-hand piece so that it looks south instead of turning with the viewer. */
+export const facingSouth = (shape: Shape): Shape =>
   shape.kind === 'sticker' ? { kind: 'patch', pts: shape.pts.map(([u, v]) => [shape.at[0] + u, shape.at[1], shape.at[2] + v] as const), color: shape.color, alpha: shape.alpha, block: null, side: null, body: false, bent: shape.bent } : shape;
 
 // Gullmoor's floor is level with the pavement round it.

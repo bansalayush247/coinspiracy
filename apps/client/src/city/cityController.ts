@@ -4,7 +4,7 @@ import { cssColor, shade } from '../game/palette.js';
 import { StreetView, type SeenFrom } from './streetView.js';
 import { GlanceInput } from './glanceInput.js';
 import { tipGroundColor } from './gullmoorGround.js';
-import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DeedLineSchema, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_GATE, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, barberSeats, buildingName, districtAt, doorAt, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, scriptOf, shopIn, spotAt, toLocal, toWorld, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type Deed, type Dish, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
+import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DOOR_TUNING, DeedLineSchema, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MINT_ENTRANCE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_GATE, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, barberSeats, buildingName, districtAt, doorAt, doorColumn, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, scriptOf, shopIn, spotAt, toLocal, toWorld, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type Deed, type Dish, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
@@ -21,7 +21,8 @@ import { RollingNumber } from '../ui/motion.js';
 import { FerryButton, markFerryOnMinimap } from '../ferry/ferryDock.js';
 import type { FerryLook } from '../ferry/FerryScene.js';
 import { formatNumber, onLocaleChange, t, type PlainKey } from '../i18n/index.js';
-import type { CityScene } from './CityScene.js';
+import type { CityScene, GuideEnd } from './CityScene.js';
+import { LeaveWarning, guardTab, pocketAdvice, rememberVaulted, vaultedToday } from './leaveWarning.js';
 import { boardNotices, boardOf, shelfBooks } from './reading.js';
 import { openFriendChat } from './friends.js';
 import { MoneyHud, openKeyDesk, openMintSavings, savingsToast, type Money } from './savingsDesk.js';
@@ -98,6 +99,11 @@ const RADIO = [
 ] as const satisfies readonly { key: PlainKey; mood: string }[];
 
 const DRIVE_HELP_KEY = 'bc.driveHelp';
+
+/** Where this guardian can ask to be walked: the vault's gate, or the Mint Hall's front door. */
+export type TripTo = 'vault' | 'mint';
+// A walk somewhere is given up after this many legs: out of a car, out of a building, along the street, with spares.
+const TRIP_LEGS = 5;
 
 const WALK_HELP_KEY = 'bc.walkHelp';
 const VIEW_KEY = 'bc.walkView';
@@ -183,6 +189,9 @@ export class CityController {
   #restNews: readonly [healed: string, full: string] | null = null;
   // The building whose name the HUD shows while inside it; 0 on the street.
   #namedInside = 0;
+  readonly #warning = new LeaveWarning();
+  // A walk the player asked for, leg by leg; `walking` while one leg is under way.
+  #trip: { readonly to: TripTo; legs: number; walking: boolean } | null = null;
   onLeft: () => void = () => undefined;
   onToast: (text: string) => void = () => undefined;
   onProfile: (p: ProfileSummary) => void = () => undefined;
@@ -235,7 +244,7 @@ export class CityController {
     paintMinimap(el('city-minimap', HTMLCanvasElement));
     markFerryOnMinimap(el('city-minimap', HTMLCanvasElement));
     el('city-leave', HTMLButtonElement).addEventListener('click', () => {
-      void this.leave();
+      this.beforeLeaving(() => void this.leave());
     });
     mountEmoteBar(el('city-emotes', HTMLDivElement), (emote) => {
       this.#emote(emote);
@@ -467,10 +476,99 @@ export class CityController {
     this.#exit();
   }
 
+  /**
+   * Runs `go`, something that takes this guardian out of the city, at once when nothing would be lost by it; with coins
+   * in the pocket it first warns that they are lost on the way out, and `go` runs only if the player leaves anyway.
+   */
+  beforeLeaving(go: () => void): void {
+    const room = this.#room;
+    const advice = pocketAdvice(this.#coins, this.#wealth !== null, vaultedToday());
+    if (room === null || advice.kind === 'none' || this.scene.meDown) {
+      go();
+      return;
+    }
+    this.#endTrip();
+    this.holdStill(true);
+    this.#warning.open(advice, (choice) => {
+      this.holdStill(false);
+      if (this.#room !== room) return;
+      if (choice === 'leave') go();
+      else if (choice === 'vault') this.walkTo('vault');
+    });
+  }
+
+  /** Walks this guardian to the vault's gate or the Mint Hall's door, out of any car or building on the way; moving takes over. */
+  walkTo(to: TripTo): void {
+    if (this.#room === null) return;
+    this.#endTrip();
+    this.#trip = { to, legs: 0, walking: false };
+    this.onToast(t(to === 'vault' ? 'trip.toVault' : 'trip.toMint'));
+    this.#tripStep();
+  }
+
+  // Starts the next leg of a walk the player asked for, once the last one is over.
+  #tripStep(): void {
+    const trip = this.#trip;
+    const room = this.#room;
+    if (trip === null || room === null || trip.walking || this.#doings.busy || this.scene.predictedPosition() === null) return;
+    if (this.scene.meDown || trip.legs >= TRIP_LEGS) {
+      this.#endTrip(!this.scene.meDown);
+      return;
+    }
+    trip.legs += 1;
+    if (this.#inCar) {
+      room.send('ride');
+      return;
+    }
+    const inside = this.scene.inside;
+    const door = inside === 0 ? null : doorBySeed(inside);
+    let target = trip.to === 'vault' ? VAULT_GATE : MINT_ENTRANCE;
+    let reach = 0;
+    let last = true;
+    if (door !== null && door.room === 'mintHall') {
+      if (trip.to === 'mint') {
+        this.#endTrip();
+        return;
+      }
+      const counter = layoutFor(door.room, inside).spots.find((s) => s.kind === 'counter');
+      if (counter !== undefined) {
+        target = toWorld({ x: counter.c + 0.5, y: counter.r + 0.5 });
+        reach = DOOR_TUNING.counterReach * 0.8;
+      }
+    } else if (door !== null) {
+      const layout = layoutFor(door.room, inside);
+      target = toWorld({ x: doorColumn(layout) + 0.5, y: layout.d - 0.5 });
+      last = false;
+    }
+    trip.walking = true;
+    const started = this.scene.guide(target, (how: GuideEnd) => {
+      if (this.#trip !== trip) return;
+      trip.walking = false;
+      if (how === 'door' || (how === 'there' && !last)) return;
+      if (how === 'there' && trip.to === 'mint') this.onToast(t('trip.atMint'));
+      this.#endTrip(how === 'short' && !this.scene.meDown);
+    }, reach);
+    if (!started) {
+      trip.walking = false;
+      this.#endTrip(true);
+    }
+  }
+
+  // Ends a walk the player asked for, saying so when it could not get there.
+  #endTrip(lost = false): void {
+    if (this.#trip === null) return;
+    this.#trip = null;
+    this.scene.stopGuide();
+    if (lost && this.#room !== null) this.onToast(t('trip.lost'));
+  }
+
   #exit(): void {
     if (this.#room === null) return;
     const look = this.ferryLook();
     if (look !== null) this.onLook(look);
+    this.#endTrip();
+    this.#warning.close();
+    guardTab(false);
     this.#doings.stop();
     this.#room = null;
     window.clearInterval(this.#poll);
@@ -558,6 +656,7 @@ export class CityController {
       if (vaultHere) this.onToast(t(this.#coins > 0 ? 'city.vaultSafe' : 'city.vaultEmpty'));
     }
     this.#ferry.update(pos, this.scene.inside === 0 && !this.scene.meDown && !this.#inCar);
+    this.#tripStep();
     drawDots(this.#dots, pos, this.scene.others(), driven?.heading ?? this.#streetView.heading);
   }
 
@@ -976,6 +1075,8 @@ export class CityController {
       if (coins > this.#coins) audio.play('coin');
       this.#coins = coins;
       this.#pocket.show(coins, formatNumber);
+      guardTab(coins > 0);
+      if (coins === 0) this.#warning.close();
     }
     if (this.#down.hidden === player.down) {
       this.#down.hidden = !player.down;
@@ -1076,6 +1177,7 @@ export class CityController {
 
   #deposited(r: DepositResult): void {
     this.#deposit.disabled = false;
+    if (r.reason === 'paid' || r.reason === 'dailyLimit') rememberVaulted(r.today);
     const left = t('city.moreToday', { n: String(r.limit - r.today) });
     if (r.reason === 'paid') {
       const news = r.held > 0

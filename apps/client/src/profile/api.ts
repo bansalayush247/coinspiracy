@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { LookSchema, SavingsViewSchema } from '@byzantine-council/shared/economy';
 import { ProgressViewSchema } from '@byzantine-council/shared/progression';
+import { SAVE_CODE_PATH, SAVE_CODE_REDEEM_PATH, SaveCodeIssuedSchema, SaveCodeStatusSchema, type SaveCodeIssued, type SaveCodeStatus } from '@byzantine-council/shared';
 import { SEASON_PATH, SeasonReplySchema, type SeasonReply } from '@byzantine-council/shared/seasons';
 import type { PlatformNetwork } from '../platform/types.js';
 
@@ -18,6 +19,16 @@ export const ProfileSummarySchema = z.strictObject({
 });
 export type ProfileSummary = z.infer<typeof ProfileSummarySchema>;
 
+/** How making a save code went. */
+export type SaveCodeMade = { readonly kind: 'made'; readonly issued: SaveCodeIssued } | { readonly kind: 'limited' | 'failed' };
+
+/** How using a save code went; `unknown` covers wrong, replaced and deleted codes alike. */
+export type SaveCodeUsed = { readonly kind: 'switched'; readonly profile: ProfileSummary } | { readonly kind: 'unknown' | 'limited' | 'failed' };
+
+function jsonPost(body: unknown): RequestInit {
+  return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+}
+
 export class ProfileApi {
   // On hosts without cookies the session is a bearer token from the host's sign-in, or there is no profile at all.
   constructor(
@@ -26,22 +37,30 @@ export class ProfileApi {
   ) {}
 
   async #call(path: string, init: RequestInit = {}): Promise<ProfileSummary | null> {
-    if (this.network === null) return this.#send(path, { ...init, credentials: 'include' });
-    const credential = await this.network.credential;
-    if (credential.kind === 'none') return null;
-    return this.#send(path, { ...init, credentials: 'omit', headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Bearer ${credential.token}` } });
+    return this.#request(path, init, (status, body) => {
+      if (status < 200 || status > 299) return null;
+      const parsed = ProfileSummarySchema.safeParse(body);
+      return parsed.success ? parsed.data : null;
+    });
   }
 
-  async #send(path: string, init: RequestInit): Promise<ProfileSummary | null> {
+  // Sends with this host's credentials and hands the status and JSON body to read; null when offline or signed out.
+  async #request<T>(path: string, init: RequestInit, read: (status: number, body: unknown) => T): Promise<T | null> {
+    if (this.network === null) return this.#send(path, { ...init, credentials: 'include' }, read);
+    const credential = await this.network.credential;
+    if (credential.kind === 'none') return null;
+    return this.#send(path, { ...init, credentials: 'omit', headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Bearer ${credential.token}` } }, read);
+  }
+
+  async #send<T>(path: string, init: RequestInit, read: (status: number, body: unknown) => T): Promise<T | null> {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       controller.abort();
     }, TIMEOUT_MS);
     try {
       const res = await fetch(`${this.base}${path}`, { ...init, signal: controller.signal });
-      if (!res.ok) return null;
-      const parsed = ProfileSummarySchema.safeParse(await res.json());
-      return parsed.success ? parsed.data : null;
+      const body: unknown = await res.json().catch(() => null);
+      return read(res.status, body);
     } catch {
       return null;
     } finally {
@@ -50,7 +69,7 @@ export class ProfileApi {
   }
 
   #post(path: string, body: unknown): Promise<ProfileSummary | null> {
-    return this.#call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return this.#call(path, jsonPost(body));
   }
 
   // Starts or resumes the guest session; null when profiles are unavailable.
@@ -80,6 +99,35 @@ export class ProfileApi {
 
   reroll(quest: string): Promise<ProfileSummary | null> {
     return this.#post('/api/progress/reroll', { quest });
+  }
+
+  /** Whether this profile has a save code and when it was made; null when it cannot be told. */
+  saveCodeStatus(): Promise<SaveCodeStatus | null> {
+    return this.#request(SAVE_CODE_PATH, {}, (status, body) => {
+      const parsed = SaveCodeStatusSchema.safeParse(body);
+      return status === 200 && parsed.success ? parsed.data : null;
+    });
+  }
+
+  /** Makes a new save code for this profile; any old code stops working. */
+  async makeSaveCode(): Promise<SaveCodeMade> {
+    const out = await this.#request(SAVE_CODE_PATH, jsonPost({}), (status, body): SaveCodeMade => {
+      const parsed = SaveCodeIssuedSchema.safeParse(body);
+      if (status === 200 && parsed.success) return { kind: 'made', issued: parsed.data };
+      return { kind: status === 429 ? 'limited' : 'failed' };
+    });
+    return out ?? { kind: 'failed' };
+  }
+
+  /** Makes this browser the profile a save code belongs to; only on hosts with cookies. */
+  async useSaveCode(code: string): Promise<SaveCodeUsed> {
+    const out = await this.#request(SAVE_CODE_REDEEM_PATH, jsonPost({ code }), (status, body): SaveCodeUsed => {
+      const parsed = ProfileSummarySchema.safeParse(body);
+      if (status === 200 && parsed.success) return { kind: 'switched', profile: parsed.data };
+      if (status === 404 || status === 400) return { kind: 'unknown' };
+      return { kind: status === 429 ? 'limited' : 'failed' };
+    });
+    return out ?? { kind: 'failed' };
   }
 
   // The featured seasonal event; no cookie needed, and null on any failure.

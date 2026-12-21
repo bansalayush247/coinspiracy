@@ -108,3 +108,13 @@ export const fillTemplate = (template: string, params: Readonly<Record<string, s
 
 // Every scene a script can start from: the steps' scenes and the spots' own.
 export const sceneStarts = (act: StoryAct): string[] => [...Object.values(act.scenes), ...act.spots.flatMap((s) => (s.scene === undefined ? [] : [s.scene]))];
+
+/**
+ * The steps a night can be carried on from after the player leaves: from the second step up to the start of the act's
+ * work, never a closed one. The act's own rules keep what happens during the work (signatures, a chase, a tide) in
+ * memory only, so a night left after the work starts picks up again at the start of the work.
+ */
+export const checkpointSteps = (act: StoryAct): readonly string[] => {
+  const work = act.steps.indexOf(act.workStep);
+  return act.steps.filter((step, i) => i > 0 && i <= work && !act.closed.includes(step));
+};

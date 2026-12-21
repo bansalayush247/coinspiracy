@@ -4,6 +4,7 @@ import type { Box } from '../isletMap.js';
 import type { CitadelMap, Vec2 } from '../map.js';
 import { APRON, CONTAINER_STACKS, COOP, DOCK_CAFE, DOCK_GEAR, DOCK_GROUND, LOOSE_CARGO, TERMINAL } from './docks.js';
 import { SALVAGE_SHOP, SCRAP, TIP_GROUND } from './gullmoor.js';
+import { CITY_PROPS, PropGrid } from './props.js';
 
 export const CITY_WIDTH = 128;
 export const CITY_HEIGHT = 128;
@@ -311,7 +312,8 @@ const SPAWN_COL = 61;
 const CITY_SPAWN_TILE = [SPAWN_COL, coastRow(SPAWN_COL)] as const;
 
 const LAYOUT = build();
-export const CITY_MAP: CitadelMap = LAYOUT.map;
+/** The city's tiles, with what stands on its open ground (see props.ts) filed for quick collision tests. */
+export const CITY_MAP: CitadelMap = Object.freeze({ ...LAYOUT.map, solids: new PropGrid(CITY_PROPS, CITY_WIDTH, CITY_HEIGHT) });
 export const CITY_BUILDINGS: readonly CityBuilding[] = LAYOUT.buildings;
 
 // Spawn points in a loose ring on the crossroads, so new arrivals don't stack.

@@ -20,6 +20,13 @@ function openRoom(client: Client, nickname: string) {
 }
 export type GameRoom = Awaited<ReturnType<typeof openRoom>>;
 
+/** How a story night opens: a new one of an act, carried on from this profile's checkpoint if `resume`, or a friend's crew by room id. */
+export interface MissionStart {
+  readonly act?: ActId;
+  readonly roomId?: string;
+  readonly resume?: boolean;
+}
+
 export const tokenStore = {
   save(token: string): void {
     try {
@@ -117,12 +124,13 @@ export class Session {
     return this.#open(() => this.#client.joinOrCreate<CityState>(CITY_ROOM, byFerry ? { nickname, arrive: 'ferry' } : { nickname }, CityState));
   }
 
-  // A story mission: a private night in Port Concord, a fresh one of the given act or a crew joined by room id.
-  mission(nickname: string, start: { readonly act?: ActId; readonly roomId?: string }) {
-    const { act, roomId } = start;
+  // A story mission: a private night in Port Concord, a new one of the given act (carried on from this profile's
+  // checkpoint when `resume` is set) or a crew joined by room id.
+  mission(nickname: string, start: MissionStart) {
+    const { act, roomId, resume } = start;
     return this.#open(() =>
       roomId === undefined
-        ? this.#client.create<MissionState>(MISSION_ROOM, act === undefined ? { nickname } : { nickname, act }, MissionState)
+        ? this.#client.create<MissionState>(MISSION_ROOM, { nickname, ...(act === undefined ? {} : { act }), ...(resume === undefined ? {} : { resume }) }, MissionState)
         : this.#client.joinById<MissionState>(roomId, { nickname }, MissionState),
     );
   }

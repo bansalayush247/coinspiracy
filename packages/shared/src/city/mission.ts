@@ -115,8 +115,9 @@ export const MISSION_MESSAGES = Object.freeze({
   NOTE: 'note',
 } as const);
 
-// Starting a night picks the act; joining a crew by code takes whatever act the crew is playing.
-export const MissionJoinSchema = z.strictObject({ nickname: NicknameSchema, act: z.enum(ACT_IDS).optional() });
+// Starting a night picks the act; `resume` true carries on from the starter's checkpoint for it if there is one, and
+// false starts it again, clearing that checkpoint. Joining a crew by code takes whatever act the crew is playing.
+export const MissionJoinSchema = z.strictObject({ nickname: NicknameSchema, act: z.enum(ACT_IDS).optional(), resume: z.boolean().optional() });
 
 const NODE_IDS: ReadonlySet<string> = new Set(Object.values(STORY_ACTS).flatMap((a) => Object.keys(a.script)));
 const MAX_SPOTS = Math.max(...Object.values(STORY_ACTS).map((a) => a.spots.length));

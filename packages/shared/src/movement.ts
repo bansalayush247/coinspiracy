@@ -1,4 +1,4 @@
-import { CITADEL_MAP, isBlocked, type CitadelMap, type Vec2 } from './map.js';
+import { CITADEL_MAP, blockedFrom, type CitadelMap, type Vec2 } from './map.js';
 
 // Tiles per second and collision half-width in tiles.
 export const PLAYER_SPEED = 3.5;
@@ -37,7 +37,11 @@ export function normalizeInput(input: Vec2): Vec2 {
 
 type Blocked = (pos: Vec2) => boolean;
 
-// Moves along one axis, stopping flush against the first blocking tile edge.
+// How many halvings close the gap to something that is not on a tile edge (a post, a table, a car), and the least move worth taking.
+const CLOSE_IN = 6;
+const LEAST_MOVE = 0.01;
+
+// Moves along one axis, stopping flush against the first blocking tile edge, or as near as CLOSE_IN halvings get to anything else.
 function moveAxis(blocked: Blocked, pos: Vec2, axis: 'x' | 'y', delta: number): number {
   const from = pos[axis];
   const to = from + delta;
@@ -48,7 +52,14 @@ function moveAxis(blocked: Blocked, pos: Vec2, axis: 'x' | 'y', delta: number): 
       ? Math.floor(to + PLAYER_RADIUS) - PLAYER_RADIUS - EPSILON
       : Math.ceil(to - PLAYER_RADIUS) + PLAYER_RADIUS + EPSILON;
   const between = delta > 0 ? flush > from && flush < to : flush < from && flush > to;
-  return between && !blocked(at(flush)) ? flush : from;
+  if (between && !blocked(at(flush))) return flush;
+  let [free, stop] = [from, between ? flush : to];
+  for (let i = 0; i < CLOSE_IN; i++) {
+    const mid = (free + stop) / 2;
+    if (blocked(at(mid))) stop = mid;
+    else free = mid;
+  }
+  return Math.abs(free - from) >= LEAST_MOVE ? free : from;
 }
 
 // How far sideways a walker heading straight into a corner or post slips to get round it, in tiles.
@@ -88,7 +99,8 @@ export function stepMovement(
   const dir = normalizeInput(input);
   if (dir.x === 0 && dir.y === 0) return pos;
 
-  const blocked: Blocked = solid === undefined ? (p) => isBlocked(map, p, PLAYER_RADIUS) : (p) => isBlocked(map, p, PLAYER_RADIUS) || solid(p);
+  const ground = blockedFrom(map, pos, PLAYER_RADIUS);
+  const blocked: Blocked = solid === undefined ? ground : (p) => ground(p) || solid(p);
   const x = dir.x === 0 ? pos.x : moveAxis(blocked, pos, 'x', dir.x * PLAYER_SPEED * dt);
   const y = dir.y === 0 ? pos.y : moveAxis(blocked, { x, y: pos.y }, 'y', dir.y * PLAYER_SPEED * dt);
   // Straight into a corner or a post: slip round it, at walking pace.

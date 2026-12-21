@@ -67,8 +67,14 @@ export interface ProfileStore {
   change<R>(id: string, key: string | null, nowMs: number, fn: (data: ProfileData) => Change<R>): Promise<ChangeOutcome<R>>;
   // Adds to an anonymous daily aggregate; never per player.
   count(day: number, key: string, n?: number): Promise<void>;
-  // Deletes long-unseen guests and old idempotency keys.
+  // Deletes long-unseen guests (with their save codes) and old idempotency keys.
   purge(nowMs: number): Promise<{ readonly profiles: number }>;
+  /** Gives the profile (created if new) this save code hash in place of any old one, which stops working at once. */
+  setSaveCode(id: string, hash: string, nowMs: number): Promise<void>;
+  /** The profile a save code hash belongs to, or null. */
+  findSaveCode(hash: string): Promise<string | null>;
+  /** When the profile's current save code was made (ms), or null if it has none. */
+  saveCodeMadeAt(id: string): Promise<number | null>;
   close(): Promise<void>;
 }
 
@@ -92,6 +98,8 @@ export class MemoryProfileStore implements ProfileStore {
   readonly #rows = new Map<string, { data: ProfileData; lastSeen: number }>();
   readonly #keys = new Map<string, number>();
   readonly #stats = new Map<string, number>();
+  readonly #codes = new Map<string, string>();
+  readonly #codeOf = new Map<string, { hash: string; createdMs: number }>();
 
   constructor(private readonly maxProfiles = 50_000) {}
 
@@ -126,12 +134,32 @@ export class MemoryProfileStore implements ProfileStore {
     let profiles = 0;
     for (const [id, row] of this.#rows) {
       if (row.lastSeen < today - RETENTION_DAYS) {
-        this.#rows.delete(id);
+        this.#remove(id);
         profiles += 1;
       }
     }
     for (const [key, day] of this.#keys) if (day < today - KEY_RETENTION_DAYS) this.#keys.delete(key);
     return Promise.resolve({ profiles });
+  }
+
+  setSaveCode(id: string, hash: string, nowMs: number): Promise<void> {
+    if (!this.#rows.has(id)) {
+      if (this.#rows.size >= this.maxProfiles) this.#evictOldest();
+      this.#rows.set(id, { data: newProfileData(nowMs), lastSeen: utcDayOf(nowMs) });
+    }
+    const old = this.#codeOf.get(id);
+    if (old !== undefined) this.#codes.delete(old.hash);
+    this.#codes.set(hash, id);
+    this.#codeOf.set(id, { hash, createdMs: nowMs });
+    return Promise.resolve();
+  }
+
+  findSaveCode(hash: string): Promise<string | null> {
+    return Promise.resolve(this.#codes.get(hash) ?? null);
+  }
+
+  saveCodeMadeAt(id: string): Promise<number | null> {
+    return Promise.resolve(this.#codeOf.get(id)?.createdMs ?? null);
   }
 
   close(): Promise<void> {
@@ -145,6 +173,13 @@ export class MemoryProfileStore implements ProfileStore {
   #evictOldest(): void {
     let oldest: [string, number] | null = null;
     for (const [id, row] of this.#rows) if (oldest === null || row.lastSeen < oldest[1]) oldest = [id, row.lastSeen];
-    if (oldest !== null) this.#rows.delete(oldest[0]);
+    if (oldest !== null) this.#remove(oldest[0]);
+  }
+
+  #remove(id: string): void {
+    this.#rows.delete(id);
+    const code = this.#codeOf.get(id);
+    if (code !== undefined) this.#codes.delete(code.hash);
+    this.#codeOf.delete(id);
   }
 }

@@ -1,8 +1,8 @@
 // Port Concord in Phaser. The ground and props stream in by chunk around the camera and are dropped far away,
 // so a city many times the size of a match map costs about the same to draw.
 import Phaser from 'phaser';
-import { PLAYER_RADIUS, TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-council/shared';
-import { canStand, findPath } from '@byzantine-council/shared/pathfinding';
+import { PLAYER_RADIUS, PLAYER_SPEED, TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-council/shared';
+import { canStand, findPath, findPathNear, type PathResult } from '@byzantine-council/shared/pathfinding';
 import { BUILDING_DOORS, INTERIOR_ORIGIN, LOCKED_DOORS, barberSeats, doorBySeed, frontDoorBySeed, layoutFor, roomMap, scriptOf, spotAt, toLocal, toWorld, type Deed, type RoomSpot } from '@byzantine-council/shared/city';
 import { carBlockedByMap, carsBlockCar, driveControls, pushClear, touchesCar, type CarBody, type CarPose, type CrowdBody } from '@byzantine-council/shared/city';
 import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, FERRY_TUNING, MAX_HEALTH, SCRAP, VAULT_GATE, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
@@ -47,6 +47,7 @@ import { tipOwns, tipPieces } from './gullmoorArt.js';
 import { drawShoreRocks, drawTipVerge } from './gullmoorGround.js';
 import { TipLife } from './gullmoorLife.js';
 import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawFlowerBed, drawStreetLamp, drawStreetMarkings, drawVaultMark, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
+import { landmarkTop } from './landmarkStyles.js';
 import { PILE_FACE, PILE_SPOTS, pileOf } from './coinPile.js';
 import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
 import { addOcean, fitOcean } from '../game/ocean.js';
@@ -61,6 +62,11 @@ const ROOM_WALL_PX = 120 * ART_SCALE;
 // While this guardian acts something out the camera closes in until they stand this tall on screen, but never by more
 // than this much, over about this long, and leans this share of the way toward what they are busy at.
 const CLOSE_UP = Object.freeze({ height: 168, most: 1.5, ms: 420, lean: 0.4 });
+// A walk the player asked for: up to `slack` times the shortest walk (at least `minMs`); within `there` tiles is arrived.
+const GUIDE = Object.freeze({ slack: 1.6, minMs: 4_000, there: 0.6 });
+
+/** How a walk started by `CityScene.guide` ended: arrived, the player steered, through a door, or stopped short. */
+export type GuideEnd = 'there' | 'tookOver' | 'door' | 'short';
 // Name signs show on buildings within this many tiles of the guardian, refreshed this often.
 // Driving: how fast a correction from the server fades, past how far it snaps instead, how fast other cars swing to
 // their server heading, and how far a car turns before it is redrawn.
@@ -295,6 +301,8 @@ export class CityScene extends Phaser.Scene {
   #closeUp = 1;
   // Where this guardian is walking themself to, to do something there.
   #errand: Errand | null = null;
+  // A longer walk somewhere the player asked to be taken; their own steering ends it.
+  #guide: { readonly errand: Errand; readonly end: (how: GuideEnd) => void } | null = null;
   #roomBox: Phaser.Geom.Rectangle | null = null;
   readonly #tmp = { x: 0, y: 0 };
 
@@ -392,6 +400,7 @@ export class CityScene extends Phaser.Scene {
     this.#room = null;
     this.#inside = 0;
     this.#errand = null;
+    this.stopGuide();
     this.#closeUp = 1;
     this.cameras.main.setBackgroundColor('#1d4a66');
     this.cameras.main.stopFollow();
@@ -923,6 +932,58 @@ export class CityScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Walks this client's own guardian to a point on the ground they stand on, the street or the room they are in, the
+   * way round buildings and furniture, ending within `reach` of it. The player's own keys or stick take over at once.
+   * False, and `end` is never called, when there is no way there from here.
+   */
+  guide(to: Vec2, end: (how: GuideEnd) => void, reach = 0): boolean {
+    this.stopGuide();
+    const from = this.predictedPosition();
+    if (from === null || this.#driving || this.meDown) return false;
+    const layout = this.#room?.layout ?? null;
+    const map = layout === null ? CITY_MAP : roomMap(layout);
+    const [a, b] = layout === null ? [from, to] : [toLocal(from), toLocal(to)];
+    const way: PathResult = reach > 0 ? findPathNear(map, a, b, reach) : findPath(map, a, b);
+    if (!way.ok) return false;
+    const points = layout === null ? way.value : way.value.map((p) => toWorld(p));
+    let length = 0;
+    let last = from;
+    for (const p of points) {
+      length += Math.hypot(p.x - last.x, p.y - last.y);
+      last = p;
+    }
+    const ms = Math.max(GUIDE.minMs, (length / PLAYER_SPEED) * 1000 * GUIDE.slack);
+    const guide = {
+      errand: new Errand(points, this.game.loop.time + ms, () => {
+        if (this.#guide !== guide) return;
+        this.#guide = null;
+        const me = this.predictedPosition();
+        end(me !== null && Math.hypot(me.x - to.x, me.y - to.y) <= Math.max(reach, GUIDE.there) ? 'there' : 'short');
+      }),
+      end,
+    };
+    this.#guide = guide;
+    return true;
+  }
+
+  /** Whether a walk started by `guide` is under way. */
+  get guiding(): boolean {
+    return this.#guide !== null;
+  }
+
+  /** Stops a walk started by `guide` where the guardian has got to; its `end` hears `short`. */
+  stopGuide(): void {
+    this.#endGuide('short');
+  }
+
+  #endGuide(how: GuideEnd): void {
+    const guide = this.#guide;
+    if (guide === null) return;
+    this.#guide = null;
+    guide.end(how);
+  }
+
   // Closes in on this guardian while they act something out, leaning over toward what they are doing it at, and draws
   // back afterwards.
   #closeIn(delta: number): void {
@@ -1151,7 +1212,7 @@ export class CityScene extends Phaser.Scene {
       });
       const { c0, r0, c1, r1 } = b.box;
       const back = worldToScreen(c0, r0);
-      const around: Box = { g, left: worldToScreen(c0, r1 + 1).x, right: worldToScreen(c1 + 1, r0).x, top: back.y - (b.height + ROOF_ROOM) * ART_SCALE, bottom: worldToScreen(c1 + 1, r1 + 1).y };
+      const around: Box = { g, left: worldToScreen(c0, r1 + 1).x, right: worldToScreen(c1 + 1, r0).x, top: back.y - Math.max(b.height + ROOF_ROOM, landmarkTop(b) ?? 0) * ART_SCALE, bottom: worldToScreen(c1 + 1, r1 + 1).y };
       const wall: Wall = { ...around, depth, faded: 0.18, seed: b.seed, ...(b.district === 'docks' ? { top: back.y - (b.height + DOCKS_ROOF_ROOM) * ART_SCALE, peak: back.x } : {}) };
       walls.push(wall);
       boxes.push(around);
@@ -1278,10 +1339,13 @@ export class CityScene extends Phaser.Scene {
       this.#acc -= STEP_MS;
       this.#prev = { ...p.position };
       if (this.#driving) {
+        this.#endGuide('short');
         this.#driveStep();
         continue;
       }
-      const dir = this.#errand?.step(p.position, this.game.loop.time) ?? this.#input?.direction() ?? { x: 0, y: 0 };
+      const steer = this.#input?.direction() ?? { x: 0, y: 0 };
+      if (this.#guide !== null && (this.meDown || Math.hypot(steer.x, steer.y) >= 0.01)) this.#endGuide(this.meDown ? 'short' : 'tookOver');
+      const dir = this.#errand?.step(p.position, this.game.loop.time) ?? this.#guide?.errand.step(p.position, this.game.loop.time) ?? steer;
       const sink = this.#sink;
       if (Math.hypot(dir.x, dir.y) < 0.01 || sink === null || !sink.canSend || p.stalled || this.meDown) continue;
       sink.send(p.apply(Math.max(-1, Math.min(1, dir.x)), Math.max(-1, Math.min(1, dir.y))));
@@ -1422,6 +1486,7 @@ export class CityScene extends Phaser.Scene {
     const left = p.inside === 0 ? doorBySeed(this.#inside) : null;
     this.#inside = p.inside;
     this.#errand = null;
+    this.#endGuide('door');
     for (const other of this.#avatars.values()) this.#endDeed(other);
     this.#room?.destroy();
     this.#room = null;

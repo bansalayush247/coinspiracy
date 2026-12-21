@@ -64,6 +64,7 @@
               </select>
             </label>
             <button id="sound" type="button" class="corner-toggle" aria-label="Sound: on">Sound on</button>
+            <button id="open-savecode-settings" type="button" class="corner-toggle" hidden data-i18n="saveCode.open">Save code</button>
           </div>
         </details>
         <section id="menu" class="menu" aria-labelledby="menu-title" hidden>
@@ -218,6 +219,7 @@
                 <button id="open-academy" type="button" class="extra academy-open" data-i18n="tile.academy">Academy<small data-i18n="tile.academyCaption">Play solo</small></button>
                 <button id="open-world" type="button" class="extra world-open" hidden data-i18n="world.explore">Explore<small data-i18n="world.mapCaption">Island map</small></button>
                 <button id="open-wardrobe" type="button" class="extra wardrobe-open" hidden data-i18n="tile.wardrobe">Wardrobe<small data-i18n="tile.wardrobeCaption">Your look</small></button>
+                <button id="open-savecode" type="button" class="extra savecode-open" hidden data-i18n="saveCode.tile">Save code<small data-i18n="saveCode.tileCaption">Play on any device</small></button>
                 <button id="open-feedback" type="button" class="extra feedback-open" data-i18n="feedback.tile">Feedback<small data-i18n="feedback.tileCaption">Tell us how it went</small></button>
               </div>
             </section>
@@ -480,6 +482,32 @@
             <span id="pick-keys" class="pick-keys" data-i18n="books.keys" hidden>← → turn pages · Esc close</span>
           </div>
         </section>
+        <section id="pocket-warn" class="panel modal pocket-warn" role="alertdialog" aria-modal="true" aria-labelledby="pocket-warn-title" aria-describedby="pocket-warn-text" tabindex="-1" hidden>
+          <div class="modal-titles">
+            <p class="eyebrow" data-i18n="pocket.eyebrow">Before you go</p>
+            <h2 id="pocket-warn-title" data-i18n="pocket.title">Coins in your pocket</h2>
+          </div>
+          <p class="pocket-warn-sum"><svg class="coin-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="15.5" fill="#2a1a33"/><circle cx="16" cy="16" r="14.5" fill="#b8862f"/><circle cx="16" cy="15.5" r="12.5" fill="#ffd27a"/><path transform="translate(15.25 15.5) rotate(14) scale(0.25)" d="M-14 -26V26M-14 -26H4A13 13 0 0 1 4 0H-14M-14 0H6A13 13 0 0 1 6 26H-14M-8 -26V-38M2 -26V-38M-8 26V38M2 26V38" fill="none" stroke="#8a5a14" stroke-width="10" stroke-linejoin="round"/></svg><b id="pocket-warn-amount">0</b></p>
+          <p id="pocket-warn-text" class="modal-sub"></p>
+          <p id="pocket-warn-note" class="pocket-warn-note" hidden></p>
+          <div class="pocket-warn-actions">
+            <button id="pocket-warn-vault" type="button" class="cta" data-i18n="pocket.toVault">Take me to the vault</button>
+            <button id="pocket-warn-leave" type="button" data-i18n="pocket.leave">Leave anyway</button>
+            <button id="pocket-warn-stay" type="button" data-i18n="pocket.stay">Stay</button>
+          </div>
+        </section>
+        <section id="welcome-back" class="panel modal welcome-back" role="dialog" aria-modal="true" aria-labelledby="welcome-title" tabindex="-1" hidden>
+          <div class="modal-titles">
+            <p id="welcome-away" class="eyebrow"></p>
+            <h2 id="welcome-title" data-i18n="welcome.title">Welcome back</h2>
+            <p class="modal-sub" data-i18n="welcome.lead">Here’s what’s waiting for you.</p>
+          </div>
+          <ul id="welcome-list" class="welcome-list"></ul>
+          <div class="welcome-actions">
+            <button id="welcome-go" type="button" class="cta" data-i18n="welcome.go">Let’s go</button>
+            <button id="welcome-do" type="button" hidden></button>
+          </div>
+        </section>
         <section id="wardrobe" class="panel modal wardrobe" role="dialog" aria-modal="true" aria-labelledby="wardrobe-title" tabindex="-1" hidden>
           <header class="modal-head">
             <div class="modal-titles">
@@ -518,6 +546,21 @@
             <button id="cases-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
           </header>
           <ul id="cases-list" class="cases-list"></ul>
+        </section>
+        <section id="carry-on" class="panel modal carry-on" role="dialog" aria-modal="true" aria-labelledby="carry-on-title" aria-describedby="carry-on-left" tabindex="-1" hidden>
+          <header class="modal-head">
+            <div class="modal-titles">
+              <h2 id="carry-on-title" data-i18n="carryOn.title">Carry on?</h2>
+              <p id="carry-on-left" class="modal-sub"></p>
+            </div>
+            <button id="carry-on-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
+          </header>
+          <p id="carry-on-where" class="carry-on-where"></p>
+          <p class="carry-on-kept" data-i18n="carryOn.kept">Everything you chose so far is kept.</p>
+          <div class="carry-on-actions">
+            <button id="carry-on-resume" type="button" class="cta" data-i18n="carryOn.resume">Carry on from where you left off</button>
+            <button id="carry-on-fresh" type="button" data-i18n="carryOn.fresh">Start again</button>
+          </div>
         </section>
         <section id="academy" class="panel modal academy" role="dialog" aria-modal="true" aria-labelledby="academy-title" tabindex="-1" hidden>
           <header class="modal-head progress-head">
@@ -719,6 +762,20 @@
           <p class="feedback-meta"><span class="hint" data-i18n="feedback.privacy">Please don’t write your name, email or anything else about you. We don’t record who sent it.</span><span id="feedback-count" class="feedback-count"></span></p>
           <button id="feedback-send" type="button" class="cta" data-i18n="feedback.send">Send</button>
           <p id="feedback-status" class="feedback-status" aria-live="polite"></p>
+        </section>
+
+        <section id="savecode" class="panel modal savecode" role="dialog" aria-modal="true" aria-labelledby="savecode-title" tabindex="-1" hidden>
+          <header class="modal-head">
+            <div class="modal-titles">
+              <p class="eyebrow" data-i18n="saveCode.eyebrow">Keep your progress</p>
+              <h2 id="savecode-title" data-i18n="saveCode.title">Your save code</h2>
+            </div>
+            <button id="savecode-close" type="button" class="modal-close" data-i18n="common.close">Close</button>
+          </header>
+          <p class="modal-sub" data-i18n="saveCode.intro">Your progress lives in this browser. A save code brings it back on any browser or device, like backup words for a wallet.</p>
+          <div id="savecode-mine" class="savecode-box"></div>
+          <div id="savecode-use" class="savecode-box"></div>
+          <p class="hint" data-i18n="saveCode.keepNote">A profile nobody plays for over a year is deleted, and its code with it.</p>
         </section>
 
         <div id="toasts" aria-live="polite"></div>

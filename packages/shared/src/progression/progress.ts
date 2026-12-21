@@ -37,6 +37,8 @@ export interface Progress {
   readonly title: TitleId | null;
   readonly frame: FrameId | null;
   readonly story?: Readonly<Partial<Record<StoryKey, StoryRecord>>>;
+  // The story night this profile started and left partway through, kept so it can be carried on.
+  readonly storyCheckpoint?: StoryCheckpoint;
 }
 
 // Every saved story: the acts, the side cases, and the signing ceremony.
@@ -46,6 +48,35 @@ export interface StoryRecord {
   readonly done: boolean;
   readonly honest: boolean;
   readonly marks: readonly string[];
+}
+
+/** A story night left partway through: the step it was starting, what the characters remembered by then, where the crew stood, how often they were caught, and when. */
+export interface StoryCheckpoint {
+  readonly act: ActId;
+  readonly step: string;
+  readonly marks: readonly string[];
+  readonly x: number;
+  readonly y: number;
+  readonly caught: number;
+  readonly savedAt: number;
+}
+
+/** How long a story night left partway through can be carried on from where it was left. */
+export const STORY_CHECKPOINT_MS = 7 * 86_400_000;
+/** Most marks a checkpoint keeps; a night holding more keeps no checkpoint rather than a wrong one. */
+export const STORY_CHECKPOINT_MAX_MARKS = 48;
+
+/** The checkpoint if it can still be carried on, else null once it is older than STORY_CHECKPOINT_MS. */
+export function liveCheckpoint(checkpoint: StoryCheckpoint | undefined, nowMs: number): StoryCheckpoint | null {
+  return checkpoint !== undefined && nowMs - checkpoint.savedAt < STORY_CHECKPOINT_MS ? checkpoint : null;
+}
+
+/** Progress with its story checkpoint replaced, or taken away when `checkpoint` is null. */
+export function withCheckpoint(p: Progress, checkpoint: StoryCheckpoint | null): Progress {
+  const next: { -readonly [K in keyof Progress]: Progress[K] } = { ...p };
+  if (checkpoint === null) delete next.storyCheckpoint;
+  else next.storyCheckpoint = checkpoint;
+  return next;
 }
 
 export function newProgress(nowMs: number): Progress {

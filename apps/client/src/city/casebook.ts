@@ -10,6 +10,7 @@ export class Casebook {
   readonly #root = el('cases', HTMLElement);
   readonly #list = el('cases-list', HTMLUListElement);
   #solved = new Set<string>();
+  #leftOff: string | null = null;
   onPlay: (act: ActId) => void = () => undefined;
 
   constructor() {
@@ -23,6 +24,7 @@ export class Casebook {
 
   setProfile(p: ProfileSummary): void {
     this.#solved = new Set(p.progress.stories);
+    this.#leftOff = p.progress.checkpoint?.act ?? null;
     if (!this.#root.hidden) this.#render();
   }
 
@@ -43,7 +45,7 @@ export class Casebook {
         const solved = this.#solved.has(c.id);
         const featured = !solved && c.id === firstUnsolved;
         const li = h('li', solved ? 'case solved' : featured ? 'case featured' : 'case');
-        const action = t(solved ? 'cases.again' : 'cases.take');
+        const action = t(c.id === this.#leftOff ? 'cases.carryOn' : solved ? 'cases.again' : 'cases.take');
         const play = h('button', solved ? 'case-play' : 'case-play cta', action);
         play.type = 'button';
         play.setAttribute('aria-label', t('cases.playAria', { action, title: storyT(c.title) }));

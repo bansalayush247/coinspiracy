@@ -1,6 +1,6 @@
 // Client-side prediction for the local player: apply inputs immediately, then rebase on every
 // server update by replaying the inputs the server has not acknowledged yet.
-import { CITADEL_MAP, MAX_PENDING_INPUTS, PLAYER_RADIUS, TICK_SECONDS, isBlocked, stepMovement, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
+import { CITADEL_MAP, MAX_PENDING_INPUTS, PLAYER_RADIUS, TICK_SECONDS, blockedFrom, stepMovement, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
 
 export interface PendingInput {
   readonly seq: number;
@@ -41,7 +41,7 @@ export class Predictor {
   }
 
   readonly #blocked = (from: Vec2, to: Vec2): boolean =>
-    isBlocked(this.map, { x: to.x - this.origin.x, y: to.y - this.origin.y }, PLAYER_RADIUS) || (this.solidFrom?.(from)(to) ?? false);
+    blockedFrom(this.map, { x: from.x - this.origin.x, y: from.y - this.origin.y }, PLAYER_RADIUS)({ x: to.x - this.origin.x, y: to.y - this.origin.y }) || (this.solidFrom?.(from)(to) ?? false);
 
   get position(): Vec2 {
     return this.#position;

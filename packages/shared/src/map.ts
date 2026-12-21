@@ -12,11 +12,25 @@ export interface Rect {
   readonly h: number;
 }
 
+/** Things standing on a map's open ground, finer than its tiles: café tables, posts, planters, bollards. */
+export interface Solids {
+  /**
+   * Whether someone at `pos` whose wall margin is `margin` (a square footprint's half-width) runs into one; how near
+   * they may come is the solids' own business. With `from`, those they already overlap standing there are let
+   * through, so nobody put down on one is ever stuck in it.
+   */
+  blocks(pos: Vec2, margin: number, from?: Vec2): boolean;
+  /** Whether anything stands at all in the tiles a box from (x0, y0) to (x1, y1) touches: a cheap first look. */
+  near(x0: number, y0: number, x1: number, y1: number): boolean;
+}
+
 // Tile grid; tile (col, row) covers [col, col + 1) x [row, row + 1) in world units.
 export interface CitadelMap {
   readonly width: number;
   readonly height: number;
   readonly rows: readonly string[];
+  /** What stands on its open ground between the tiles' own walls; none when left out. */
+  readonly solids?: Solids;
 }
 
 // Only floor and bridge/dock planks are walkable; everything else blocks.
@@ -100,8 +114,19 @@ export function isWalkableTile(map: CitadelMap, col: number, row: number): boole
 /** Half-width in tiles of a lamp post: a thin pole in the middle of its tile, not a whole tile of wall. */
 export const POST_HALF = 0.12;
 
-// Square footprint test: blocked if any overlapped tile is not walkable; a lamp tile only blocks at its post.
+/** Whether a square footprint at `pos` overlaps a wall of the map's tiles or anything standing on its ground. */
 export function isBlocked(map: CitadelMap, pos: Vec2, radius: number): boolean {
+  return tilesBlock(map, pos, radius) || (map.solids?.blocks(pos, radius) ?? false);
+}
+
+/** The same for walking on from `from`: things the footprint already overlaps there do not hold it. */
+export function blockedFrom(map: CitadelMap, from: Vec2, radius: number): (pos: Vec2) => boolean {
+  const solids = map.solids;
+  return solids === undefined ? (pos) => tilesBlock(map, pos, radius) : (pos) => tilesBlock(map, pos, radius) || solids.blocks(pos, radius, from);
+}
+
+/** Square footprint test against the tiles alone: blocked if any overlapped tile is not walkable; a lamp tile only blocks at its post. */
+export function tilesBlock(map: CitadelMap, pos: Vec2, radius: number): boolean {
   const minCol = Math.floor(pos.x - radius);
   const maxCol = Math.floor(pos.x + radius);
   const minRow = Math.floor(pos.y - radius);

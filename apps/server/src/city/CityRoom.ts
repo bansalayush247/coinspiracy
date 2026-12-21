@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
-import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, PLAYER_RADIUS, MAX_MESSAGES_PER_SECOND, SERVER_TICK_HZ, TICK_SECONDS, cryptoRandom, isBlocked, stepMovement, uniqueNickname, type CitadelMap, type RandomSource } from '@byzantine-council/shared';
+import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, PLAYER_RADIUS, MAX_MESSAGES_PER_SECOND, SERVER_TICK_HZ, TICK_SECONDS, blockedFrom, cryptoRandom, isBlocked, stepMovement, uniqueNickname, type CitadelMap, type RandomSource } from '@byzantine-council/shared';
 import { findPath } from '@byzantine-council/shared/pathfinding';
 import { LOOK_GAP_MS, dress } from '../hub/look.js';
 import { dayFor } from '@byzantine-council/shared/progression';
@@ -497,7 +497,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       let blocked: PushBlocked;
       if (room === null) {
         const solids = (cars ??= this.#carBodies());
-        blocked = (from, to) => isBlocked(CITY_MAP, to, PLAYER_RADIUS) || carsSolid(solids, from, PLAYER_RADIUS)(to);
+        blocked = (from, to) => blockedFrom(CITY_MAP, from, PLAYER_RADIUS)(to) || carsSolid(solids, from, PLAYER_RADIUS)(to);
       } else {
         blocked = (_from, to) => isBlocked(room.map, toLocal(to), PLAYER_RADIUS) || walkedOut(to, room.layout);
       }

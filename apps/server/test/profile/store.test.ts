@@ -4,6 +4,7 @@ import { balanceOf } from '@byzantine-council/shared/economy';
 import { migrate, pgliteDatabase, SqlProfileStore } from '../../src/profile/sql.js';
 import { MemoryProfileStore, START_BALANCE, RETENTION_DAYS, loadProfile, type ProfileStore } from '../../src/profile/store.js';
 import { newProfileId } from '../../src/profile/session.js';
+import { hashSaveCode, newSaveCode } from '../../src/profile/saveCode.js';
 
 const T0 = Date.UTC(2026, 10, 23, 12);
 const DAY = 86_400_000;
@@ -75,6 +76,71 @@ describe.each([
     await loadProfile(store, stale, T0 - 2 * RETENTION_DAYS * DAY);
     const r = await store.purge(T0);
     expect(r.profiles).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe.each([
+  ['memory', () => new MemoryProfileStore() as ProfileStore],
+  ['postgres (PGlite)', () => sql as ProfileStore],
+])('%s save codes', (_name, make) => {
+  it('map a code hash to its profile and remember when it was made', async () => {
+    const store = make();
+    const id = newProfileId();
+    const hash = hashSaveCode(newSaveCode().bare);
+    expect(await store.saveCodeMadeAt(id)).toBeNull();
+    await store.setSaveCode(id, hash, T0);
+    expect(await store.findSaveCode(hash)).toBe(id);
+    expect(await store.saveCodeMadeAt(id)).toBe(T0);
+    expect(await store.findSaveCode(hashSaveCode(newSaveCode().bare))).toBeNull();
+    expect((await loadProfile(store, id, T0)).progress.quests).toHaveLength(3);
+  });
+
+  it('drop the old hash when a profile gets a new code', async () => {
+    const store = make();
+    const id = newProfileId();
+    const first = hashSaveCode(newSaveCode().bare);
+    const second = hashSaveCode(newSaveCode().bare);
+    await store.setSaveCode(id, first, T0);
+    await store.setSaveCode(id, second, T0 + DAY);
+    expect(await store.findSaveCode(first)).toBeNull();
+    expect(await store.findSaveCode(second)).toBe(id);
+    expect(await store.saveCodeMadeAt(id)).toBe(T0 + DAY);
+  });
+
+  it('delete codes with the guests the purge removes', async () => {
+    const store = make();
+    const stale = newProfileId();
+    const fresh = newProfileId();
+    const staleHash = hashSaveCode(newSaveCode().bare);
+    const freshHash = hashSaveCode(newSaveCode().bare);
+    await store.setSaveCode(stale, staleHash, T0 - 2 * RETENTION_DAYS * DAY);
+    await store.setSaveCode(fresh, freshHash, T0);
+    await store.purge(T0);
+    expect(await store.findSaveCode(staleHash)).toBeNull();
+    expect(await store.saveCodeMadeAt(stale)).toBeNull();
+    expect(await store.findSaveCode(freshHash)).toBe(fresh);
+  });
+});
+
+describe('memory store eviction', () => {
+  it('removes the evicted guest\'s code too', async () => {
+    const store = new MemoryProfileStore(1);
+    const old = newProfileId();
+    const hash = hashSaveCode(newSaveCode().bare);
+    await store.setSaveCode(old, hash, T0 - DAY);
+    await loadProfile(store, newProfileId(), T0);
+    expect(await store.findSaveCode(hash)).toBeNull();
+  });
+});
+
+describe('save code storage', () => {
+  it('keeps only a hash in Postgres', async () => {
+    const code = newSaveCode();
+    const id = newProfileId();
+    await sql.setSaveCode(id, hashSaveCode(code.bare), T0);
+    const rows = await pglite.query<{ hash: string }>('SELECT hash FROM save_codes WHERE profile_id = $1', [id]);
+    expect(rows.rows[0]?.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(rows.rows)).not.toContain(code.bare);
   });
 });
 

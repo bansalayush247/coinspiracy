@@ -22,6 +22,7 @@ import {
 } from '../game/shorePaint.js';
 import { drawSalvageShed } from './scrapyardArt.js';
 import { drawStyled } from './buildingStyles.js';
+import { CITY_HALL, column, drawLandmark } from './landmarkStyles.js';
 import { drawHospital } from './streetArchitecture.js';
 import { CITY_SAND, CITY_WET_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach, shallowsShoreDistance } from './cityBeach.js';
 import { dockFloorAt, dockGroundColor, paintDockGround } from './docksGround.js';
@@ -991,99 +992,15 @@ export function paintShadows(ctx: Ctx, c0: number, r0: number, size: number): vo
 
 // ---------- Buildings ----------
 
-const WALLS: Readonly<Record<DistrictId, readonly number[]>> = {
-  gullmoor: [0x8e8070, 0x7a6e62],
-  mint: [0xe8dcc6, 0xd9c8a8, 0xcbb8a0],
-  heights: [0xf0e4cc, 0xe6d2b0, 0xd8c4c8],
-  docks: [0x9a6a52, 0x6f7e88, 0xa88a5a, 0x7a8a6e],
-  council: [0xd8ccbc, 0xc0b4aa, 0xb8c0c8],
-  signet: [0x9fb0c0, 0x8a98a8, 0xb8c4cc, 0xc8b8a8],
-  saltmarket: [0xf2c6a0, 0x9fd6c8, 0xf4e0a8, 0xe8a8a0],
-  lowtide: [0xe8c8a8, 0xc8d8c0, 0xd8c0d8, 0xf0dcb8],
-  shallows: [0xf4ecdc, 0xd8ecf0],
-};
-const ROOFS: Readonly<Record<DistrictId, readonly number[]>> = {
-  gullmoor: [0x5a5048],
-  mint: [0x6a7a8a, 0x5a6a5e],
-  heights: [0x8a4e46, 0x5a6a5e, 0x4a5a6e],
-  docks: [0x6e6a72, 0x8a6a52],
-  council: [0x5a6070, 0x707884],
-  signet: [0x4a5868, 0x5a6878],
-  saltmarket: [0xc0604a, 0x3fa7b5, 0xd8a040],
-  lowtide: [0xb0604a, 0x5a6a8e, 0x6e8a5a],
-  shallows: [0x3fa7b5, 0xc0604a],
-};
 const pick = (list: readonly number[], seed: number): number => list[seed % list.length] ?? list[0] ?? 0xcccccc;
 
 // The front corner a building sorts by, in tile units (c + r).
 export const buildingFront = (b: Box): number => b.c1 + 1 + b.r1 + 1;
 
-// A grid of windows on the two faces you see, lit at random like a city at dusk: each a frame round a crossed pane with a
-// glint, over a sill. `skip` leaves out the ones a door stands in front of.
-function windows(g: G, b: Box, z0: number, h: number, seed: number, glass: number, frame: number, skip: (x: number, z: number) => boolean = () => false): void {
-  const rand = rng(seed * 31 + 7);
-  const floors = Math.max(1, Math.floor((h - 18) / 30));
-  const front = b.r1 + 1 + 0.01;
-  const side = b.c1 + 1 + 0.01;
-  const pane = (at: (u: number, z: number) => ReturnType<typeof P>, u: number, z: number, color: number, alpha: number, trim: number): void => {
-    const quad = (u0: number, u1: number, low: number, high: number, paint: number, a = 1): void => {
-      fan(g, paint, [at(u0, low), at(u1, low), at(u1, high), at(u0, high)], a);
-    };
-    quad(u - 0.035, u + 0.315, z - 1.4, z + 17.4, trim);
-    quad(u, u + 0.28, z, z + 16, color, alpha);
-    fan(g, 0xf3f6df, [at(u, z + 8), at(u + 0.28, z + 12.5), at(u + 0.28, z + 15), at(u, z + 10.5)], 0.22);
-    quad(u + 0.128, u + 0.152, z, z + 16, trim);
-    quad(u, u + 0.28, z + 10.2, z + 11.2, trim);
-    quad(u - 0.055, u + 0.335, z - 3.2, z - 1.2, shade(trim, 0.16));
-  };
-  for (let f = 0; f < floors; f++) {
-    const z = z0 + 14 + f * 30;
-    for (let x = b.c0 + 0.3; x < b.c1 + 0.8; x += 0.55) {
-      const on = rand() < 0.35;
-      if (!skip(x + 0.14, z)) pane((u, up) => P(u, front, up), x, z, on ? 0xffd27a : glass, on ? 1 : 0.9, frame);
-    }
-    for (let y = b.r0 + 0.3; y < b.r1 + 0.8; y += 0.55) {
-      const on = rand() < 0.3;
-      pane((u, up) => P(side, u, up), y, z, on ? lit(0xffd27a, 0.1) : shade(glass, 0.15), on ? 1 : 0.9, shade(frame, 0.3));
-    }
-  }
-}
-
-function flatRoof(g: G, b: Box, z: number, roof: number, seed: number): void {
-  const x0 = b.c0 + 0.05;
-  const y0 = b.r0 + 0.05;
-  const x1 = b.c1 + 0.95;
-  const y1 = b.r1 + 0.95;
-  // Parapet, then plant boxes and a water tank on bigger roofs.
-  prism(g, x0, y0, x1, y1, z, 6, shade(roof, 0.1), roof);
-  const rand = rng(seed * 13 + 1);
-  if (x1 - x0 > 2 && y1 - y0 > 2) {
-    prism(g, x0 + 0.5, y0 + 0.5, x0 + 1.1, y0 + 1.0, z + 6, 12, 0x9a9aa0, 0xb8b8c0);
-    if (rand() < 0.5) {
-      prism(g, x1 - 1.2, y0 + 0.6, x1 - 0.6, y0 + 1.2, z + 6, 22, 0x8a5a3a, 0xa86a40);
-    }
-  }
-}
-
-function hipRoof(g: G, b: Box, z: number, roof: number, rise: number): void {
-  const o = 0.12;
-  const x0 = b.c0 - o;
-  const y0 = b.r0 - o;
-  const x1 = b.c1 + 1 + o;
-  const y1 = b.r1 + 1 + o;
-  const cx = (x0 + x1) / 2;
-  const cy = (y0 + y1) / 2;
-  const ridge = Math.max(0, (x1 - x0 - (y1 - y0)) / 2);
-  const a = P(cx - ridge, cy, z + rise);
-  const bb = P(cx + ridge, cy, z + rise);
-  fan(g, shade(roof, 0.25), [P(x0, y0, z), P(x1, y0, z), bb, a]);
-  fan(g, shade(roof, 0.1), [P(x0, y0, z), P(x0, y1, z), a]);
-  fan(g, lit(roof, 0.12), [P(x0, y1, z), P(x1, y1, z), bb, a]);
-  fan(g, roof, [P(x1, y0, z), P(x1, y1, z), bb]);
-}
-
 type Entrance = NonNullable<ReturnType<typeof doorBySeed>>;
 
+// How far under the Mint's roof line its columns stop: at the foot of the name on its frieze.
+const MINT_COLUMNS_UNDER = 74;
 // The mint's dome is drawn this many tiles wide for each unit of its radius.
 const DOME_TILES = 0.9 * Math.SQRT1_2;
 
@@ -1114,7 +1031,7 @@ const BUILDING_DOOR_STYLES: Readonly<Partial<Record<CityBuilding['kind'], DoorSt
   mansion: { half: 0.41, height: 43, leaf: 0x59382b, frame: 0xe1ca9b, finish: 'panelled', double: true, inset: 0.135 },
   office: { half: 0.45, height: 43, leaf: 0x364b5c, frame: 0xaebbc2, finish: 'glazed', pane: 0x9eafb3 },
   mintHall: { half: 0.73, height: 58, leaf: 0x556555, frame: 0xd7b368, finish: 'bronze', double: true, crown: 'round', inset: 0.54, bottom: 14 },
-  cityHall: { half: 0.71, height: 62, leaf: 0x3e5762, frame: 0xead5aa, finish: 'divided', pane: 0xffcf89, double: true, crown: 'round' },
+  cityHall: { half: 0.71, height: 62, leaf: 0x3e5762, frame: 0xead5aa, finish: 'divided', pane: 0xffcf89, double: true, crown: 'round', inset: CITY_HALL.recess + 0.03, bottom: CITY_HALL.podium },
   chapel: { half: 0.52, height: 69, leaf: 0x5f3b32, frame: 0xcba68a, finish: 'planked', double: true, crown: 'pointed' },
   hospital: { half: 0.84, height: 47, leaf: 0x377587, frame: 0xcbdde0, finish: 'sliding', pane: 0xb5e7e7, double: true },
   fishMarket: { half: 0.68, height: 50, leaf: 0x496f77, frame: 0xe0ca9f, finish: 'planked', pane: 0xffd58f, double: true },
@@ -1226,22 +1143,13 @@ export function drawEntranceMarker(g: G, door: Entrance): void {
 
 export function drawBuilding(g: G, b: CityBuilding): void {
   const box = b.box;
-  const wall = pick(WALLS[b.district], b.seed);
-  const roof = pick(ROOFS[b.district], b.seed + 1);
   const [x0, y0, x1, y1] = [box.c0 + 0.05, box.r0 + 0.05, box.c1 + 0.95, box.r1 + 0.95];
+  const door = (): void => {
+    drawFacadeDoor(g, b);
+    if (solidOf(g) !== null) drawFacadeDoor(g, b, true);
+  };
+  if (drawLandmark({ g, b, r: { x0, y0, x1, y1 }, door })) return;
   switch (b.kind) {
-    case 'gateTower': {
-      // The dead exchange: a dark glass tower, its sign still glowing.
-      prism(g, x0, y0, x1, y1, 0, 20, 0x5a5662, 0x7a7682);
-      prism(g, x0 + 0.6, y0 + 0.6, x1 - 0.6, y1 - 0.6, 20, b.height, 0x2e3a4e, 0x4a5a72);
-      windows(g, { c0: box.c0 + 0.6, r0: box.r0 + 0.6, c1: box.c1 - 0.6, r1: box.r1 - 0.6 }, 20, b.height, b.seed, 0x3e5068, 0x242f40);
-      const sign = P(x1 - 0.59, (y0 + y1) / 2, b.height - 30);
-      g.fillStyle(0xe0574b, 0.25);
-      g.fillCircle(sign.x, sign.y, 50 * ART_SCALE);
-      fan(g, 0xe0574b, [P(x1 - 0.58, y0 + 1.6, b.height - 40), P(x1 - 0.58, y1 - 1.6, b.height - 40), P(x1 - 0.58, y1 - 1.6, b.height - 18), P(x1 - 0.58, y0 + 1.6, b.height - 18)]);
-      prism(g, (x0 + x1) / 2 - 0.08, (y0 + y1) / 2 - 0.08, (x0 + x1) / 2 + 0.08, (y0 + y1) / 2 + 0.08, b.height + 20, 90, 0x9a9aa0);
-      return;
-    }
     case 'mintHall': {
       // A stone hall with a colonnade, steps and a green copper dome.
       const { inset, high } = HALL_PLINTH;
@@ -1252,7 +1160,7 @@ export function drawBuilding(g: G, b: CityBuilding): void {
       const cx = (x0 + x1) / 2;
       drawFacadeDoor(g, b);
       for (let x = x0 + 0.7; x < x1 - 0.5; x += 0.6) {
-        if (Math.abs(x - cx) > 0.83) prism(g, x - 0.08, y1 - 0.45, x + 0.08, y1 - 0.3, 14, b.height - 70, 0xfff8ee);
+        if (Math.abs(x - cx) > 0.83) column(g, x, y1 - 0.38, high, b.height - MINT_COLUMNS_UNDER, 0.08, 0xfff8ee);
       }
       const cy = (y0 + y1) / 2;
       const rise = (t: number): number => b.height - 46 + 70 * Math.sin((t * Math.PI) / 2);
@@ -1288,32 +1196,6 @@ export function drawBuilding(g: G, b: CityBuilding): void {
       drawHospital(g, b, { x0, y0, x1, y1 });
       drawFacadeDoor(g, b);
       return;
-    case 'cityHall':
-    case 'chapel': {
-      prism(g, x0, y0, x1, y1, 0, b.height, wall);
-      const door = frontDoorBySeed(b.seed);
-      const style = BUILDING_DOOR_STYLES[b.kind];
-      windows(g, box, 0, b.height, b.seed, 0x6a7e94, lit(wall, 0.35), (x, z) => door !== null && style !== undefined && Math.abs(x - door.at.x) < style.half + 0.3 && z < style.height + 4);
-      drawFacadeDoor(g, b);
-      hipRoof(g, box, b.height, roof, 60);
-      // A clock tower or a steeple over the middle.
-      const cx = (x0 + x1) / 2;
-      const cy = (y0 + y1) / 2;
-      prism(g, cx - 0.6, cy - 0.6, cx + 0.6, cy + 0.6, b.height, b.kind === 'chapel' ? 120 : 80, lit(wall, 0.05));
-      const top = b.height + (b.kind === 'chapel' ? 120 : 80);
-      const face = P(cx, cy + 0.61, top - 40);
-      g.fillStyle(0xfff4dc, 1);
-      g.fillCircle(face.x, face.y, 14 * ART_SCALE);
-      g.lineStyle(2 * ART_SCALE, 0x2a1a33, 1);
-      g.lineBetween(face.x, face.y, face.x, face.y - 10 * ART_SCALE);
-      g.lineBetween(face.x, face.y, face.x + 7 * ART_SCALE, face.y);
-      const apex = P(cx, cy, top + (b.kind === 'chapel' ? 110 : 50));
-      fan(g, shade(roof, 0.2), [P(cx - 0.7, cy - 0.7, top), P(cx + 0.7, cy - 0.7, top), apex]);
-      fan(g, shade(roof, 0.08), [P(cx - 0.7, cy - 0.7, top), P(cx - 0.7, cy + 0.7, top), apex]);
-      fan(g, lit(roof, 0.1), [P(cx - 0.7, cy + 0.7, top), P(cx + 0.7, cy + 0.7, top), apex]);
-      fan(g, roof, [P(cx + 0.7, cy - 0.7, top), P(cx + 0.7, cy + 0.7, top), apex]);
-      return;
-    }
     case 'temple':
       drawTemple(g, x0, y0, x1, y1);
       return;
@@ -1358,59 +1240,6 @@ export function drawBuilding(g: G, b: CityBuilding): void {
     case 'warehouse':
       drawDockWarehouse(g, b, { x0, y0, x1, y1 });
       return;
-    case 'fishMarket': {
-      // Concrete foundation plinth + corrugated siding.
-      prism(g, x0 - 0.03, y0 - 0.03, x1 + 0.03, y1 + 0.03, 0, 8, 0x7c7872);
-      prism(g, x0, y0, x1, y1, 8, b.height, wall);
-      g.lineStyle(1 * ART_SCALE, shade(wall, 0.25), 0.55);
-      for (let x = x0 + 0.2; x < x1; x += 0.25) {
-        const a = P(x, y1, 8);
-        const z = P(x, y1, b.height);
-        g.lineBetween(a.x, a.y, z.x, z.y);
-      }
-      // The siding wraps round the long side, with a row of high windows lighting the hall floor.
-      g.lineStyle(1 * ART_SCALE, shade(wall, 0.4), 0.5);
-      for (let y = y0 + 0.2; y < y1; y += 0.25) {
-        const a = P(x1, y, 8);
-        const z = P(x1, y, b.height);
-        g.lineBetween(a.x, a.y, z.x, z.y);
-      }
-      if (b.height >= 60) {
-        const sill = b.height - 30;
-        const head = b.height - 12;
-        for (let y = y0 + 0.45; y + 0.55 < y1 - 0.3; y += 0.95) {
-          fan(g, lit(wall, 0.18), [P(x1 + 0.01, y - 0.05, sill - 3), P(x1 + 0.01, y + 0.6, sill - 3), P(x1 + 0.01, y + 0.6, head + 3), P(x1 + 0.01, y - 0.05, head + 3)]);
-          fan(g, 0x557a8e, [P(x1 + 0.015, y, sill), P(x1 + 0.015, y + 0.55, sill), P(x1 + 0.015, y + 0.55, head), P(x1 + 0.015, y, head)]);
-          fan(g, 0xdff1f0, [P(x1 + 0.02, y + 0.05, head - 6), P(x1 + 0.02, y + 0.5, head - 2), P(x1 + 0.02, y + 0.5, head - 1), P(x1 + 0.02, y + 0.05, head - 5)], 0.35);
-          fan(g, lit(wall, 0.18), [P(x1 + 0.02, y + 0.26, sill), P(x1 + 0.02, y + 0.29, sill), P(x1 + 0.02, y + 0.29, head), P(x1 + 0.02, y + 0.26, head)]);
-        }
-      }
-      drawFacadeDoor(g, b);
-      // A shallow gable roof along the long side with ridge trim.
-      const cy = (y0 + y1) / 2;
-      const rise = 34;
-      fan(g, shade(roof, 0.2), [P(x0 - 0.1, y0 - 0.1, b.height), P(x1 + 0.1, y0 - 0.1, b.height), P(x1 + 0.1, cy, b.height + rise), P(x0 - 0.1, cy, b.height + rise)]);
-      fan(g, shade(wall, 0.1), [P(x1, y0, b.height), P(x1, y1, b.height), P(x1, cy, b.height + rise)]);
-      fan(g, lit(roof, 0.08), [P(x0 - 0.1, y1 + 0.1, b.height), P(x1 + 0.1, y1 + 0.1, b.height), P(x1 + 0.1, cy, b.height + rise), P(x0 - 0.1, cy, b.height + rise)]);
-      g.lineStyle(2 * ART_SCALE, lit(roof, 0.25), 0.9);
-      const r0 = P(x0 - 0.1, cy, b.height + rise);
-      const r1 = P(x1 + 0.1, cy, b.height + rise);
-      g.lineBetween(r0.x, r0.y, r1.x, r1.y);
-      return;
-    }
-    case 'arcade': {
-      prism(g, x0, y0, x1, y1, 0, b.height, 0x3a2a52);
-      // Neon stripes along the front.
-      for (const [z, col] of [[30, 0xff5fa2], [60, 0x5fd3ff], [90, 0xffd27a]] as const) {
-        g.lineStyle(4 * ART_SCALE, col, 1);
-        const a = P(x0, y1 + 0.02, z);
-        const e = P(x1, y1 + 0.02, z);
-        g.lineBetween(a.x, a.y, e.x, e.y);
-      }
-      drawFacadeDoor(g, b);
-      flatRoof(g, box, b.height, 0x2a1a3a, b.seed);
-      return;
-    }
     case 'stall':
       drawMarketStall(g, box, b.seed);
       return;
@@ -1424,10 +1253,7 @@ export function drawBuilding(g: G, b: CityBuilding): void {
         drawFacadeDoor(g, b);
         return;
       }
-      drawStyled(g, b, { x0, y0, x1, y1 }, () => {
-        drawFacadeDoor(g, b);
-        if (solidOf(g) !== null) drawFacadeDoor(g, b, true);
-      }, doorStyleOf(b)?.half ?? 0.4);
+      drawStyled(g, b, { x0, y0, x1, y1 }, door, doorStyleOf(b)?.half ?? 0.4);
       return;
     case 'gatehouse':
       drawGatehouse(g, box);
@@ -1610,7 +1436,7 @@ function drawTemple(g: G, x0: number, y0: number, x1: number, y1: number): void 
   roofBand(g, eave, 100, lip, 107, copper, false);
   roofBand(g, lip, 107, upper, 128, copper, true);
   upturn(g, eave, 100, copper);
-  for (const lx of [x0 + 0.75, mx - 0.25, mx + 2, x1 - 0.55]) {
+  for (const lx of [x0 + 0.75, mx - 2, mx + 2, x1 - 0.55]) {
     const top = P(lx, y1 - 0.3, 99);
     const at = P(lx, y1 - 0.3, 80);
     g.lineStyle(1, 0x3a2a24, 1);

@@ -20,6 +20,19 @@ const STORY_ACTS = [
   ['open-book', 'book', 'The Little Book'],
 ] as const;
 
+/** A story act on the menu: its id and its English title, for storyT. */
+export interface StoryAct {
+  readonly act: (typeof STORY_ACTS)[number][1];
+  readonly title: string;
+}
+
+/** The first act on the menu not yet finished, in story order; null once every one is. */
+export function nextStoryAct(done: Iterable<string>): StoryAct | null {
+  const finished = new Set(done);
+  const next = STORY_ACTS.find(([, act]) => !finished.has(act));
+  return next === undefined ? null : { act: next[1], title: next[2] };
+}
+
 export type MenuAction =
   | { readonly kind: 'quick'; readonly nickname: string }
   | { readonly kind: 'create'; readonly nickname: string; readonly ceremony?: boolean }
@@ -61,6 +74,7 @@ export class Menu {
   readonly #nicknameError = el('nickname-error', HTMLParagraphElement);
   readonly #status = el('menu-status', HTMLParagraphElement);
   #completed = new Set<string>();
+  #leftOff: string | null = null;
   onAction: (action: MenuAction) => void = () => undefined;
 
   constructor() {
@@ -93,6 +107,11 @@ export class Menu {
   hide(): void {
     this.#panel.hidden = true;
     this.clearMessages();
+  }
+
+  /** Whether the menu is on screen. */
+  get shown(): boolean {
+    return !this.#panel.hidden;
   }
 
   prefillCode(code: string): void {
@@ -133,9 +152,10 @@ export class Menu {
     this.#nickname.removeAttribute('aria-invalid');
   }
 
-  /** Marks completed story acts on the menu act cards. */
-  setCompletedActs(acts: readonly string[]): void {
+  /** Marks completed story acts on the menu act cards, and the one left partway through that can be carried on. */
+  setCompletedActs(acts: readonly string[], leftOff: string | null = null): void {
     this.#completed = new Set(acts);
+    this.#leftOff = leftOff;
     this.#renderActs();
   }
 
@@ -147,7 +167,7 @@ export class Menu {
 
   #renderActs(): void {
     // The first act not yet played, in story order, is where a returning player picks up.
-    const next = STORY_ACTS.find(([, act]) => !this.#completed.has(act))?.[1];
+    const next = nextStoryAct(this.#completed)?.act;
     const fresh = this.#completed.size === 0;
     for (const [id, act, title] of STORY_ACTS) {
       const button = document.getElementById(id);
@@ -169,11 +189,12 @@ export class Menu {
         badge.setAttribute('aria-label', t('common.done'));
       } else badge?.remove();
       const isNext = act === next;
+      const leftOff = act === this.#leftOff;
       button.classList.toggle('next', isNext);
       let flag = button.querySelector('.act-next');
-      if (isNext) {
+      if (isNext || leftOff) {
         flag ??= button.appendChild(h('span', 'act-next'));
-        flag.textContent = t(fresh ? 'menu.startHere' : 'menu.upNext');
+        flag.textContent = t(leftOff ? 'menu.carryOn' : fresh ? 'menu.startHere' : 'menu.upNext');
       } else flag?.remove();
     }
   }

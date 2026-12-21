@@ -5,6 +5,7 @@ import { P } from '../beach/beachArt.js';
 import { sceneDpr } from '../game/hidpi.js';
 import { TILE_H, TILE_W } from '../game/iso.js';
 import { buildingFront } from './cityArt.js';
+import { CHAPEL, CITY_HALL } from './landmarkStyles.js';
 
 /** A building's entrance, which its sign belongs to. */
 export type Door = (typeof BUILDING_DOORS)[number];
@@ -150,13 +151,19 @@ export function planFor(door: Door): Plan {
     case 'shop':
       return shopPlan(name, shopTradeOf(b.seed), x0, x1, y1, b.height);
     case 'cityHall':
-      return { faces: [south(mid - 2.6, y1, 91, 5.2, 22, 0.08, S.stone.edge, true, stoneLintel(name, false))] };
+    {
+      const { front, top, high, half } = CITY_HALL.frieze;
+      return { faces: [south(mid - half, y1 - front, top, half * 2, high, 0.05, S.stone.edge, true, stoneLintel(name, false))] };
+    }
     case 'mintHall':
       return { faces: [south(x0 + 0.45, y1 - 0.3, b.height - 55, x1 - x0 - 0.9, 19, 0.05, S.stone.edge, false, stoneLintel(name, true))] };
     case 'hospital':
       return { faces: [south(mid - 2.2, y1, 76, 4.4, 18, 0.06, S.hospital.edge, true, hospitalPanel(name))] };
     case 'chapel':
-      return { faces: [south(mid - 1.8, y1, 100, 3.6, 24, 0.06, S.oak.edge, true, carvedBoard(name))] };
+    {
+      const { top, high, half } = CHAPEL.board;
+      return { faces: [south(mid - half, y1, top, half * 2, high, 0.06, S.oak.edge, true, carvedBoard(name))] };
+    }
     case 'temple': {
       const beam = y1 - 0.8 + 0.045;
       const a = mid - 0.95;

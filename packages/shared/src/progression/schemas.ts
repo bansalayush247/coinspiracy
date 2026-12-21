@@ -11,7 +11,7 @@ import { EPOCH_TIERS } from './epoch.js';
 import { MAX_QUESTS, QUEST_IDS } from './quests.js';
 import { FRAME_IDS, MAX_RANK } from './rank.js';
 import { SEAL_IDS } from './seals.js';
-import { TITLE_IDS, type StoryKey } from './progress.js';
+import { STORY_CHECKPOINT_MAX_MARKS, TITLE_IDS, type StoryKey } from './progress.js';
 
 const Int = (max: number) => z.number().int().min(0).max(max);
 const Day = z.number().int().min(-1).max(10_000_000);
@@ -25,11 +25,22 @@ export const QuestIdSchema = z.enum(QUEST_IDS as unknown as [string, ...string[]
 const QuestSchema = z.strictObject({ id: QuestIdSchema, progress: Int(1000) });
 const EpochSchema = z.strictObject({ index: Int(10_000_000), xp: Int(1_000_000), tier: Int(EPOCH_TIERS) });
 
+const StoryWordSchema = z.string().regex(/^[a-zA-Z]{1,24}$/);
 // A finished story chapter: what the characters remember. Mark names stay plain strings so renaming one never breaks a load.
 const StoryRecordSchema = z.strictObject({
   done: z.boolean(),
   honest: z.boolean(),
-  marks: z.array(z.string().regex(/^[a-zA-Z]{1,24}$/)).max(32),
+  marks: z.array(StoryWordSchema).max(32),
+});
+// Written only by the mission room from its own state; the room checks the step and the spot again before using it.
+const StoryCheckpointSchema = z.strictObject({
+  act: z.enum(ACT_IDS),
+  step: StoryWordSchema,
+  marks: z.array(StoryWordSchema).max(STORY_CHECKPOINT_MAX_MARKS),
+  x: z.number().min(0).max(4096),
+  y: z.number().min(0).max(4096),
+  caught: Int(255),
+  savedAt: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 });
 export const STORY_KEYS: readonly StoryKey[] = Object.freeze([...ACT_IDS, 'ceremony']);
 const StorySchema = z.strictObject(Object.fromEntries(STORY_KEYS.map((k) => [k, StoryRecordSchema.optional()])) as Record<StoryKey, z.ZodOptional<typeof StoryRecordSchema>>);
@@ -60,6 +71,7 @@ export const ProgressSchema = z.strictObject({
   title: TitleIdSchema.nullable(),
   frame: FrameIdSchema.nullable(),
   story: StorySchema.optional(),
+  storyCheckpoint: StoryCheckpointSchema.optional(),
 });
 
 const XpLineSchema = z.strictObject({ reason: z.enum(XP_REASONS), xp: Int(10_000) });
@@ -115,6 +127,8 @@ export const ProgressViewSchema = z.strictObject({
   academy: z.array(z.strictObject({ level: z.number().int().min(1).max(99), stars: Int(ACADEMY_MAX_STARS), open: z.boolean() })).max(ACADEMY_LEVELS.length),
   // The stories finished at least once, for ticking off the casebook.
   stories: z.array(z.enum(STORY_KEYS as [StoryKey, ...StoryKey[]])).max(STORY_KEYS.length),
+  // The story night left partway through that can still be carried on, if any.
+  checkpoint: z.strictObject({ act: z.enum(ACT_IDS), step: StoryWordSchema }).nullable().optional(),
 });
 
 export const SelectTitlePayloadSchema = z.strictObject({ title: TitleIdSchema.nullable() });

@@ -2,6 +2,8 @@ import type Phaser from 'phaser';
 import type { CityBuilding } from '@byzantine-council/shared/city';
 import { P, fan, prism } from '../beach/beachArt.js';
 import { lit, mix, shade } from '../game/palette.js';
+import { solidOf, type Spot } from '../game/solid.js';
+import { ROUND } from './facadeKit.js';
 
 type Graphics = Phaser.GameObjects.Graphics;
 
@@ -12,20 +14,20 @@ interface Footprint {
   readonly y1: number;
 }
 
-type Face = (along: number, height: number) => ReturnType<typeof P>;
+type Face = (along: number, height: number, out?: number) => Spot;
 
 const STEEL = 0x334452;
 
 function plane(g: Graphics, face: Face, a: number, b: number, sill: number, head: number, color: number): void {
-  fan(g, color, [face(a, sill), face(b, sill), face(b, head), face(a, head)]);
+  fan(g, color, [face(a, sill), face(b, sill), face(b, head), face(a, head)].map((p) => P(...p)));
 }
 
 function front(rect: Footprint): Face {
-  return (u, z) => P(u, rect.y1 + 0.009, z);
+  return (u, z, out = 0) => [u, rect.y1 + 0.009 + out, z];
 }
 
 function side(rect: Footprint): Face {
-  return (u, z) => P(rect.x1 + 0.009, u, z);
+  return (u, z, out = 0) => [rect.x1 + 0.009 + out, u, z];
 }
 
 // Projected glazing with dark frames, individually shaded bays and a shared reflection across them.
@@ -33,12 +35,18 @@ function glazing(g: Graphics, face: Face, a: number, b: number, sill: number, he
   if (b - a < 0.22 || head - sill < 9) return;
   const width = (b - a) / panes;
   plane(g, face, a, b, sill, head, STEEL);
+  const solid = solidOf(g);
   for (let i = 0; i < panes; i++) {
     const left = a + i * width + 0.025;
     const right = a + (i + 1) * width - 0.025;
     const color = mix(tint, 0xffe7ba, (i % 3) * 0.045);
+    // Up close the glass shows the wards behind it, some with their lights on.
+    if (solid !== null) {
+      solid.sheet(mix(tint, 0xffffff, 0.3), [face(left, sill + 2, 0.004), face(right, sill + 2, 0.004), face(right, head - 2, 0.004), face(left, head - 2, 0.004)], 1, { made: 'room', left, floor: (sill - 6) / ROUND, cell: Math.floor(left * 8) * 8 + i, lit: 'some' });
+      continue;
+    }
     plane(g, face, left, right, sill + 2, head - 2, color);
-    fan(g, 0xf3f6df, [face(left, head - 10), face(right, head - 6), face(right, head - 3), face(left, head - 7)], 0.35);
+    fan(g, 0xf3f6df, [face(left, head - 10), face(right, head - 6), face(right, head - 3), face(left, head - 7)].map((p) => P(...p)), 0.35);
     plane(g, face, left, right, sill + 2, sill + 5, shade(color, 0.24));
   }
 }
