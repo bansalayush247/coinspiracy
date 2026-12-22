@@ -218,6 +218,22 @@ describe('the Discord platform', () => {
     expect(await createPlatform(resolveServerEndpoint('/colyseus', false), sdkMissing.env).network?.credential).toEqual({ kind: 'none' });
   });
 
+  it('takes a fresh token after a new save code, and signs in again when told the token was signed out', async () => {
+    const linked = `${'C'.repeat(22)}.1700000000.2.${'D'.repeat(22)}.${'e'.repeat(43)}`;
+    const own = `${'D'.repeat(22)}.1700000001.0.${'D'.repeat(22)}.${'f'.repeat(43)}`;
+    const replies = [{ token: linked }, { token: own, signedOut: true }];
+    const h = harness(input({ framed: true, search: LAUNCH }), {
+      fetch: () => Promise.resolve(new Response(JSON.stringify(replies.shift() ?? {}), { status: 200 })),
+    });
+    const network = createPlatform(resolveServerEndpoint('/colyseus', false), h.env).network;
+    expect(await network?.credential).toEqual({ kind: 'bearer', token: linked });
+    network?.renew?.(TOKEN);
+    expect(await network?.credential).toEqual({ kind: 'bearer', token: TOKEN });
+    expect(await network?.refresh?.()).toEqual({ kind: 'bearer', token: own, signedOut: true });
+    expect(await network?.credential).toEqual({ kind: 'bearer', token: own, signedOut: true });
+    expect(h.calls.filter((c) => c.startsWith('authorize'))).toHaveLength(2);
+  });
+
   it('refuses a malformed token reply', async () => {
     const calls: string[] = [];
     const reply = (body: unknown, status = 200) => () => Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -225,6 +241,9 @@ describe('the Discord platform', () => {
     expect(await signInWithDiscord({ ...base, fetch: reply({ token: 'nope' }) })).toEqual({ kind: 'none' });
     expect(await signInWithDiscord({ ...base, fetch: reply({ token: TOKEN, extra: 1 }) })).toEqual({ kind: 'none' });
     expect(await signInWithDiscord({ ...base, fetch: reply({ error: 'x' }, 503) })).toEqual({ kind: 'none' });
+    expect(await signInWithDiscord({ ...base, fetch: reply({ token: TOKEN, signedOut: false }) })).toEqual({ kind: 'none' });
+    expect(await signInWithDiscord({ ...base, fetch: reply({ token: `${TOKEN}.x.y.z` }) })).toEqual({ kind: 'none' });
+    expect(await signInWithDiscord({ ...base, fetch: reply({ token: TOKEN, signedOut: true }) })).toEqual({ kind: 'bearer', token: TOKEN, signedOut: true });
   });
 
   it('opens other sites through Discord, mutes while hidden, and leaves same-origin links alone', async () => {

@@ -1,4 +1,5 @@
 // Gathers vertices and triangles into one block of memory the graphics card can take as it is.
+import { GLIMPSES, type Glimpse } from '../game/solid.js';
 import { VERTEX_BYTES, type MeshData } from './types.js';
 
 /** Which of a mesh's three lists a triangle belongs to: solid, a small solid detail, or see-through. */
@@ -24,9 +25,12 @@ export const MATERIALS = { brick: 1, boards: 2, ashlar: 3, concrete: 4, stucco: 
 /** A material is kept in the byte that otherwise says a vertex only shows after dark, this many steps apart. */
 export const MATERIAL_STEP = 10;
 
-/** Traits for a surface of some material; these vertices keep their place in the room behind them instead of an offset. */
-export function packMaterial(material: keyof typeof MATERIALS, glow = 0, shine = 0): number {
-  return (packTraits(glow, 0, 0, shine) | ((MATERIALS[material] * MATERIAL_STEP) << 8)) >>> 0;
+/**
+ * Traits for a surface of some material; these vertices keep their place in the room behind them instead of an offset.
+ * Glass with a room behind it keeps the number of the kind of room in the byte that says how other things sway.
+ */
+export function packMaterial(material: keyof typeof MATERIALS, glow = 0, shine = 0, glimpse: Glimpse = 'home'): number {
+  return (packTraits(glow, 0, 0, shine) | ((MATERIALS[material] * MATERIAL_STEP) << 8) | (GLIMPSES.indexOf(glimpse) << 16)) >>> 0;
 }
 
 const isMade = (traits: number): boolean => ((traits >>> 8) & 255) > 0 && ((traits >>> 8) & 255) < 255;

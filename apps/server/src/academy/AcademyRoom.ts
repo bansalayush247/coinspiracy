@@ -25,7 +25,7 @@ import { log } from '../logger.js';
 import { roomPolicy } from '../policy.js';
 import { holdSeat } from '../scaling/index.js';
 import { awardAcademy } from '../profile/rewards.js';
-import { profileIdFromCookieHeader } from '../profile/session.js';
+import { signedInFromCookieHeader } from '../profile/signIn.js';
 import { loadProfile } from '../profile/store.js';
 
 interface Auth {
@@ -102,7 +102,7 @@ export class AcademyRoom extends Room<{ client: AcademyClient }> {
     const { ipSlots, profiles } = roomPolicy();
     // Academy rooms count against the same per-network seat cap as matches.
     if (!(await holdSeat(ipSlots, key, client.ref))) throw new ServerError(CLOSE_CODES.TOO_MANY_CONNECTIONS, 'Too many players from your network.');
-    const profileId = profiles === null ? null : profileIdFromCookieHeader(profiles.keys, context.headers.get('cookie'), Date.now());
+    const profileId = profiles === null ? null : ((await signedInFromCookieHeader(profiles, context.headers.get('cookie'), Date.now()))?.id ?? null);
     return { ipKey: key, profileId };
   }
 
@@ -147,6 +147,15 @@ export class AcademyRoom extends Room<{ client: AcademyClient }> {
     client.send(ACADEMY_MESSAGES.DRILL, { id: run.drill.id, level: run.level, index: run.index, total: run.drills.length, challenge } satisfies AcademyDrill);
   }
 
+  // The room clock's timers can fire up to a tick early, so wait again until the lockout has really passed.
+  #afterLockout(client: AcademyClient, run: Run): void {
+    this.clock.setTimeout(() => {
+      if (this.#run !== run) return;
+      if (clock() < run.lockedUntil) this.#afterLockout(client, run);
+      else this.#nextDrill(client);
+    }, Math.max(0, run.lockedUntil - clock()));
+  }
+
   async #answer(client: AcademyClient, id: string, answer: DrillAnswer): Promise<void> {
     const run = this.#run;
     const drill = run?.drill ?? null;
@@ -167,9 +176,7 @@ export class AcademyRoom extends Room<{ client: AcademyClient }> {
       run.drill = null;
       client.send(ACADEMY_MESSAGES.RESULT, { id, ok: false, retryInMs: ACADEMY_RETRY_MS } satisfies AcademyResult);
       // A fresh drill of the same kind after the lockout, so guessing the same one again is impossible.
-      this.clock.setTimeout(() => {
-        if (this.#run === run) this.#nextDrill(client);
-      }, ACADEMY_RETRY_MS);
+      this.#afterLockout(client, run);
       return;
     }
     client.send(ACADEMY_MESSAGES.RESULT, { id, ok: true } satisfies AcademyResult);

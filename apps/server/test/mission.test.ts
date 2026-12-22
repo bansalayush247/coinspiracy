@@ -35,7 +35,7 @@ import {
 import { canStand } from '@byzantine-council/shared/pathfinding';
 import type { MissionRoom } from '../src/city/MissionRoom.js';
 import { MemoryProfileStore } from '../src/profile/store.js';
-import { COOKIE_NAME, profileIdFromCookieHeader, type SessionKeys } from '../src/profile/session.js';
+import { COOKIE_NAME, readCookie, verifyCookie, type SessionKeys } from '../src/profile/session.js';
 import { ORIGIN, freshIp, sdk, sleep, startServer, waitFor } from './helpers.js';
 
 const PORT = 3898;
@@ -574,7 +574,7 @@ describe('act three: The Insider', () => {
 
 describe('act four: The Founder’s Coins', () => {
   async function remember(cookie: string, story: Record<string, unknown>): Promise<void> {
-    const id = profileIdFromCookieHeader(keys, cookie, Date.now());
+    const id = verifyCookie(keys, readCookie(cookie) ?? '', Date.now())?.id ?? null;
     if (id === null) throw new Error('profile');
     await store.change(id, `seed:${id}`, Date.now(), (data) => ({ data: { ...data, progress: { ...data.progress, story: { ...data.progress.story, ...story } } }, result: null }));
   }

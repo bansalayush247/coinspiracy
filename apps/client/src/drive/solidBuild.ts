@@ -45,12 +45,12 @@ const metal = packTraits(0, 0, 0, 0.22);
 // How much of the sky a window with a room behind it mirrors.
 const PANE_SHINE = 0.5;
 
-function traitsFor({ made, lit: on = false }: Finish): number {
+function traitsFor({ made, lit: on = false, glimpse }: Finish): number {
   if (made === 'paint') return plain;
   if (made === 'glow') return glowing;
   if (made === 'glass') return glassy;
   if (made === 'metal') return metal;
-  if (made === 'room' || made === 'shop') return packMaterial(made, on === 'some' ? 0.5 : on ? 1 : 0, PANE_SHINE);
+  if (made === 'room' || made === 'shop') return packMaterial(made, on === 'some' ? 0.5 : on ? 1 : 0, PANE_SHINE, glimpse ?? (made === 'shop' ? 'goods' : 'home'));
   return packMaterial(made, 0, made === 'curtain' ? PANE_SHINE : 0);
 }
 

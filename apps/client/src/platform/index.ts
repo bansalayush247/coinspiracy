@@ -56,18 +56,20 @@ function discordPlatform(base: ServerEndpoint, env: PlatformEnv): Platform {
   const server = discordServerEndpoint(base);
   let sdk: DiscordSdkLike | null = null;
   const clientId = env.discordClientId;
-  const credential: Promise<Credential> =
+  const signIn = (loaded: DiscordSdkLike, id: string): Promise<Credential> => signInWithDiscord({ sdk: loaded, clientId: id, httpBase: server.httpBase, fetch: env.fetch });
+  const launched: Promise<Credential> =
     clientId === null
       ? Promise.resolve(NO_CREDENTIAL)
       : env.loadDiscordSdk(clientId).then(
           (loaded) => {
             sdk = loaded;
-            return signInWithDiscord({ sdk: loaded, clientId, httpBase: server.httpBase, fetch: env.fetch });
+            return signIn(loaded, clientId);
           },
           () => NO_CREDENTIAL,
         );
+  let credential = launched;
   const openExternalLink = async (url: string): Promise<boolean> => {
-    await credential;
+    await launched;
     if (sdk === null) return false;
     try {
       await sdk.commands.openExternalLink({ url });
@@ -85,8 +87,21 @@ function discordPlatform(base: ServerEndpoint, env: PlatformEnv): Platform {
     kind: 'discord',
     allows: FRAMED,
     server,
-    network: { credential, urlBuilder: proxyUrlBuilder(env.locationHost) },
-    identity: () => credential.then((c) => ({ host: 'discord', savedProgress: c.kind === 'bearer', suggestedNickname: null })),
+    network: {
+      get credential() {
+        return credential;
+      },
+      urlBuilder: proxyUrlBuilder(env.locationHost),
+      renew(token) {
+        credential = Promise.resolve({ kind: 'bearer', token });
+      },
+      refresh() {
+        const loaded = sdk;
+        credential = loaded === null || clientId === null ? Promise.resolve(NO_CREDENTIAL) : signIn(loaded, clientId);
+        return credential;
+      },
+    },
+    identity: () => launched.then((c) => ({ host: 'discord', savedProgress: c.kind === 'bearer', suggestedNickname: null })),
     loaded: () => undefined,
     gameplay: () => undefined,
     openExternalLink,

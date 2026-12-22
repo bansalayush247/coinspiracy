@@ -1,4 +1,5 @@
-// The card a returning player sees once on arrival after days away; the last visit is kept in this browser.
+// The card a returning player sees on arrival after days away, timed by the server's last visit or else this browser's.
+import { VISIT_SYNC_MS, type StreakView, type VisitReply } from '@byzantine-council/shared/progression';
 import { storyT } from '../i18n/story.js';
 import { t, tn } from '../i18n/index.js';
 import { el, h } from '../ui/dom.js';
@@ -43,30 +44,50 @@ export function noteVisit(nowMs: number, store: Storage | null = storage()): voi
   }
 }
 
-/** Notes the visit now and again while the game stays open and in view, so the last visit is when the player last was here. */
-export function keepNotingVisits(now: () => number = Date.now, store: Storage | null = storage()): () => void {
+/**
+ * Notes the visit now and again while the game stays open and in view, so the last visit is when the player last
+ * was here. `tellServer`, when given, also runs while in view, at most once every VISIT_SYNC_MS; the caller has
+ * just told the server on arrival.
+ */
+export function keepNotingVisits(now: () => number = Date.now, store: Storage | null = storage(), tellServer: (() => void) | null = null): () => void {
+  let told = now();
   const note = (): void => {
     noteVisit(now(), store);
   };
+  const tell = (): void => {
+    if (tellServer === null || document.visibilityState !== 'visible' || Math.abs(now() - told) < VISIT_SYNC_MS) return;
+    told = now();
+    tellServer();
+  };
   const beat = (): void => {
-    if (document.visibilityState === 'visible') note();
+    if (document.visibilityState !== 'visible') return;
+    note();
+    tell();
+  };
+  const changed = (): void => {
+    note();
+    tell();
   };
   note();
   const timer = window.setInterval(beat, VISIT_BEAT_MS);
-  document.addEventListener('visibilitychange', note);
+  document.addEventListener('visibilitychange', changed);
   window.addEventListener('pagehide', note);
   return () => {
     window.clearInterval(timer);
-    document.removeEventListener('visibilitychange', note);
+    document.removeEventListener('visibilitychange', changed);
     window.removeEventListener('pagehide', note);
   };
 }
 
-/** How long the player was away, when it is long enough to welcome them back; null for a first visit, a clock that went back, or a short break. */
-export function awayLongEnough(last: number | null, nowMs: number): number | null {
-  if (last === null) return null;
-  const away = nowMs - last;
-  return away >= WELCOME_BACK_AFTER_DAYS * DAY_MS ? away : null;
+/** How long the player was away: the server's word, which counts every device, else this browser's; null for a first visit or a clock that went back. */
+export function awayFrom(server: VisitReply | null, local: number | null, nowMs: number): number | null {
+  if (server !== null && server.away !== null) return server.away;
+  return local === null || nowMs < local ? null : nowMs - local;
+}
+
+/** `away` when it is long enough to welcome the player back, else null. */
+export function awayLongEnough(away: number | null): number | null {
+  return away !== null && away >= WELCOME_BACK_AFTER_DAYS * DAY_MS ? away : null;
 }
 
 /** How long the player was away, in plain words. */
@@ -81,7 +102,7 @@ export function awayWords(ms: number): string {
 
 /** One thing waiting for the player. */
 export interface WelcomeItem {
-  readonly kind: 'sats' | 'quests' | 'story' | 'epoch';
+  readonly kind: 'sats' | 'quests' | 'streak' | 'story' | 'epoch';
   readonly title: string;
   readonly details: readonly string[];
 }
@@ -89,8 +110,15 @@ export interface WelcomeItem {
 /** The one thing the card offers to do straight away, besides carrying on. */
 export type WelcomeAction = { readonly kind: 'mint' } | { readonly kind: 'story'; readonly act: StoryAct['act']; readonly title: string } | { readonly kind: 'quests' };
 
-/** What is waiting for the player, and the most useful thing to do about it. */
-export function welcomeNews(p: ProfileSummary, next: StoryAct | null): { readonly items: readonly WelcomeItem[]; readonly action: WelcomeAction | null } {
+// A streak that a quest today keeps, or one that ended while the player was away.
+function streakItem(s: StreakView): WelcomeItem | null {
+  if ((s.state === 'due' || s.state === 'rest') && s.days > 0) return { kind: 'streak', title: tn('welcome.streakKeep', s.days), details: [t(s.state === 'rest' ? 'welcome.streakRest' : 'welcome.streakToday')] };
+  if (s.state === 'lost' && s.lost > 0) return { kind: 'streak', title: tn('welcome.streakLost', s.lost), details: [t('welcome.streakAgain')] };
+  return null;
+}
+
+/** What is waiting for the player, and the most useful thing to do about it; a streak at stake today comes before the story. */
+export function welcomeNews(p: ProfileSummary, next: StoryAct | null, streak: StreakView | null = null): { readonly items: readonly WelcomeItem[]; readonly action: WelcomeAction | null } {
   const items: WelcomeItem[] = [];
   const held = p.savings.held;
   if (held > 0) items.push({ kind: 'sats', title: tn('welcome.held', held), details: [t('welcome.heldHow')] });
@@ -102,13 +130,16 @@ export function welcomeNews(p: ProfileSummary, next: StoryAct | null): { readonl
       details: open.slice(0, WELCOME_QUESTS_SHOWN).map((q) => t('welcome.quest', { text: q.text, progress: q.progress, target: q.target })),
     });
   }
+  const kept = streak === null ? null : streakItem(streak);
+  if (kept !== null) items.push(kept);
+  const saving = kept !== null && streak?.state !== 'lost' && open.length > 0;
   const story = next === null ? null : storyT(next.title);
   if (story !== null) items.push({ kind: 'story', title: t('welcome.story', { title: story }), details: [] });
   else {
     const e = p.progress.epoch;
     items.push({ kind: 'epoch', title: t('welcome.epoch', { tier: e.tier, tiers: e.tiers }), details: [] });
   }
-  const action: WelcomeAction | null = held > 0 ? { kind: 'mint' } : next !== null && story !== null ? { kind: 'story', act: next.act, title: story } : open.length > 0 ? { kind: 'quests' } : null;
+  const action: WelcomeAction | null = held > 0 ? { kind: 'mint' } : saving ? { kind: 'quests' } : next !== null && story !== null ? { kind: 'story', act: next.act, title: story } : open.length > 0 ? { kind: 'quests' } : null;
   return { items, action };
 }
 

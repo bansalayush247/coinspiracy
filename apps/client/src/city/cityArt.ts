@@ -1,7 +1,7 @@
 // Port Concord art: the ground painted one chunk at a time, buildings by kind and district, and street props.
 // Everything is drawn from the shared map, so the city looks the same on every screen.
 import Phaser from 'phaser';
-import { CHUNK, CITY_BUILDINGS, CITY_MAP, ROAD_COLS, ROAD_ROWS, districtAt, doorBySeed, frontDoorBySeed, shopTradeOf, type CityBuilding, type DistrictId, type ShopTrade } from '@byzantine-council/shared/city';
+import { ARRIVAL_UMBRELLA, CHUNK, CITY_BUILDINGS, CITY_MAP, ROAD_COLS, ROAD_ROWS, districtAt, doorBySeed, frontDoorBySeed, shopTradeOf, type CityBuilding, type DistrictId, type ShopTrade } from '@byzantine-council/shared/city';
 import { tileAt, type Box, type Vec2 } from '@byzantine-council/shared';
 import { P, drawBeachRock, drawPalm, drawPalmShadow, drawUmbrella, fan, prism } from '../beach/beachArt.js';
 import { paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
@@ -1994,7 +1994,7 @@ export function drawTreePit(g: G): void {
 export function cityTreeKind(c: number, r: number): 'street' | 'park' | 'palm' | 'rock' | 0xff7f6a | 0x3fa7b5 {
   const front = seafrontColumn(c);
   if (!isShallowsBeach(c, r) && (front === undefined || r < front.deck - 7 || r > front.deck)) return parkGround('T', c, r) ? 'park' : 'street';
-  if ((c === 61 && r === 99) || (c === 20 && r === 112)) return 0xff7f6a;
+  if ((c === ARRIVAL_UMBRELLA.c && r === ARRIVAL_UMBRELLA.r) || (c === 20 && r === 112)) return 0xff7f6a;
   if ((c === 109 && r === 99) || (c === 18 && r === 96)) return 0x3fa7b5;
   return (c === 30 && r === 105) || (c === 20 && r === 115) ? 'rock' : 'palm';
 }

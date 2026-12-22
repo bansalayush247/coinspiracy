@@ -44,7 +44,7 @@ import { ipKey } from '../clientIp.js';
 import { InputQueue, type MoveInput } from '../inputQueue.js';
 import { log } from '../logger.js';
 import { roomPolicy } from '../policy.js';
-import { profileIdFromCookieHeader } from '../profile/session.js';
+import { signedInFromCookieHeader } from '../profile/signIn.js';
 import { payCapped, type ProfileData, type ProfileStore } from '../profile/store.js';
 import { claimRoomCode, releaseRoomCode } from '../roomCodes.js';
 import { holdSeat } from '../scaling/index.js';
@@ -232,7 +232,7 @@ export class MissionRoom extends Room<{ state: MissionState; client: MissionClie
       throw new ServerError(CLOSE_CODES.TOO_MANY_CONNECTIONS, 'Too many players from your network.');
     }
     const profiles = roomPolicy().profiles;
-    const profileId = profiles === null ? null : profileIdFromCookieHeader(profiles.keys, context.headers.get('cookie'), Date.now());
+    const profileId = profiles === null ? null : ((await signedInFromCookieHeader(profiles, context.headers.get('cookie'), Date.now()))?.id ?? null);
     return { nickname: parsed.data.nickname, ipKey: key, profileId };
   }
 

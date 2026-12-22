@@ -1,8 +1,8 @@
 // The progress page: Rank Road, the Seal Book, quests and the Epoch Road. Every locked thing says
 // what it gives and how to get it, so the next goal is always in view.
-import { RANK_ROAD, RANK_TITLES, SEALS, SEAL_TAB_NAMES, SEAL_TABS, SEAL_XP, type Seal } from '@byzantine-council/shared/progression';
+import { RANK_ROAD, RANK_TITLES, SEALS, SEAL_TAB_NAMES, SEAL_TABS, SEAL_XP, STREAK_TUNING, type Seal, type StreakView } from '@byzantine-council/shared/progression';
 import { el, h } from '../ui/dom.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import { button } from '../ui/tasks/types.js';
 import type { ProfileSummary } from './api.js';
 import { frameName, itemName, titleName } from './names.js';
@@ -33,6 +33,19 @@ function depth(seal: Seal): number {
   return d;
 }
 
+function streakStatus(s: StreakView): string {
+  if (s.state === 'lost') return tn('streak.lost', s.lost);
+  return t(s.state === 'none' ? 'streak.none' : s.state === 'kept' ? 'streak.kept' : s.state === 'due' ? 'streak.due' : 'streak.rest');
+}
+
+function streakRule(s: StreakView): string {
+  const rest = STREAK_TUNING.rest;
+  if (rest.days === 0) return t('streak.noRest');
+  const rule = tn('streak.rule', rest.days, { every: rest.everyDays });
+  if (s.state !== 'kept' && s.state !== 'due') return rule;
+  return `${rule} ${s.restIn > 0 ? tn('streak.restIn', s.restIn) : t('streak.restReady')}`;
+}
+
 function sealReward(s: Seal): string {
   const parts = [t('rewards.xp', { xp: String(SEAL_XP[s.frame]) })];
   if (s.item !== undefined) parts.push(itemName(s.item));
@@ -47,6 +60,9 @@ export class ProgressPage {
   readonly #tabs = Array.from(this.#root.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
   #tab: Tab = 'rank';
   #profile: ProfileSummary | null = null;
+  #streak: StreakView | null = null;
+  // The streak length last drawn, so a longer one can grow in front of the player.
+  #drawnDays: number | null = null;
   onTitle: (title: string | null) => void = () => undefined;
   onFrame: (frame: string | null) => void = () => undefined;
   onReroll: (quest: string) => void = () => undefined;
@@ -88,6 +104,12 @@ export class ProgressPage {
   setProfile(p: ProfileSummary): void {
     this.#profile = p;
     if (this.isOpen) this.#render();
+  }
+
+  /** The streak the server last reported, shown at the top of the quests; null hides it. */
+  setStreak(s: StreakView | null): void {
+    this.#streak = s;
+    if (this.isOpen && this.#tab === 'quests') this.#render();
   }
 
   #render(): void {
@@ -199,7 +221,26 @@ export class ProgressPage {
       list.append(li);
     }
     for (let i = v.quests.length; i < v.questSlots; i++) list.append(h('li', 'quest empty', t('progress.questTomorrow')));
-    return [h('p', 'hint', t('progress.questsHint')), list];
+    const streak = this.#streak === null ? [] : [this.#streakCard(this.#streak)];
+    return [...streak, h('p', 'hint', t('progress.questsHint')), list];
+  }
+
+  #streakCard(s: StreakView): HTMLElement {
+    const card = h('section', `streak-card ${s.state}`);
+    card.setAttribute('aria-label', t('streak.title'));
+    const count = h('b', 'streak-count', String(s.days));
+    if (this.#drawnDays !== null && s.days > this.#drawnDays) count.classList.add('grew');
+    this.#drawnDays = s.days;
+    const flame = h('span', 'streak-flame');
+    flame.append(count);
+    const words = h('div', 'streak-words');
+    words.append(h('span', 'eyebrow', t('streak.title')), h('b', '', tn('streak.days', s.days)), h('span', 'streak-best', tn('streak.best', s.best)));
+    const head = h('div', 'streak-head');
+    head.append(flame, words);
+    const next = h('div', 'streak-next');
+    next.append(meter(s.days, s.next.days, t('streak.nextAria')), h('span', 'streak-reward', t('streak.next', { days: s.next.days, sats: s.next.sats, xp: s.next.xp })));
+    card.append(head, h('p', 'streak-status', streakStatus(s)), next, h('p', 'streak-rule', streakRule(s)));
+    return card;
   }
 
   #epoch(p: ProfileSummary): HTMLElement[] {

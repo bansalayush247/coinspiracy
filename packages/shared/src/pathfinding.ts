@@ -14,12 +14,16 @@ export const PATH_CLEARANCE = 0.14;
 export const SEGMENT_STEP = 0.05;
 // Largest goal radius findPathNear accepts.
 export const MAX_NEAR_RANGE = 8;
+/** Largest extra share a `PathOptions.weight` answer adds to a step; bigger answers count as this. */
+export const MAX_TILE_WEIGHT = 100;
 
 // Checked half-width never reaches half a tile, so one-tile corridors stay passable on their centre line.
 const MAX_SEGMENT_HALF = 0.44;
 const STRAIGHT = 10;
 const DIAGONAL = 14;
 const SAME_POINT = 1e-9;
+// How much rounding may add to a shortcut's time on weighted ground, in tiles, and it still counts as no longer.
+const COST_SLACK = 1e-9;
 // Where on a tile a path may stand when something stands on its centre, nearest first, in a fixed order.
 const SPOT_TRIES: readonly (readonly [number, number])[] = [[0, 0], ...[0.1, 0.18, 0.25].flatMap((d) => [[0, -d], [d, 0], [0, d], [-d, 0]] as const), ...[[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([u = 0, v = 0]) => [u * 0.15, v * 0.15] as const)];
 // N, E, S, W, then the diagonals; fixed so results never depend on anything else.
@@ -43,6 +47,13 @@ export interface PathOptions {
   readonly maxExpansions?: number;
   // String-pull the tile path into straight segments.
   readonly smooth?: boolean;
+  /**
+   * How much longer than its length the stretch of a walk on a tile counts, as a share of it: 0 for none, up to
+   * MAX_TILE_WEIGHT. The search goes round such ground where a short enough way round exists but never treats it as
+   * closed, and smoothing never adds to the time spent on it. Called with integer tile coordinates, at most once a tile
+   * a search; an answer that is not a positive number counts as 0.
+   */
+  readonly weight?: (col: number, row: number) => number;
 }
 
 export type PathError = 'invalidInput' | 'startBlocked' | 'goalBlocked' | 'noPath' | 'searchLimit';
@@ -153,6 +164,8 @@ class Grid {
   readonly #walk: Uint8Array;
   // Extra-predicate answers: 0 unknown, 1 open, 2 blocked; only kept when there is a predicate.
   readonly #known: Uint8Array | null;
+  // Weight answers per tile, NaN until asked; only kept when there is a weight.
+  readonly #weights: Float64Array | null;
   #spots: Spots | null = null;
 
   constructor(
@@ -161,11 +174,61 @@ class Grid {
     // Tile index exempt from the extra predicate (the walker's own tile), or -1.
     readonly exempt = -1,
     readonly standing: Standing | null = null,
+    readonly weigh?: (col: number, row: number) => number,
   ) {
     this.width = map.width;
     this.height = map.height;
     this.#walk = walkable(map);
     this.#known = blocked === undefined ? null : new Uint8Array(map.width * map.height);
+    this.#weights = weigh === undefined ? null : new Float64Array(map.width * map.height).fill(Number.NaN);
+  }
+
+  get weighted(): boolean {
+    return this.#weights !== null;
+  }
+
+  // The extra share a step onto a tile counts for; 0 off the grid or without a weight.
+  weight(col: number, row: number): number {
+    const weights = this.#weights;
+    if (weights === null || this.weigh === undefined || col < 0 || row < 0 || col >= this.width || row >= this.height) return 0;
+    const i = this.index(col, row);
+    const known = weights[i] ?? 0;
+    if (!Number.isNaN(known)) return known;
+    const asked = this.weigh(col, row);
+    const w = asked > 0 ? Math.min(asked, MAX_TILE_WEIGHT) : 0;
+    weights[i] = w;
+    return w;
+  }
+
+  // What the straight line from `a` to `b` adds to its length on weighted ground: each tile's stretch times its weight.
+  extra(a: Vec2, b: Vec2): number {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    if (length <= SAME_POINT) return 0;
+    let col = Math.floor(a.x);
+    let row = Math.floor(a.y);
+    const stepX = dx > 0 ? 1 : -1;
+    const stepY = dy > 0 ? 1 : -1;
+    const spanX = dx === 0 ? Number.POSITIVE_INFINITY : 1 / Math.abs(dx);
+    const spanY = dy === 0 ? Number.POSITIVE_INFINITY : 1 / Math.abs(dy);
+    let nextX = dx === 0 ? Number.POSITIVE_INFINITY : (dx > 0 ? col + 1 - a.x : a.x - col) * spanX;
+    let nextY = dy === 0 ? Number.POSITIVE_INFINITY : (dy > 0 ? row + 1 - a.y : a.y - row) * spanY;
+    let t = 0;
+    let total = 0;
+    while (t < 1) {
+      const end = Math.min(nextX, nextY, 1);
+      total += (end - t) * this.weight(col, row);
+      t = end;
+      if (nextX <= nextY) {
+        col += stepX;
+        nextX += spanX;
+      } else {
+        row += stepY;
+        nextY += spanY;
+      }
+    }
+    return total * length;
   }
 
   index(col: number, row: number): number {
@@ -380,6 +443,7 @@ function search(
 ): Result<number[], PathError> {
   const { gen, stamp, closed, cost, parent } = scratch(grid.width * grid.height);
   const heap = new OpenHeap();
+  const weighted = grid.weighted;
   let seq = 0;
   let expanded = 0;
   const startCol = start % grid.width;
@@ -400,6 +464,7 @@ function search(
     const col = tile % grid.width;
     const row = Math.floor(tile / grid.width);
     const g = cost[tile] ?? 0;
+    const here = weighted ? grid.weight(col, row) : 0;
     for (const [dc, dr] of DIRECTIONS) {
       const nc = col + dc;
       const nr = row + dr;
@@ -410,7 +475,9 @@ function search(
       if (!grid.passes(col, row, nc, nr)) continue;
       const next = grid.index(nc, nr);
       if (closed[next] === gen) continue;
-      const g2 = g + (diagonal ? DIAGONAL : STRAIGHT);
+      const step = diagonal ? DIAGONAL : STRAIGHT;
+      // Half a step lies on each tile; weights only ever add, so the octile heuristic stays admissible and consistent.
+      const g2 = g + (weighted ? step + Math.round((step * (here + grid.weight(nc, nr))) / 2) : step);
       const known = stamp[next] === gen ? (cost[next] ?? -1) : -1;
       if (known !== -1 && known <= g2) continue;
       stamp[next] = gen;
@@ -429,9 +496,10 @@ function trace(parent: Int32Array, goal: number): number[] {
   return tiles.reverse();
 }
 
-// Greedy string pulling from the walker's real position; a waypoint is skipped only over a clear segment.
+// Greedy string pulling from the walker's real position; a waypoint is skipped only over a clear segment that adds no time on weighted ground.
 function pull(grid: Grid, from: Vec2, points: readonly Vec2[], half: number): Vec2[] {
   const out: Vec2[] = [];
+  const weighted = grid.weighted;
   let anchor = from;
   let i = 0;
   while (i < points.length) {
@@ -443,9 +511,14 @@ function pull(grid: Grid, from: Vec2, points: readonly Vec2[], half: number): Ve
     }
     let j = i;
     if (grid.clearSegment(anchor, first, half)) {
+      let along = weighted ? grid.extra(anchor, first) : 0;
       for (let k = i + 1; k < points.length; k++) {
         const candidate = points[k];
         if (candidate === undefined || !grid.clearSegment(anchor, candidate, half)) break;
+        if (weighted) {
+          along += grid.extra(points[k - 1] ?? anchor, candidate);
+          if (grid.extra(anchor, candidate) > along + COST_SLACK) break;
+        }
         j = k;
       }
     }
@@ -474,7 +547,7 @@ export function findPath(map: CitadelMap, from: Vec2, to: Vec2, options: PathOpt
   if (set === null || !insideGrid(map, from) || !insideGrid(map, to)) return err('invalidInput');
   const start = startTile(map, from);
   if (start === null) return err('startBlocked');
-  const grid = new Grid(map, options.blocked, start.row * map.width + start.col, standingFor(map, set));
+  const grid = new Grid(map, options.blocked, start.row * map.width + start.col, standingFor(map, set), options.weight);
   if (!grid.clear(to, set.radius)) return err('goalBlocked');
   const goalCol = Math.floor(to.x);
   const goalRow = Math.floor(to.y);
@@ -510,7 +583,7 @@ export function findPathNear(
   const start = startTile(map, from);
   if (start === null) return err('startBlocked');
   if (Math.hypot(from.x - target.x, from.y - target.y) <= range) return ok([]);
-  const grid = new Grid(map, options.blocked, start.row * map.width + start.col, standingFor(map, set));
+  const grid = new Grid(map, options.blocked, start.row * map.width + start.col, standingFor(map, set), options.weight);
   const targetCol = Math.floor(target.x);
   const targetRow = Math.floor(target.y);
   const goals = new Set<number>();

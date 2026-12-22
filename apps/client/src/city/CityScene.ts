@@ -2,7 +2,7 @@
 // so a city many times the size of a match map costs about the same to draw.
 import Phaser from 'phaser';
 import { PLAYER_RADIUS, PLAYER_SPEED, TICK_SECONDS, tileAt, type Vec2 } from '@byzantine-council/shared';
-import { canStand, findPath, findPathNear, type PathResult } from '@byzantine-council/shared/pathfinding';
+import { canStand, findPath, findPathNear, type PathOptions, type PathResult } from '@byzantine-council/shared/pathfinding';
 import { BUILDING_DOORS, INTERIOR_ORIGIN, LOCKED_DOORS, barberSeats, doorBySeed, frontDoorBySeed, layoutFor, roomMap, scriptOf, spotAt, toLocal, toWorld, type Deed, type RoomSpot } from '@byzantine-council/shared/city';
 import { carBlockedByMap, carsBlockCar, driveControls, pushClear, touchesCar, type CarBody, type CarPose, type CrowdBody } from '@byzantine-council/shared/city';
 import { CHUNK, CITY_BUILDINGS, carsSolid, CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_SPAWNS, CITY_WIDTH, DUMP_START, FERRY_TUNING, MAX_HEALTH, SCRAP, VAULT_GATE, chunksAround, inSight, type CityBuilding, type CityCar, type CityDrop, type CityPlayer, type PunchLine } from '@byzantine-council/shared/city';
@@ -934,17 +934,19 @@ export class CityScene extends Phaser.Scene {
 
   /**
    * Walks this client's own guardian to a point on the ground they stand on, the street or the room they are in, the
-   * way round buildings and furniture, ending within `reach` of it. The player's own keys or stick take over at once.
-   * False, and `end` is never called, when there is no way there from here.
+   * way round buildings and furniture, ending within `reach` of it. On the street `streetWeight` makes some ground count
+   * longer (see `PathOptions.weight`), so the walk goes round it where it can. The player's own keys or stick take over
+   * at once. False, and `end` is never called, when there is no way there from here.
    */
-  guide(to: Vec2, end: (how: GuideEnd) => void, reach = 0): boolean {
+  guide(to: Vec2, end: (how: GuideEnd) => void, reach = 0, streetWeight?: PathOptions['weight']): boolean {
     this.stopGuide();
     const from = this.predictedPosition();
     if (from === null || this.#driving || this.meDown) return false;
     const layout = this.#room?.layout ?? null;
     const map = layout === null ? CITY_MAP : roomMap(layout);
     const [a, b] = layout === null ? [from, to] : [toLocal(from), toLocal(to)];
-    const way: PathResult = reach > 0 ? findPathNear(map, a, b, reach) : findPath(map, a, b);
+    const options: PathOptions = layout === null && streetWeight !== undefined ? { weight: streetWeight } : {};
+    const way: PathResult = reach > 0 ? findPathNear(map, a, b, reach, options) : findPath(map, a, b, options);
     if (!way.ok) return false;
     const points = layout === null ? way.value : way.value.map((p) => toWorld(p));
     let length = 0;

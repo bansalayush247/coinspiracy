@@ -75,24 +75,24 @@ function withTimeout<R extends { leave(): Promise<unknown> }>(attempt: Promise<R
 
 export class Session {
   readonly #client: Client;
-  readonly #signedIn: Promise<void> | null;
 
   constructor(
     readonly server: ServerEndpoint,
-    network: PlatformNetwork | null = null,
+    private readonly network: PlatformNetwork | null = null,
   ) {
     this.#client = network?.urlBuilder === undefined ? new Client(server.endpoint) : new Client(server.endpoint, { urlBuilder: network.urlBuilder });
-    this.#signedIn =
-      network === null
-        ? null
-        : network.credential.then((credential) => {
-            if (credential.kind === 'bearer') this.#client.auth.token = credential.token;
-          });
   }
 
-  // Hosts without cookies (Discord) sign in first; joins wait for it so the socket carries the session token.
+  // Hosts without cookies (Discord) sign in first; each join waits for the latest token so its socket carries it.
   #open<R extends { leave(): Promise<unknown> }>(join: () => Promise<R>): Promise<R> {
-    return withTimeout(this.#signedIn === null ? join() : this.#signedIn.then(join));
+    const network = this.network;
+    if (network === null) return withTimeout(join());
+    return withTimeout(
+      network.credential.then((credential) => {
+        if (credential.kind === 'bearer') this.#client.auth.token = credential.token;
+        return join();
+      }),
+    );
   }
 
   quickMatch(nickname: string): Promise<GameRoom> {

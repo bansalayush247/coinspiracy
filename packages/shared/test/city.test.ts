@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ARRIVAL_AHEAD,
+  ARRIVAL_GROUND,
+  ARRIVAL_UMBRELLA,
   BUILDING_DOORS,
   BUILDING_KINDS,
   CHUNK,
@@ -26,6 +29,7 @@ import {
   PUNCH_RANGE,
   REGEN_DELAY_MS,
   ROUGH_DISTRICTS,
+  ROUGH_ROUTE_WEIGHT,
   ROUGH_STREETS,
   VAULT_DAILY_LIMIT,
   VAULT_GATE,
@@ -64,12 +68,13 @@ import {
   lockedDoorAt,
   pickTarget,
   regenerate,
+  roughStreetWeight,
   takeFromPile,
   type Fighter,
 } from '../src/city/index.js';
-import { isBlocked, isWalkableTile, tileAt } from '../src/map.js';
-import { canStand, findPath } from '../src/pathfinding.js';
-import { PLAYER_RADIUS, stepMovement } from '../src/movement.js';
+import { isBlocked, isWalkableTile, tileAt, type Vec2 } from '../src/map.js';
+import { canStand, findPath, pathLength } from '../src/pathfinding.js';
+import { PLAYER_RADIUS, SERVER_TICK_HZ, TICK_SECONDS, stepMovement } from '../src/movement.js';
 
 const walkable = (c: number, r: number): boolean => isWalkableTile(CITY_MAP, c, r);
 
@@ -125,6 +130,40 @@ describe('Port Concord map', () => {
   it('spawns everyone on their own standable spot', () => {
     expect(CITY_SPAWNS.length).toBeGreaterThanOrEqual(8);
     for (const s of CITY_SPAWNS) expect(canStand(CITY_MAP, s)).toBe(true);
+  });
+
+  it('plants nothing on the arrival ground, and stands the arrival beach umbrella beside it', () => {
+    const { c0, r0, c1, r1 } = ARRIVAL_GROUND;
+    for (const s of CITY_SPAWNS) {
+      expect(s.x - PLAYER_RADIUS).toBeGreaterThanOrEqual(c0);
+      expect(s.x + PLAYER_RADIUS).toBeLessThan(c1 + 1);
+      expect(s.y - PLAYER_RADIUS - ARRIVAL_AHEAD).toBeGreaterThanOrEqual(r0);
+      expect(s.y + PLAYER_RADIUS).toBeLessThan(r1 + 1);
+    }
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) expect(walkable(c, r) || tileAt(CITY_MAP, c, r) === '~', `${String(c)},${String(r)}`).toBe(true);
+    const { c, r } = ARRIVAL_UMBRELLA;
+    expect(tileAt(CITY_MAP, c, r)).toBe('T');
+    expect(c < c0 || c > c1 || r < r0 || r > r1).toBe(true);
+  });
+
+  it('lets every arrival walk off toward the city, and every other way but into the water', () => {
+    const ways = [['north', { x: 0, y: -1 }], ['east', { x: 1, y: 0 }], ['south', { x: 0, y: 1 }], ['west', { x: -1, y: 0 }]] as const;
+    for (const [i, spawn] of CITY_SPAWNS.entries()) {
+      for (const [name, way] of ways) {
+        let at: Vec2 = spawn;
+        for (let k = 0; k < 2 * SERVER_TICK_HZ; k++) at = stepMovement(at, way, TICK_SECONDS, CITY_MAP);
+        const went = Math.hypot(at.x - spawn.x, at.y - spawn.y);
+        if (name === 'north') expect(went, `spawn ${String(i)} north`).toBeGreaterThanOrEqual(ARRIVAL_AHEAD);
+        if (went >= ARRIVAL_AHEAD) continue;
+        const next = { x: at.x + way.x * 0.05, y: at.y + way.y * 0.05 };
+        const ahead: string[] = [];
+        for (let r = Math.floor(next.y - PLAYER_RADIUS); r <= Math.floor(next.y + PLAYER_RADIUS); r++) {
+          for (let c = Math.floor(next.x - PLAYER_RADIUS); c <= Math.floor(next.x + PLAYER_RADIUS); c++) if (!walkable(c, r)) ahead.push(tileAt(CITY_MAP, c, r));
+        }
+        expect(CITY_MAP.solids?.blocks(next, PLAYER_RADIUS, at) ?? false, `spawn ${String(i)} ${name}`).toBe(false);
+        expect(ahead.length > 0 && ahead.every((t) => t === '~'), `spawn ${String(i)} ${name} stops after ${went.toFixed(2)} at ${ahead.join('')}`).toBe(true);
+      }
+    }
   });
 
   it('reaches every district on foot from the spawn', () => {
@@ -290,6 +329,75 @@ describe('the Mint vault', () => {
     expect(depositable(120, VAULT_DAILY_LIMIT - 20)).toBe(20);
     expect(depositable(120, VAULT_DAILY_LIMIT)).toBe(0);
     expect(depositable(0, 0)).toBe(0);
+  });
+});
+
+describe('the walk to the vault or the Mint Hall', () => {
+  const stretches = (from: Vec2, waypoints: readonly Vec2[]): { rough: boolean; len: number }[] => {
+    const out: { rough: boolean; len: number }[] = [];
+    let at = from;
+    for (const p of waypoints) {
+      const len = Math.hypot(p.x - at.x, p.y - at.y);
+      const n = Math.max(1, Math.ceil(len / 0.05));
+      for (let s = 0; s < n; s++) out.push({ rough: isRough({ x: at.x + ((p.x - at.x) * (s + 0.5)) / n, y: at.y + ((p.y - at.y) * (s + 0.5)) / n }), len: len / n });
+      at = p;
+    }
+    return out;
+  };
+  const roughOf = (from: Vec2, waypoints: readonly Vec2[]): number => stretches(from, waypoints).reduce((sum, s) => sum + (s.rough ? s.len : 0), 0);
+  const way = (from: Vec2, to: Vec2, weighted: boolean): Vec2[] => {
+    const found = findPath(CITY_MAP, from, to, weighted ? { weight: roughStreetWeight } : {});
+    if (!found.ok) throw new Error(`no way from ${JSON.stringify(from)}: ${found.error}`);
+    return found.value;
+  };
+
+  it('weighs rough streets and nothing else', () => {
+    expect(ROUGH_ROUTE_WEIGHT).toBeGreaterThan(1);
+    for (const p of ROUGH_STREETS) expect(roughStreetWeight(Math.floor(p.x), Math.floor(p.y))).toBe(ROUGH_ROUTE_WEIGHT);
+    for (const s of CITY_SPAWNS) expect(roughStreetWeight(Math.floor(s.x), Math.floor(s.y))).toBe(0);
+    expect(roughStreetWeight(Math.floor(VAULT_GATE.x), Math.floor(VAULT_GATE.y))).toBe(0);
+  });
+
+  it('never sets foot on a rough street from safe ground, even where the shortest way does', () => {
+    for (let r = 2; r < CITY_HEIGHT - 2; r += 9) {
+      for (let c = 2; c < CITY_WIDTH - 2; c += 9) {
+        const from = { x: c + 0.5, y: r + 0.5 };
+        if (isRough(from) || !canStand(CITY_MAP, from) || !findPath(CITY_MAP, from, VAULT_GATE).ok) continue;
+        for (const to of [VAULT_GATE, MINT_ENTRANCE]) expect(roughOf(from, way(from, to, true)), `${String(c)},${String(r)}`).toBe(0);
+      }
+    }
+    const saltmarket = CITY_DISTRICTS.find((d) => d.id === 'saltmarket')?.box;
+    const lowtide = CITY_DISTRICTS.find((d) => d.id === 'lowtide')?.box;
+    if (saltmarket === undefined || lowtide === undefined) throw new Error('districts');
+    const edge = Array.from({ length: 10 }, (_, i) => ({ x: saltmarket.c1 + 0.5, y: lowtide.r0 + i + 0.5 })).filter((p) => canStand(CITY_MAP, p));
+    expect(edge.filter((from) => roughOf(from, way(from, VAULT_GATE, false)) > 0.5).length).toBeGreaterThan(3);
+    for (const from of edge) {
+      const safe = way(from, VAULT_GATE, true);
+      expect(roughOf(from, safe), JSON.stringify(from)).toBe(0);
+      expect(pathLength(from, safe)).toBeLessThanOrEqual(pathLength(from, way(from, VAULT_GATE, false)) + 1);
+    }
+  });
+
+  it('gets off rough streets sooner, stays off them once off, and is never much longer', () => {
+    let plainRough = 0;
+    let safeRough = 0;
+    for (let i = 0; i < ROUGH_STREETS.length; i += 23) {
+      const from = ROUGH_STREETS[i];
+      if (from === undefined) continue;
+      for (const to of [VAULT_GATE, MINT_ENTRANCE]) {
+        const plain = way(from, to, false);
+        const safe = way(from, to, true);
+        const pieces = stretches(from, safe);
+        const off = pieces.findIndex((s) => !s.rough);
+        expect(off, JSON.stringify(from)).toBeGreaterThan(-1);
+        expect(pieces.slice(off).some((s) => s.rough), JSON.stringify(from)).toBe(false);
+        expect(roughOf(from, safe)).toBeLessThanOrEqual(roughOf(from, plain) + 1.5);
+        expect(pathLength(from, safe)).toBeLessThan(pathLength(from, plain) * 1.2);
+        plainRough += roughOf(from, plain);
+        safeRough += roughOf(from, safe);
+      }
+    }
+    expect(safeRough).toBeLessThan(plainRough * 0.95);
   });
 });
 

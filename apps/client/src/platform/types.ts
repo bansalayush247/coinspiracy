@@ -13,15 +13,22 @@ export interface PlatformAllows {
   readonly pwa: boolean;
 }
 
-/** How the game client proves who it is when cookies are unavailable. */
-export type Credential = { readonly kind: 'bearer'; readonly token: string } | { readonly kind: 'none' };
+/**
+ * How the game client proves who it is when cookies are unavailable. `signedOut` marks a sign-in that found the save code
+ * profile this player had opened was signed out by a newer code, so the token is for their own profile again.
+ */
+export type Credential = { readonly kind: 'bearer'; readonly token: string; readonly signedOut?: true } | { readonly kind: 'none' };
 
 /** Network settings for hosts without first-party cookies; the open web has none. */
 export interface PlatformNetwork {
-  /** Settles once the host's sign-in is done; `none` means play without a saved profile. Never rejects. */
+  /** The latest credential: settles once the host's sign-in is done; `none` means play without a saved profile. Never rejects. */
   readonly credential: Promise<Credential>;
   /** Rewrites socket and HTTP URLs for the Colyseus SDK (Discord's proxy). */
   readonly urlBuilder?: (url: URL) => string;
+  /** Takes the fresh session token the server handed back after a new save code. */
+  renew?(token: string): void;
+  /** Signs in with the host again, for a token the server called signed out. Never rejects. */
+  refresh?(): Promise<Credential>;
 }
 
 /** What the platform knows about the player. Never a real name or avatar: players pick their own nickname. */

@@ -1,9 +1,11 @@
-// POST /api/discord/token: an Activity's OAuth2 code in, a signed guest session token out. Nothing about the Discord user is stored.
+// POST /api/discord/token: an Activity's OAuth2 code in, a signed session token out. Of the Discord user, only an HMAC of the id is kept.
 import { Router, json, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import type { DiscordTokenReply } from '@byzantine-council/shared';
 import { ipKey, requestIp } from '../clientIp.js';
 import { log } from '../logger.js';
-import { signCookie, type SessionKeys } from '../profile/session.js';
+import { signDiscordToken, type SessionKeys } from '../profile/session.js';
+import type { ProfileStore } from '../profile/store.js';
 import type { RateLimiter } from '../scaling/index.js';
 import type { DiscordConfig } from './config.js';
 import { discordProfileId, exchangeDiscordCode, type FetchLike } from './oauth.js';
@@ -18,6 +20,8 @@ export const DiscordTokenRequestSchema = z.strictObject({ code: z.string().regex
 export interface DiscordRouterOptions {
   readonly config: DiscordConfig;
   readonly keys: SessionKeys;
+  /** Where save code links live: a linked Discord identity is signed in to the linked profile. */
+  readonly store: Pick<ProfileStore, 'discordSession'>;
   readonly allowedOrigins: ReadonlySet<string>;
   /** Per network: exchanges each address may start. */
   readonly perNetwork: RateLimiter;
@@ -96,8 +100,10 @@ export function createDiscordRouter(options: DiscordRouterOptions): DiscordRoute
         fail(res, out.reason === 'rejected' ? 401 : 502, out.reason === 'rejected' ? 'discord_rejected' : 'discord_unreachable');
         return;
       }
-      const profileId = discordProfileId(config.settings.profileKey, out.userId);
-      res.json({ token: signCookie(options.keys, profileId, now()) });
+      const discordId = discordProfileId(config.settings.profileKey, out.userId);
+      const session = await options.store.discordSession(discordId, now());
+      const token = signDiscordToken(options.keys, session.id, session.epoch, discordId, now());
+      res.json((session.signedOut ? { token, signedOut: true } : { token }) satisfies DiscordTokenReply);
     } catch (error) {
       log.error('discord exchange error', error);
       fail(res, 500, 'server_error');

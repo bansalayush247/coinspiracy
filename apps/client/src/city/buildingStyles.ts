@@ -4,6 +4,7 @@ import { dice, type G, type Rect } from './facadeKit.js';
 import { HOME_STYLES, type HomeStyle } from './homeStyles.js';
 import { OFFICE_STYLES, type OfficeStyle } from './officeStyles.js';
 import { SHOP_STYLES, type ShopStyle } from './shopStyles.js';
+import { glimpseOf } from './windowGlimpses.js';
 
 /** The name of one way of building. */
 export type BuildingStyle = HomeStyle | ShopStyle | OfficeStyle;
@@ -86,7 +87,7 @@ export function drawStyled(g: G, b: CityBuilding, lot: Rect, door: () => void, d
     const from = mid + (b.kind === 'mansion' ? PLATE.mansion : PLATE.house);
     const room = lot.x1 - PLATE.edge - from;
     HOME_STYLES[style as HomeStyle]({ ...common, r, doorHalf, doorAt: front?.at.x ?? mid, plate: room >= PLATE.room ? [from, from + Math.min(PLATE.most, room)] : null });
-  } else if (style in SHOP_STYLES) SHOP_STYLES[style as ShopStyle]({ ...common, r: lot, trade: shopTradeOf(b.seed), doorAt: front?.at.x ?? mid, doorHalf });
+  } else if (style in SHOP_STYLES) SHOP_STYLES[style as ShopStyle]({ ...common, r: lot, trade: shopTradeOf(b.seed), glimpse: glimpseOf(b) ?? 'goods', doorAt: front?.at.x ?? mid, doorHalf });
   else OFFICE_STYLES[style as OfficeStyle]({ ...common, r: lot, doorAt: front === null ? null : front.at.x });
   return true;
 }

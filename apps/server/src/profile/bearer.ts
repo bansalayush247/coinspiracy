@@ -1,9 +1,9 @@
-// Bearer session tokens (the guest cookie's signed value) for hosts that block third-party cookies, such as Discord.
+// Bearer session tokens (signed like the guest cookie) for hosts that block third-party cookies, such as Discord.
 import type { IncomingMessage } from 'node:http';
-import { COOKIE_NAME, verifyCookie, type SessionKeys } from './session.js';
+import { COOKIE_NAME, DISCORD_TOKEN_MAX_AGE_S, verifyCookie, type SessionKeys } from './session.js';
 
 /** Lifetime of a session token readable by page scripts; the client fetches a fresh one on every launch. */
-export const BEARER_MAX_AGE_S = 24 * 3600;
+export const BEARER_MAX_AGE_S = DISCORD_TOKEN_MAX_AGE_S;
 const MAX_TOKEN_CHARS = 128;
 
 function bearerFromHeader(header: string | string[] | undefined): string | null {
@@ -23,7 +23,8 @@ function bearerFromUrl(url: string | undefined): string | null {
 /**
  * Replaces the request's cookies with the guest cookie carried by a bearer session token.
  * Requests without a token are left untouched. A present but invalid or expired token removes every cookie,
- * so an explicit credential never silently falls back to another identity.
+ * so an explicit credential never silently falls back to another identity. Only the signature and age are checked here;
+ * routes and rooms check the session epoch against the profile store (signIn.ts).
  * @returns whether a valid token was applied
  */
 export function applyBearerSession(keys: SessionKeys, req: IncomingMessage, nowMs: number, upgrade: boolean): boolean {

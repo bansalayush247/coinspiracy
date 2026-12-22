@@ -2,6 +2,7 @@
 // on it, the sea, the sky by the hour, and the same again in the mirrors.
 import { CLOUD_SHEET, Program, cloudTexture, colourTexture, finestSlant, grainTexture, gridTexture, openGl, paintClouds, paintGrain, paintSwell, pictureTexture, shoreTexture, swellTexture, type Painting } from './gl.js';
 import { NEAR, Sharpness, lensFor, sighting, type Lens } from './lens.js';
+import { paintRooms, roomTexture } from './roomSheets.js';
 import {
   BOARD_FRAGMENT,
   BOARD_VERTEX,
@@ -307,7 +308,7 @@ class Kit {
     const align = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number;
     this.stride = Math.ceil((SCENE_FLOATS * 4) / align) * align;
 
-    for (const [unit, make, paint] of [[UNITS.uSwell, swellTexture, paintSwell], [UNITS.uGrain, grainTexture, paintGrain], [UNITS.uClouds, cloudTexture, paintClouds]] as const) {
+    for (const [unit, make, paint] of [[UNITS.uSwell, swellTexture, paintSwell], [UNITS.uGrain, grainTexture, paintGrain], [UNITS.uClouds, cloudTexture, paintClouds], [UNITS.uRooms, roomTexture, paintRooms]] as const) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       this.#textures.push(make(gl, this.slant));
       this.#chores.push({ unit, painting: paint(gl) });

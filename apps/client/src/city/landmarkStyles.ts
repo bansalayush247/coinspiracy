@@ -3,10 +3,12 @@
 // Gate Tower with the dead exchange's glass rising out of it. Seen from above the same calls paint the near two sides.
 import { TERMINALS, type CityBuilding } from '@byzantine-council/shared/city';
 import { lit, mix, shade } from '../game/palette.js';
+import type { Glimpse } from '../game/solid.js';
 import {
   FINISH, ROUND, Wall, arched, awning, band, brackets, cornice, dice, gableRoof, grown, hipRoof, inRound, mass, parapet, quoins, round, sheet, tuft, wallLamp, wallsOf, windowAt,
   type Coat, type G, type Rect, type SideName, type WindowLook,
 } from './facadeKit.js';
+import { glimpseOf } from './windowGlimpses.js';
 
 /** Everything a landmark's drawing needs: where it stands, and a way to hang its front door (and, in 3D, the back one). */
 export interface LandmarkJob {
@@ -173,8 +175,9 @@ const cityHall: Style = ({ g, b, r, door }) => {
   const mid = (r.x0 + r.x1) / 2;
   const cy = (r.y0 + r.y1) / 2;
   const trim = H.dressing;
-  const look: WindowLook = { kind: 'sash', trim, head: 'arch', cloth: 'curtains', cloths: [0xb8453c, 0xe8d6a8], lamps: 0.5 };
-  const upper: WindowLook = { kind: 'sash', trim, head: 'gable', cloth: 'curtains', cloths: [0xb8453c, 0xe8d6a8], lamps: 0.45 };
+  const glimpse = glimpseOf(b) ?? 'council';
+  const look: WindowLook = { kind: 'sash', trim, head: 'arch', cloth: 'curtains', cloths: [0xb8453c, 0xe8d6a8], lamps: 0.5, glimpse };
+  const upper: WindowLook = { kind: 'sash', trim, head: 'gable', cloth: 'curtains', cloths: [0xb8453c, 0xe8d6a8], lamps: 0.45, glimpse };
   const west: Rect = { x0: r.x0, x1: r.x0 + H.wing, y0: r.y0, y1: r.y1 };
   const east: Rect = { x0: r.x1 - H.wing, x1: r.x1, y0: r.y0, y1: r.y1 };
   const body: Rect = { x0: west.x1, x1: east.x0, y0: r.y0 + H.recess, y1: r.y1 - H.recess };
@@ -410,7 +413,7 @@ function invader(w: Wall, u: number, z: number, cell: number, color: number): vo
 }
 
 // One front of the arcade: the tall shaped board with bulbs round it, neon, a striped awning and the glowing windows.
-function arcadeFront(g: G, r: Rect, side: SideName, seed: number, doorAt: number): void {
+function arcadeFront(g: G, r: Rect, side: SideName, seed: number, doorAt: number, glimpse: Glimpse): void {
   const A = ARCADE;
   const w = new Wall(g, r, side, coat(A.boards, 'boards'));
   const [a, b] = [w.a, w.b];
@@ -429,7 +432,7 @@ function arcadeFront(g: G, r: Rect, side: SideName, seed: number, doorAt: number
   for (const s of [-1, 1] as const) {
     const [u0, u1] = s < 0 ? [a + 0.3, doorAt - 0.95] : [doorAt + 0.95, b - 0.3];
     if (u1 - u0 < 0.4) continue;
-    if (w.round) w.quad(u0, u1, 6, 32, mix(A.pink, 0xffffff, 0.3), 0.006, { made: 'shop', left: u0 - 2, floor: 0, cell: Math.floor(dice(seed, s) * 24) * 8, lit: true });
+    if (w.round) w.quad(u0, u1, 6, 32, mix(A.pink, 0xffffff, 0.3), 0.006, { made: 'shop', left: u0 - 2, floor: 0, cell: Math.floor(dice(seed, s) * 24) * 8, lit: true, glimpse });
     else w.quad(u0, u1, 6, 32, mix(A.cyan, A.boards, 0.35), 0.01, FINISH.glow);
     const n = Math.max(1, Math.round((u1 - u0) / 0.6));
     for (let i = 1; i < n; i++) w.quad(u0 + ((u1 - u0) * i) / n - 0.015, u0 + ((u1 - u0) * i) / n + 0.015, 6, 32, A.trim, 0.03);
@@ -489,6 +492,7 @@ const arcade: Style = ({ g, b, r, door }) => {
   const mid = (r.x0 + r.x1) / 2;
   const cy = (r.y0 + r.y1) / 2;
   const c = coat(A.boards, 'boards');
+  const glimpse = glimpseOf(b) ?? 'arcade';
   mass(g, r, 0, A.wall, c, undefined, ['top']);
   band(g, r, 0, 4, 0.03, A.trim);
   for (const w of wallsOf(g, r, c)) {
@@ -498,14 +502,14 @@ const arcade: Style = ({ g, b, r, door }) => {
     for (let i = 0; i < n; i++) {
       const u = w.a + ((i + 0.5) * w.long) / n;
       w.poly(disc(u, 74, 0.3, 14), A.trim, 0.02);
-      if (w.round) w.poly(disc(u, 74, 0.24, 14), mix(A.cyan, 0xffffff, 0.2), 0.025, { made: 'shop', left: u - 3, floor: 54 / ROUND, cell: i * 8, lit: true });
+      if (w.round) w.poly(disc(u, 74, 0.24, 14), mix(A.cyan, 0xffffff, 0.2), 0.025, { made: 'shop', left: u - 3, floor: 54 / ROUND, cell: i * 8, lit: true, glimpse });
       else w.poly(disc(u, 74, 0.24, 14), mix(A.cyan, A.boards, 0.3), 0.025, FINISH.glow);
       if (i < n - 1) invader(w, u + w.long / n / 2, 24, 0.045, of([A.pink, A.cyan, A.gold], i + b.seed));
     }
   }
   parapet(g, r, A.wall, 6, c, A.pink, 0x2a1a3a);
   bigWheel(g, mid, cy, A.wall, b.seed);
-  for (const side of inRound(g) ? (['north', 'south'] as const) : (['south'] as const)) arcadeFront(g, r, side, b.seed, mid);
+  for (const side of inRound(g) ? (['north', 'south'] as const) : (['south'] as const)) arcadeFront(g, r, side, b.seed, mid, glimpse);
   door();
   bunting(g, [r.x0 + 0.3, r.y1 - 0.3, A.front - 10], [mid - 1.7, cy, A.wheel.axle - 10], 7, b.seed);
   bunting(g, [r.x1 - 0.3, r.y1 - 0.3, A.front - 10], [mid + 1.7, cy, A.wheel.axle - 10], 7, b.seed + 3);
@@ -575,6 +579,7 @@ const fishHall: Style = ({ g, b, r, door }) => {
   const hall: Rect = { x0: r.x0 + F.inset, x1: r.x1 - F.inset, y0: r.y0, y1: r.y1 };
   const mid = (r.x0 + r.x1) / 2;
   const c = coat(F.brick, 'brick');
+  const glimpse = glimpseOf(b) ?? 'fishStalls';
   mass(g, hall, 0, F.wall, c, undefined, ['top']);
   band(g, hall, 0, 8, 0.03, shade(F.dressing, 0.2), 'ashlar');
   for (const w of wallsOf(g, hall, c)) {
@@ -590,14 +595,14 @@ const fishHall: Style = ({ g, b, r, door }) => {
       const u = w.a + 0.3 + (i + 0.5) * step;
       const [a, bb] = [u - step * 0.36, u + step * 0.36];
       w.poly(arched(a - 0.08, bb + 0.08, 0, 44, 12), F.dressing, 0.012);
-      if (w.round) w.poly(arched(a, bb, 0, 44, 10), 0xd8e8ea, 0.016, { made: 'shop', left: a - 1, floor: 0, cell: (b.seed + i) * 8, lit: true });
+      if (w.round) w.poly(arched(a, bb, 0, 44, 10), 0xd8e8ea, 0.016, { made: 'shop', left: a - 1, floor: 0, cell: (b.seed + i) * 8, lit: true, glimpse });
       else w.poly(arched(a, bb, 0, 44, 10), 0x3a4a52, 0.016);
       w.quad(a, bb, 34, 44, F.shutter, 0.02, { made: 'seams' });
       fishStall(w, a + 0.05, bb - 0.05, b.seed + i * 7 + w.side.length);
       awning(w, a - 0.1, bb + 0.1, 62, 48, F.inset - 0.04, F.canvas[0], F.canvas[1], false, 0.2);
       crates(w, bb + 0.12, b.seed + i);
       w.quad(a + 0.06, bb - 0.06, 68, 84, F.dressing, 0.01);
-      if (w.round) w.quad(a + 0.1, bb - 0.1, 70, 82, 0xb8d4dc, 0.012, { made: 'room', left: a, floor: 56 / ROUND, cell: (b.seed + i) * 8 + 3, lit: 'some' });
+      if (w.round) w.quad(a + 0.1, bb - 0.1, 70, 82, 0xb8d4dc, 0.012, { made: 'shop', left: a - 1, floor: 56 / ROUND, cell: (b.seed + i) * 8 + 3, lit: true, glimpse });
       else w.quad(a + 0.1, bb - 0.1, 70, 82, 0x557a8e, 0.012);
       if (w.round) for (let k = 1; k < 4; k++) w.quad(a + 0.1 + ((bb - a - 0.2) * k) / 4 - 0.01, a + 0.1 + ((bb - a - 0.2) * k) / 4 + 0.01, 70, 82, 0x3a3440, 0.014);
     }

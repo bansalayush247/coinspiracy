@@ -11,7 +11,7 @@ import type { CityRoom } from '../apps/server/src/city/CityRoom.js';
 import { BUILDING_DOORS, CITY_MAP, DOOR_TUNING, HOMES_TUNING, LOCKED_DOORS, buildingName, friendOf, PUNCH_COOLDOWN_MS, ROUGH_STREETS, SALVAGE_SHOP, VAULT_GATE, districtAt, layoutFor, shopTradeOf, toWorld } from '@byzantine-council/shared/city';
 import { canStand } from '@byzantine-council/shared/pathfinding';
 import { MemoryProfileStore, type ProfileData } from '../apps/server/src/profile/store.js';
-import { profileIdFromCookieHeader } from '../apps/server/src/profile/session.js';
+import { verifyCookie } from '../apps/server/src/profile/session.js';
 import { HARDWARE_WALLET_ID, walletFromAmount } from '@byzantine-council/shared/economy';
 import { matchMaker } from '@colyseus/core';
 import { SHOTS, check, checkNoErrors, collectErrors, finish, openRig, type Rig } from './harness.js';
@@ -177,7 +177,7 @@ async function main(): Promise<void> {
         ['mandir', 'mandir-shore', BUILDING_DOORS.find((d) => d.room === 'mandir' && d.building.district === 'shallows')],
       ] as const;
       const rookCookie = (await rook.context().cookies()).find((c) => c.name === 'bc_guest');
-      const rookId = rookCookie === undefined ? null : profileIdFromCookieHeader(keys, `bc_guest=${rookCookie.value}`, Date.now());
+      const rookId = rookCookie === undefined ? null : (verifyCookie(keys, rookCookie.value, Date.now())?.id ?? null);
       const seed = async (fn: (d: ProfileData) => ProfileData): Promise<void> => {
         if (rookId !== null) await store.change(rookId, null, Date.now(), (d) => ({ data: fn(d), result: null }));
       };

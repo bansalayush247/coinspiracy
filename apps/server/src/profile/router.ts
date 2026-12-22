@@ -1,16 +1,17 @@
 // Guest profile API. JSON only, bounded bodies, zod at the edge, per-network and per-profile limits.
 // Responses never include the profile id, which lives only in the HTTP-only cookie.
 import { Router, json, type NextFunction, type Request, type Response } from 'express';
-import { SAVE_CODE_PATH, SAVE_CODE_REDEEM_PATH, SaveCodeRedeemSchema, cryptoRandom, normalizeSaveCode, type SaveCodeIssued, type SaveCodeStatus } from '@byzantine-council/shared';
+import { SAVE_CODE_PATH, SAVE_CODE_REDEEM_PATH, SAVE_CODE_UNLINK_PATH, SIGNED_OUT_ERROR, SaveCodeRedeemSchema, cryptoRandom, normalizeSaveCode, type SaveCodeIssued, type SaveCodeStatus } from '@byzantine-council/shared';
 import { ItemIdSchema, LookSchema, NoteSelectionSchema, SPENDING_CAP, ShopIdSchema, balanceOf, checkLook, checkPurchase, payWithNotes, type Look, type SavingsView } from '@byzantine-council/shared/economy';
 import { z } from 'zod';
-import { RerollPayloadSchema, SelectFramePayloadSchema, SelectTitlePayloadSchema, rerollQuest, selectFrame, selectTitle, toProgressView, type TitleId } from '@byzantine-council/shared/progression';
+import { RerollPayloadSchema, SelectFramePayloadSchema, SelectTitlePayloadSchema, VISIT_PATH, VISIT_WRITE_GAP_MS, rerollQuest, selectFrame, selectTitle, toProgressView, toStreakView, utcDay, type TitleId, type VisitReply } from '@byzantine-council/shared/progression';
 import { ipKey, requestIp } from '../clientIp.js';
 import { log } from '../logger.js';
 import { FixedWindowLimiter } from '../rateLimit.js';
 import type { RateLimiter } from '../scaling/index.js';
 import { SAVE_CODE_LIMITS, hashSaveCode, newSaveCode } from './saveCode.js';
-import { newProfileId, readCookie, setCookieHeader, signCookie, verifyCookie, type SessionKeys } from './session.js';
+import { clearCookieHeader, newProfileId, readCookie, setCookieHeader, signCookie, signDiscordToken, verifyCookie, type Session, type SessionKeys } from './session.js';
+import { sessionCurrent } from './signIn.js';
 import { loadProfile, ownsHardware, savingsOf, type ProfileData, type ProfileStore } from './store.js';
 
 export interface ProfileRouterOptions {
@@ -29,8 +30,12 @@ export interface ProfileRouter {
 
 const NoBody = z.strictObject({});
 
-interface Located {
-  readonly id: string;
+/** Where a request's session stands; `sent` means a refusal was already answered. */
+type Signed = { readonly kind: 'in'; readonly session: Session } | { readonly kind: 'none' | 'out' | 'sent' };
+
+// The gate turns a bearer token into the cookie and leaves this header, so its presence says where the session came from.
+function bearer(req: Request): boolean {
+  return req.headers.authorization !== undefined;
 }
 
 export function profileSummary(data: ProfileData, nowMs: number) {
@@ -76,17 +81,32 @@ export function createProfileRouter(options: ProfileRouterOptions): ProfileRoute
     next();
   };
 
-  // The signed-in guest, renewing their cookie when it is old or signed with the previous key.
-  const session = (req: Request, res: Response): Located | null => {
+  // Signature, then the per-profile limit, then the store's current epoch; an old or previous-key cookie renews at its epoch.
+  const signedIn = async (req: Request, res: Response): Promise<Signed> => {
     const value = readCookie(req.headers.cookie);
     const s = value === null ? null : verifyCookie(options.keys, value, now());
-    if (s === null) return null;
+    if (s === null) return { kind: 'none' };
     if (!perProfile.take(s.id)) {
       res.status(429).json({ error: 'rate_limited' });
-      return { id: '' };
+      return { kind: 'sent' };
     }
-    if (s.renew) res.setHeader('Set-Cookie', setCookieHeader(options.keys, signCookie(options.keys, s.id, now())));
-    return { id: s.id };
+    if (!(await sessionCurrent(options.store, s))) return { kind: 'out' };
+    if (s.renew && !bearer(req)) res.setHeader('Set-Cookie', setCookieHeader(options.keys, signCookie(options.keys, s.id, now(), s.epoch)));
+    return { kind: 'in', session: s };
+  };
+
+  // A signed-out browser also loses its cookie, so its next /api/session starts a fresh guest.
+  const refuse = (req: Request, res: Response, kind: 'none' | 'out'): void => {
+    if (kind === 'out' && !bearer(req)) res.setHeader('Set-Cookie', clearCookieHeader(options.keys));
+    res.status(401).json({ error: kind === 'out' ? SIGNED_OUT_ERROR : 'no_session' });
+  };
+
+  // The signed-in session, or null once a refusal has been answered.
+  const required = async (req: Request, res: Response): Promise<Session | null> => {
+    const s = await signedIn(req, res);
+    if (s.kind === 'in') return s.session;
+    if (s.kind !== 'sent') refuse(req, res, s.kind);
+    return null;
   };
 
   const fail = (res: Response, error: unknown): void => {
@@ -94,65 +114,85 @@ export function createProfileRouter(options: ProfileRouterOptions): ProfileRoute
     if (!res.headersSent) res.status(500).json({ error: 'server_error' });
   };
 
-  router.post('/api/session', limited, writeGuard, (req, res) => {
-    const existing = session(req, res);
-    if (existing?.id === '') return;
-    let id = existing?.id ?? null;
-    if (id === null) {
-      if (!newGuests.take(ipKey(requestIp(req)))) {
-        res.status(429).json({ error: 'rate_limited' });
+  // No session makes a new guest; a signed-out browser, or a bearer host whose token failed, is told so instead.
+  router.post('/api/session', limited, writeGuard, async (req, res) => {
+    try {
+      const s = await signedIn(req, res);
+      if (s.kind === 'sent') return;
+      if (s.kind === 'out' || (s.kind === 'none' && bearer(req))) {
+        refuse(req, res, s.kind);
         return;
       }
-      id = newProfileId();
-      res.setHeader('Set-Cookie', setCookieHeader(options.keys, signCookie(options.keys, id, now())));
+      let id: string;
+      if (s.kind === 'in') id = s.session.id;
+      else {
+        if (!newGuests.take(ipKey(requestIp(req)))) {
+          res.status(429).json({ error: 'rate_limited' });
+          return;
+        }
+        id = newProfileId();
+        res.setHeader('Set-Cookie', setCookieHeader(options.keys, signCookie(options.keys, id, now())));
+      }
+      const data = await loadProfile(options.store, id, now());
+      res.json(profileSummary(data, now()));
+    } catch (error) {
+      fail(res, error);
     }
-    loadProfile(options.store, id, now())
-      .then((data) => res.json(profileSummary(data, now())))
-      .catch((error: unknown) => {
-        fail(res, error);
-      });
   });
 
-  router.get('/api/profile', limited, (req, res) => {
-    const s = session(req, res);
-    if (s?.id === '') return;
-    if (s === null) {
-      res.status(401).json({ error: 'no_session' });
-      return;
+  router.get('/api/profile', limited, async (req, res) => {
+    try {
+      const s = await required(req, res);
+      if (s === null) return;
+      const data = await loadProfile(options.store, s.id, now());
+      res.json(profileSummary(data, now()));
+    } catch (error) {
+      fail(res, error);
     }
-    loadProfile(options.store, s.id, now())
-      .then((data) => res.json(profileSummary(data, now())))
-      .catch((error: unknown) => {
-        fail(res, error);
-      });
+  });
+
+  // Away time is by the server's clock, so a visit on another device counts; writes are capped by VISIT_WRITE_GAP_MS.
+  router.post(VISIT_PATH, limited, writeGuard, body, async (req, res) => {
+    try {
+      const s = await required(req, res);
+      if (s === null) return;
+      if (!NoBody.safeParse(req.body).success) {
+        res.status(400).json({ error: 'bad_request' });
+        return;
+      }
+      const at = now();
+      const visit = await options.store.visit(s.id, at, VISIT_WRITE_GAP_MS);
+      if (visit === null) {
+        res.status(404).json({ error: 'no_profile' });
+        return;
+      }
+      const away = visit.previous === null ? null : Math.max(0, at - visit.previous);
+      res.json({ away, streak: toStreakView(visit.data.progress.streak, utcDay(at)) } satisfies VisitReply);
+    } catch (error) {
+      fail(res, error);
+    }
   });
 
   // One write route per progression choice; the shared rules decide whether it is allowed.
   const choice = <P>(path: string, parse: (raw: unknown) => P | null, apply: (data: ProfileData, payload: P) => ProfileData | null): void => {
-    router.post(path, limited, writeGuard, body, (req, res) => {
-      const s = session(req, res);
-      if (s?.id === '') return;
-      if (s === null) {
-        res.status(401).json({ error: 'no_session' });
-        return;
-      }
-      const payload = parse(req.body);
-      if (payload === null) {
-        res.status(400).json({ error: 'bad_request' });
-        return;
-      }
-      options.store
-        .change(s.id, null, now(), (data) => {
+    router.post(path, limited, writeGuard, body, async (req, res) => {
+      try {
+        const s = await required(req, res);
+        if (s === null) return;
+        const payload = parse(req.body);
+        if (payload === null) {
+          res.status(400).json({ error: 'bad_request' });
+          return;
+        }
+        const out = await options.store.change(s.id, null, now(), (data) => {
           const next = apply(data, payload);
           return next === null ? null : { data: next, result: next };
-        })
-        .then((out) => {
-          if (out.ok) res.json(profileSummary(out.result, now()));
-          else res.status(409).json({ error: 'not_allowed' });
-        })
-        .catch((error: unknown) => {
-          fail(res, error);
         });
+        if (out.ok) res.json(profileSummary(out.result, now()));
+        else res.status(409).json({ error: 'not_allowed' });
+      } catch (error) {
+        fail(res, error);
+      }
     });
   };
 
@@ -229,53 +269,53 @@ export function createProfileRouter(options: ProfileRouterOptions): ProfileRoute
     if (!res.headersSent) res.status(500).json({ error: 'server_error' });
   };
 
-  router.get(SAVE_CODE_PATH, limited, (req, res) => {
-    const s = session(req, res);
-    if (s?.id === '') return;
-    if (s === null) {
-      res.status(401).json({ error: 'no_session' });
-      return;
+  router.get(SAVE_CODE_PATH, limited, async (req, res) => {
+    try {
+      const s = await required(req, res);
+      if (s === null) return;
+      const createdAt = await options.store.saveCodeMadeAt(s.id);
+      const linked = s.discordId !== null && s.discordId !== s.id;
+      res.json((linked ? { createdAt, linked } : { createdAt }) satisfies SaveCodeStatus);
+    } catch (error) {
+      codeFail(res, error);
     }
-    options.store
-      .saveCodeMadeAt(s.id)
-      .then((createdAt) => res.json({ createdAt } satisfies SaveCodeStatus))
-      .catch((error: unknown) => {
-        codeFail(res, error);
-      });
   });
 
-  // Makes a code, replacing any old one, and shows it this once.
-  router.post(SAVE_CODE_PATH, limited, writeGuard, body, (req, res) => {
-    const s = session(req, res);
-    if (s?.id === '') return;
-    if (s === null) {
-      res.status(401).json({ error: 'no_session' });
-      return;
+  // Makes a code in place of any old one and shows it once; it signs out every other session, and the maker gets a fresh credential.
+  router.post(SAVE_CODE_PATH, limited, writeGuard, body, async (req, res) => {
+    try {
+      const s = await required(req, res);
+      if (s === null) return;
+      if (!NoBody.safeParse(req.body).success) {
+        res.status(400).json({ error: 'bad_request' });
+        return;
+      }
+      if (!codeIssues.take(s.id)) {
+        res.status(429).json({ error: 'rate_limited' });
+        return;
+      }
+      const code = newSaveCode();
+      const createdAt = now();
+      const linkedFrom = s.discordId !== null && s.discordId !== s.id ? s.discordId : null;
+      const epoch = await options.store.setSaveCode(s.id, hashSaveCode(code.bare), createdAt, linkedFrom);
+      const issued: SaveCodeIssued = { code: code.shown, createdAt };
+      if (s.discordId !== null) issued.token = signDiscordToken(options.keys, s.id, epoch, s.discordId, now());
+      else if (bearer(req)) issued.token = signCookie(options.keys, s.id, now(), epoch);
+      else res.setHeader('Set-Cookie', setCookieHeader(options.keys, signCookie(options.keys, s.id, now(), epoch)));
+      res.json(issued);
+    } catch (error) {
+      codeFail(res, error);
     }
-    if (!NoBody.safeParse(req.body).success) {
-      res.status(400).json({ error: 'bad_request' });
-      return;
-    }
-    if (!codeIssues.take(s.id)) {
-      res.status(429).json({ error: 'rate_limited' });
-      return;
-    }
-    const code = newSaveCode();
-    const createdAt = now();
-    options.store
-      .setSaveCode(s.id, hashSaveCode(code.bare), createdAt)
-      .then(() => res.json({ code: code.shown, createdAt } satisfies SaveCodeIssued))
-      .catch((error: unknown) => {
-        codeFail(res, error);
-      });
   });
 
-  // Every try counts against the network and the global budget before any lookup. A wrong, replaced or deleted
-  // code all get the same answer. Bearer hosts (Discord) get their identity from the host, so a switch would not hold.
+  // Every try counts before any lookup and every miss looks alike; a bearer request must carry a Discord sign-in.
   const redeemGate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    if (req.headers.authorization !== undefined) {
-      res.status(403).json({ error: 'not_available' });
-      return;
+    if (bearer(req)) {
+      const value = readCookie(req.headers.cookie);
+      if ((value === null ? null : verifyCookie(options.keys, value, now()))?.discordId == null) {
+        res.status(403).json({ error: 'not_available' });
+        return;
+      }
     }
     if (!(await options.saveCodeRedeems.perNetwork.take(ipKey(requestIp(req)))) || !(await options.saveCodeRedeems.overall.take('all'))) {
       res.status(429).json({ error: 'rate_limited' });
@@ -284,27 +324,51 @@ export function createProfileRouter(options: ProfileRouterOptions): ProfileRoute
     next();
   };
 
-  router.post(SAVE_CODE_REDEEM_PATH, limited, writeGuard, redeemGate, body, (req, res) => {
+  // A browser gets a cookie for the code's profile; a Discord player gets a link that every launch follows until a newer code.
+  router.post(SAVE_CODE_REDEEM_PATH, limited, writeGuard, redeemGate, body, async (req, res) => {
     const parsed = SaveCodeRedeemSchema.safeParse(req.body);
     const bare = parsed.success ? normalizeSaveCode(parsed.data.code) : null;
     if (bare === null) {
       res.status(400).json({ error: 'bad_request' });
       return;
     }
-    options.store
-      .findSaveCode(hashSaveCode(bare))
-      .then(async (id) => {
-        if (id === null) {
-          res.status(404).json({ error: 'unknown_code' });
-          return;
-        }
-        const data = await loadProfile(options.store, id, now());
-        res.setHeader('Set-Cookie', setCookieHeader(options.keys, signCookie(options.keys, id, now())));
-        res.json(profileSummary(data, now()));
-      })
-      .catch((error: unknown) => {
-        codeFail(res, error);
-      });
+    try {
+      const discord = bearer(req) ? await required(req, res) : null;
+      if (bearer(req) && discord === null) return;
+      const found = await options.store.findSaveCode(hashSaveCode(bare));
+      if (found === null) {
+        res.status(404).json({ error: 'unknown_code' });
+        return;
+      }
+      const data = await loadProfile(options.store, found.id, now());
+      const discordId = discord?.discordId ?? null;
+      if (discordId === null) res.setHeader('Set-Cookie', setCookieHeader(options.keys, signCookie(options.keys, found.id, now(), found.epoch)));
+      else if (found.id === discordId) await options.store.unlinkDiscord(discordId);
+      else await options.store.linkDiscord(discordId, found, now());
+      res.json(profileSummary(data, now()));
+    } catch (error) {
+      codeFail(res, error);
+    }
+  });
+
+  // Discord only: stop opening a code's profile; the next sign-in opens the player's own Discord profile again.
+  router.post(SAVE_CODE_UNLINK_PATH, limited, writeGuard, body, async (req, res) => {
+    try {
+      const s = await required(req, res);
+      if (s === null) return;
+      if (s.discordId === null) {
+        res.status(403).json({ error: 'not_available' });
+        return;
+      }
+      if (!NoBody.safeParse(req.body).success) {
+        res.status(400).json({ error: 'bad_request' });
+        return;
+      }
+      await options.store.unlinkDiscord(s.discordId);
+      res.status(204).end();
+    } catch (error) {
+      codeFail(res, error);
+    }
   });
 
   return {

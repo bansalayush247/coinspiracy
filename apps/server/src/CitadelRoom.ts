@@ -82,7 +82,7 @@ import { seasonAt } from '@byzantine-council/shared/seasons';
 import { CitadelState, PlayerState, ProposalState, RecapEntry, VIEW_TAGS } from '@byzantine-council/shared/state';
 import type { CeremonyFailure } from './ceremony.js';
 import { MeetingDesk, type CouncilFailure } from './meeting.js';
-import { profileIdFromCookieHeader } from './profile/session.js';
+import { signedInFromCookieHeader } from './profile/signIn.js';
 import { loadProfile } from './profile/store.js';
 import { isCosmeticId } from '@byzantine-council/shared/economy';
 import { awardMatch, type Payee } from './profile/rewards.js';
@@ -321,7 +321,7 @@ export class CitadelRoom extends Room<{ state: CitadelState; client: CitadelClie
       throw new ServerError(CLOSE_CODES.TOO_MANY_CONNECTIONS, 'Too many players from your network.');
     }
     const profiles = roomPolicy().profiles;
-    const profileId = profiles === null ? null : profileIdFromCookieHeader(profiles.keys, context.headers.get('cookie'), Date.now());
+    const profileId = profiles === null ? null : ((await signedInFromCookieHeader(profiles, context.headers.get('cookie'), Date.now()))?.id ?? null);
     return { nickname: parsed.data.nickname, ipKey: key, profileId, bot: false };
   }
 

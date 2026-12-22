@@ -1,5 +1,6 @@
 // The programs that run on the graphics card. They all start from one block of numbers about the view and the light, so
 // that walls, road, sea and sky agree on where the horizon is and which colour the distance fades to.
+import { GLIMPSES } from '../game/solid.js';
 import { CLOUD_EDGE, CLOUD_SHEET, PLASTER_LAYER } from './gl.js';
 import { MATERIALS, MATERIAL_STEP } from './mesh.js';
 import { GROUND_KINDS, SEA_LEVEL } from './types.js';
@@ -48,7 +49,7 @@ export type SceneField = (typeof SCENE_FIELDS)[number];
 export const SCENE_BLOCK = 'Scene';
 
 /** The texture units every program reads its pictures from. */
-export const UNITS = { uPicture: 0, uGrain: 1, uKinds: 2, uSea: 3, uShore: 4, uSwell: 5, uClouds: 6 } as const;
+export const UNITS = { uPicture: 0, uGrain: 1, uKinds: 2, uSea: 3, uShore: 4, uSwell: 5, uClouds: 6, uRooms: 7 } as const;
 
 // Coats of paint lie on each other in tiny pushes that add up to no more than this; anything pushed further means it in tiles.
 const LAYERS_DEEP = 0.1;
@@ -175,12 +176,12 @@ out vec2 vRoom;
 void main() {
   vec3 at = aAt * uPlace.w;
   at = vec3(at.x * uTurn.x - at.y * uTurn.y, at.x * uTurn.y + at.y * uTurn.x, at.z) + uPlace.xyz;
+  // Walls made of something keep their place in the room behind them, and glass which room it is, in place of offset and sway.
+  bool made = aTraits.y > 0.01 && aTraits.y < 0.95;
   float wind = sin(uEye.w * 1.7 + at.x * 0.8 + at.y * 0.5) * 0.65 + sin(uEye.w * 3.3 + at.x * 0.4 - at.y * 0.9) * 0.35;
-  at.xy += aTraits.z * wind * vec2(0.03, 0.012);
+  at.xy += (made ? 0.0 : aTraits.z) * wind * vec2(0.03, 0.012);
   vec2 way = at.xy - uEye.xy;
   way /= max(length(way), 1e-4);
-  // Walls made of something keep their place in the room behind them where other shapes keep their offset.
-  bool made = aTraits.y > 0.01 && aTraits.y < 0.95;
   vRoom = made ? aOffset.xy : vec2(0.0);
   if (!made) {
     // Figures grow from their feet; the shadow under them lies a little higher and stays where it is.
@@ -202,6 +203,7 @@ in vec4 vColor;
 in vec4 vTraits;
 in vec2 vRoom;
 uniform sampler2DArray uGrain;
+uniform sampler2DArray uRooms;
 ${WALLS}
 // How solid the whole thing is, and how far off its small details have melted away (0 for shapes that never do).
 uniform vec2 uShow;
@@ -220,7 +222,8 @@ void main() {
   float glow = vTraits.x;
   if (made >= ${MATERIALS.room}) {
     if (glow > 0.4 && glow < 0.6) glow = step(0.6, noiseOf(vec2(floor(vRoom.x), 53.0)));
-    paint = roomBehind(paint, way, facing, made == ${MATERIALS.shop}, glow);
+    int kind = clamp(int(vTraits.z * 255.0 + 0.5), 0, ${GLIMPSES.length - 1});
+    paint = roomBehind(paint, way, facing, made == ${MATERIALS.shop}, kind, glow);
   }
   else if (made > 0) paint = madeOf(made, paint, facing, far);
   // A wall is a little darker where it meets the ground.

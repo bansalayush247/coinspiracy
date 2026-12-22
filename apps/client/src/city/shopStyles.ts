@@ -1,9 +1,10 @@
 // The shops of Saltmarket and the docks: a street floor of glass with the trade's goods behind it, and above the name
 // board a building of its own kind.
 import type { ShopTrade } from '@byzantine-council/shared/city';
+import type { Glimpse } from '../game/solid.js';
 import { lit, mix, shade } from '../game/palette.js';
 import {
-  ROUND, Wall, aerial, airUnit, awning, band, brackets, chimney, cornice, dice, dormer, downpipe, gableRoof, grown, inRound, isFront, mansard, mass, parapet, parasol, pergola, planter, quoins, sheet, skylight, stairHut,
+  FINISH, ROUND, Wall, aerial, airUnit, awning, band, brackets, chimney, cornice, dice, dormer, downpipe, gableRoof, grown, inRound, isFront, mansard, mass, parapet, parasol, pergola, planter, quoins, sheet, skylight, stairHut,
   tuft, vent, wallsOf, waterTank, windowAt, windowRow, type Coat, type G, type Rect, type WindowLook,
 } from './facadeKit.js';
 
@@ -15,6 +16,8 @@ export interface ShopJob {
   readonly nth: number;
   readonly high: number;
   readonly trade: ShopTrade;
+  /** The room seen through its windows. */
+  readonly glimpse: Glimpse;
   readonly door: () => void;
   readonly doorAt: number;
   readonly doorHalf: number;
@@ -25,6 +28,9 @@ type Style = (job: ShopJob) => void;
 const of = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length] as T;
 const coat = (color: number, made: Coat['made']): Coat => ({ color, made });
 const CREAM = 0xfaf1df;
+
+// What a shop shows in its window and paints on its side walls: its trade's goods, or the electronics store's gadgets.
+type Wares = ShopTrade | 'electronics';
 
 /** A trade's own colour, for its woodwork and its awning. */
 export const SHOP_TRIM: Readonly<Record<ShopTrade, number>> = { tailor: 0x814459, barber: 0x3f5f92, hats: 0x4e7659, surf: 0x2f8a94, cafe: 0xaa5f46 };
@@ -38,9 +44,10 @@ const UPSTAIRS = 84;
 
 // The street floor: pilasters, a stall riser under wide glass, goods on show, and glass down the sides.
 function shopFloor(job: ShopJob, c: Coat): void {
-  const { g, r, seed, trade, doorAt, doorHalf } = job;
+  const { g, r, seed, trade, glimpse, doorAt, doorHalf } = job;
   const wood = SHOP_TRIM[trade];
   const dark = shade(wood, 0.28);
+  const wares: Wares = glimpse === 'electronics' ? 'electronics' : trade;
   for (const w of wallsOf(g, r, c)) {
     if (isFront(w)) {
       w.quad(w.a + 0.1, w.b - 0.1, 0, BOARD.low, dark, 0.004);
@@ -48,8 +55,8 @@ function shopFloor(job: ShopJob, c: Coat): void {
         if (b - a < 0.24) continue;
         w.box(a - 0.03, b + 0.03, 1, GLASS.sill - 1.5, 0.05, wood);
         for (let i = 0, n = Math.max(1, Math.round((b - a) / 0.5)); i < n; i++) w.quad(a + ((i + 0.12) * (b - a)) / n, a + ((i + 0.88) * (b - a)) / n, 3, GLASS.sill - 3.5, shade(wood, 0.2), w.round ? 0.055 : 0.02);
-        shopWindow(w, a, b, seed, trade);
-        display(w, a, b, trade, seed);
+        shopWindow(w, a, b, seed, trade, glimpse);
+        display(w, a, b, wares, seed);
       }
       for (const u of [w.a + 0.05, w.b - 0.05, doorAt - doorHalf - 0.07, doorAt + doorHalf + 0.07]) w.box(u - 0.045, u + 0.045, 0, AWNING.low + 3, 0.06, lit(wood, 0.12));
       continue;
@@ -58,22 +65,22 @@ function shopFloor(job: ShopJob, c: Coat): void {
     for (let i = 0; i < n; i++) {
       const [a, b] = [w.a + 0.2 + (i * (w.long - 0.4)) / n + 0.08, w.a + 0.2 + ((i + 1) * (w.long - 0.4)) / n - 0.08];
       if ((i + seed) % 3 === 2 && n > 1) {
-        mural(w, a, b, trade);
+        mural(w, a, b, wares, SHOP_TRIM[trade]);
         continue;
       }
-      shopWindow(w, a, b, seed + i, trade);
-      display(w, a, b, trade, seed + i + 3);
+      shopWindow(w, a, b, seed + i, trade, glimpse);
+      display(w, a, b, wares, seed + i + 3);
       awning(w, a - 0.04, b + 0.04, 53, 46, 0.26, SHOP_TRIM[trade], CREAM, true, 0.17);
     }
     w.box(w.a, w.b, BOARD.low - 1.6, BOARD.low + 0.6, 0.035, mix(c.color, CREAM, 0.5));
   }
 }
 
-// A wide pane in a frame of its own with slim bars, the shop's shelves behind it.
-function shopWindow(w: Wall, a: number, b: number, seed: number, trade: ShopTrade): void {
+// A wide pane in a frame of its own with slim bars, the shop's own room behind it.
+function shopWindow(w: Wall, a: number, b: number, seed: number, trade: ShopTrade, glimpse: Glimpse): void {
   const wood = SHOP_TRIM[trade];
   const { sill, head } = GLASS;
-  if (w.round) w.quad(a, b, sill, head, 0xf0d8a8, 0.006, { made: 'shop', left: a - 2.6, floor: 0, cell: Math.floor(dice(seed, a, 5) * 24) * 8, lit: true });
+  if (w.round) w.quad(a, b, sill, head, 0xf0d8a8, 0.006, { made: 'shop', left: a - 2.6, floor: 0, cell: Math.floor(dice(seed, a, 5) * 24) * 8, lit: true, glimpse });
   else {
     w.quad(a, b, sill, head, mix(wood, 0xeec895, 0.74), 0.01);
     w.poly([[a, head - 14], [b, head - 8], [b, head - 3], [a, head - 9]], 0xfff8e4, 0.012, undefined, 0.35);
@@ -87,16 +94,25 @@ function shopWindow(w: Wall, a: number, b: number, seed: number, trade: ShopTrad
 }
 
 // What the trade puts in its window, standing just behind the glass.
-function display(w: Wall, a: number, b: number, trade: ShopTrade, seed: number): void {
+function display(w: Wall, a: number, b: number, trade: Wares, seed: number): void {
   const floor = GLASS.sill;
-  const every = trade === 'surf' ? 0.2 : trade === 'barber' ? 0.34 : trade === 'tailor' ? 0.36 : trade === 'hats' ? 0.31 : 0.22;
+  const every = trade === 'surf' ? 0.2 : trade === 'barber' ? 0.34 : trade === 'tailor' ? 0.36 : trade === 'hats' ? 0.31 : trade === 'electronics' ? 0.26 : 0.22;
   const n = Math.max(1, Math.floor((b - a - 0.08) / (w.round ? every : every * 1.5)));
   const ring = (u: number, z: number, rx: number, rz: number): (readonly [number, number])[] => Array.from({ length: 9 }, (_, i) => [u + Math.cos((i / 9) * Math.PI * 2) * rx, z + Math.sin((i / 9) * Math.PI * 2) * rz] as const);
   for (let i = 0; i < n; i++) {
     const u = a + 0.04 + ((i + 0.5) * (b - a - 0.08)) / n;
     const color = of([0xd9685a, 0x4f8fa8, 0xe8c06a, 0x7a9a5c, 0x9a6a9a, 0xf2ead8], i + seed);
     const at = 0.018;
-    if (trade === 'tailor') {
+    if (trade === 'electronics') {
+      // A tablet, a phone or a hardware wallet on a little stand, its screen lit.
+      const kind = (i + seed) % 3;
+      const [high, wide] = kind === 0 ? [13, 0.07] : kind === 1 ? [10, 0.042] : [6, 0.04];
+      const [z0, z1] = [floor + 4.6, floor + 1.4 + high];
+      w.quad(u - 0.01, u + 0.01, floor, floor + 3, 0x6a6e74, at);
+      w.quad(u - wide, u + wide, floor + 3, floor + 3 + high, 0x1e2228, at + 0.002);
+      w.quad(u - wide + 0.016, u + wide - 0.016, z0, z1, kind === 2 ? 0xf7931a : of([0x5fd3ff, 0x8fe07a], i), at + 0.004, FINISH.glow);
+      if (kind !== 2) w.quad(u - wide + 0.016, u + wide - 0.016, z1 - 2, z1, 0xf4f8fa, at + 0.006, FINISH.glow);
+    } else if (trade === 'tailor') {
       // A robe on a stand.
       w.quad(u - 0.008, u + 0.008, floor, floor + 8, 0x4a3428, at);
       w.poly([[u - 0.1, floor + 5], [u + 0.1, floor + 5], [u + 0.055, floor + 23], [u, floor + 26], [u - 0.055, floor + 23]], color, at);
@@ -139,8 +155,7 @@ function display(w: Wall, a: number, b: number, trade: ShopTrade, seed: number):
 }
 
 // The trade's sign painted large on a side wall.
-function mural(w: Wall, a: number, b: number, trade: ShopTrade): void {
-  const wood = SHOP_TRIM[trade];
+function mural(w: Wall, a: number, b: number, trade: Wares, wood: number): void {
   const mid = (a + b) / 2;
   const half = Math.min(0.46, (b - a) / 2);
   const ring = (k: number, n = 18): (readonly [number, number])[] => Array.from({ length: n }, (_, i) => [mid + Math.cos((i / n) * Math.PI * 2) * k, 27 + Math.sin((i / n) * Math.PI * 2) * k * ROUND] as const);
@@ -148,7 +163,13 @@ function mural(w: Wall, a: number, b: number, trade: ShopTrade): void {
   w.poly(ring(half * 0.9), CREAM, 0.012);
   const dark = shade(wood, 0.2);
   const q = (u0: number, u1: number, z0: number, z1: number, c = dark): void => { w.quad(mid + u0 * half, mid + u1 * half, 27 + z0 * half * ROUND, 27 + z1 * half * ROUND, c, 0.014); };
-  if (trade === 'cafe') {
+  if (trade === 'electronics') {
+    // A phone with a chart on its screen.
+    q(-0.26, 0.26, -0.6, 0.6);
+    q(-0.2, 0.2, -0.44, 0.48, 0x5fd3ff);
+    q(-0.05, 0.05, -0.55, -0.5, CREAM);
+    for (const [u, top] of [[-0.12, -0.1], [-0.02, 0.06], [0.08, 0.26]] as const) q(u - 0.035, u + 0.035, -0.3, top);
+  } else if (trade === 'cafe') {
     q(-0.4, 0.26, -0.36, 0.2);
     w.poly([[0.26, 0.1], [0.5, 0.08], [0.5, -0.2], [0.26, -0.26]].map(([u = 0, z = 0]) => [mid + u * half, 27 + z * half * ROUND] as const), dark, 0.014);
     w.poly([[0.28, 0], [0.4, 0], [0.4, -0.12], [0.28, -0.16]].map(([u = 0, z = 0]) => [mid + u * half, 27 + z * half * ROUND] as const), CREAM, 0.016);

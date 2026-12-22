@@ -1,0 +1,10 @@
+{
+  "rest": { "days": 1, "everyDays": 7 },
+  "milestones": [
+    { "days": 3, "sats": 100, "xp": 25 },
+    { "days": 7, "sats": 250, "xp": 50 },
+    { "days": 14, "sats": 400, "xp": 100 },
+    { "days": 30, "sats": 750, "xp": 200 }
+  ],
+  "repeat": { "everyDays": 30, "sats": 750, "xp": 200 }
+}

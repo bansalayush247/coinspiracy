@@ -4,7 +4,7 @@ import { cssColor, shade } from '../game/palette.js';
 import { StreetView, type SeenFrom } from './streetView.js';
 import { GlanceInput } from './glanceInput.js';
 import { tipGroundColor } from './gullmoorGround.js';
-import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DOOR_TUNING, DeedLineSchema, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MINT_ENTRANCE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_GATE, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, barberSeats, buildingName, districtAt, doorAt, doorColumn, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, scriptOf, shopIn, spotAt, toLocal, toWorld, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type Deed, type Dish, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
+import { CITY_DISTRICTS, CITY_HEIGHT, CITY_MAP, CITY_MESSAGES, CITY_WALKABLE, CITY_WIDTH, DOOR_TUNING, DeedLineSchema, DepositResultSchema, DoorResultSchema, ENTER_RANGE, MINT_ENTRANCE, MarketMessageSchema, PunchLineSchema, RestResultSchema, SavingsResultSchema, TradeResultSchema, VAULT_GATE, HOMES_TUNING, MY_HOME, atExit, atFerryStop, atVault, barberSeats, buildingName, districtAt, doorAt, doorColumn, doorBySeed, friendOf, isRough, lockedDoorAt, layoutFor, roughStreetWeight, scriptOf, shopIn, spotAt, toLocal, toWorld, type CityCar, type CityDrop, type CityPlayer, type DepositResult, type Deed, type Dish, type DistrictId, type DoorResult, type RestResult, type RoomKind, type SavingsOp, type SavingsResult, type RoomSpot, type SpotKind } from '@byzantine-council/shared/city';
 import type { ShopId } from '@byzantine-council/shared/economy';
 import { EMOTES, EmoteLineSchema, JumpLineSchema, type Emote } from '@byzantine-council/shared/hub';
 import { audio } from '../audio/engine.js';
@@ -547,7 +547,7 @@ export class CityController {
       if (how === 'door' || (how === 'there' && !last)) return;
       if (how === 'there' && trip.to === 'mint') this.onToast(t('trip.atMint'));
       this.#endTrip(how === 'short' && !this.scene.meDown);
-    }, reach);
+    }, reach, roughStreetWeight);
     if (!started) {
       trip.walking = false;
       this.#endTrip(true);

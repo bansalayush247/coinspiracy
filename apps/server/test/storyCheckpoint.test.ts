@@ -22,7 +22,7 @@ import { canStand } from '@byzantine-council/shared/pathfinding';
 import { STORY_CHECKPOINT_MS, withCheckpoint, type StoryCheckpoint } from '@byzantine-council/shared/progression';
 import type { MissionRoom } from '../src/city/MissionRoom.js';
 import { MemoryProfileStore } from '../src/profile/store.js';
-import { COOKIE_NAME, profileIdFromCookieHeader, type SessionKeys } from '../src/profile/session.js';
+import { COOKIE_NAME, readCookie, verifyCookie, type SessionKeys } from '../src/profile/session.js';
 import { ORIGIN, freshIp, sdk, sleep, startServer, waitFor } from './helpers.js';
 
 const PORT = 3933;
@@ -54,7 +54,7 @@ async function profile(cookie: string): Promise<{ balance: number; progress: { c
 }
 
 function idOf(cookie: string): string {
-  const id = profileIdFromCookieHeader(keys, cookie, Date.now());
+  const id = verifyCookie(keys, readCookie(cookie) ?? '', Date.now())?.id ?? null;
   if (id === null) throw new Error('no profile');
   return id;
 }

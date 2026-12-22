@@ -374,6 +374,12 @@ export class MatchView {
     }, PROXIMITY_MS);
   }
 
+  /** Acts out a streak reward just paid: a card slides in with a coin, and an open rewards panel lists it. */
+  streakPaid(words: string): void {
+    this.#achievements.announce('streak', words);
+    this.#rewards.addStreak(words);
+  }
+
   detach(): void {
     for (const off of this.#unsubscribe) off();
     this.#unsubscribe = [];

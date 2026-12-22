@@ -4,7 +4,7 @@ import { BUILDING_DOORS, CITY_MESSAGES, CITY_ROOM, CityState, DepositResultSchem
 import { HARDWARE_WALLET_ID, SPENDING_CAP, walletFromAmount } from '@byzantine-council/shared/economy';
 import type { CityRoom } from '../src/city/CityRoom.js';
 import { MemoryProfileStore, type ProfileData } from '../src/profile/store.js';
-import { COOKIE_NAME, profileIdFromCookieHeader, type SessionKeys } from '../src/profile/session.js';
+import { COOKIE_NAME, readCookie, verifyCookie, type SessionKeys } from '../src/profile/session.js';
 import { ORIGIN, freshIp, sdk, startServer, waitFor } from './helpers.js';
 
 const PORT = 3929;
@@ -27,7 +27,7 @@ async function guest(): Promise<{ cookie: string; id: string }> {
   const res = await fetch(`${BASE}/api/session`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-real-ip': freshIp() }, body: '{}' });
   const value = /bc_guest=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1] ?? '';
   const cookie = `${COOKIE_NAME}=${value}`;
-  const id = profileIdFromCookieHeader(keys, cookie, Date.now());
+  const id = verifyCookie(keys, readCookie(cookie) ?? '', Date.now())?.id ?? null;
   if (id === null) throw new Error('no profile id');
   return { cookie, id };
 }

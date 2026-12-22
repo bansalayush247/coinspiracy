@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { ColyseusTestServer } from '@colyseus/testing';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { DiscordTokenReplySchema, SAVE_CODE_PATH, SAVE_CODE_REDEEM_PATH, SAVE_CODE_UNLINK_PATH, SaveCodeIssuedSchema } from '@byzantine-council/shared';
 import { loadConfig } from '../src/config.js';
 import { discordConfig, type DiscordConfig } from '../src/discord/config.js';
 import { DISCORD_API, discordProfileId, type FetchLike } from '../src/discord/oauth.js';
@@ -10,10 +11,11 @@ import { DISCORD_TOKEN_PATH, createDiscordRouter } from '../src/discord/router.j
 import { MAX_FRAME_ANCESTORS, frameAncestorsDirective, parseFrameAncestors } from '../src/frameAncestors.js';
 import { gateSecurityHeaders } from '../src/httpGate.js';
 import { BEARER_MAX_AGE_S, applyBearerSession } from '../src/profile/bearer.js';
+import { SAVE_CODE_LIMITS } from '../src/profile/saveCode.js';
 import { MemoryProfileStore } from '../src/profile/store.js';
-import { COOKIE_NAME, signCookie, verifyCookie, type SessionKeys } from '../src/profile/session.js';
+import { COOKIE_NAME, signCookie, signDiscordToken, verifyCookie, type SessionKeys } from '../src/profile/session.js';
 import { createScaling } from '../src/scaling/index.js';
-import { ORIGIN, createRoom, freshIp, sdk, startServer, waitFor } from './helpers.js';
+import { ORIGIN, createRoom, freshIp, sdk, sleep, startServer, waitFor } from './helpers.js';
 
 const PORT = 3871;
 const BASE = `http://127.0.0.1:${String(PORT)}`;
@@ -102,6 +104,47 @@ function withBearer(path: string, token: string, init: RequestInit = {}): Promis
   return fetch(`${BASE}${path}`, { ...init, headers: { origin: DISCORD_ORIGIN, 'x-real-ip': freshIp(), authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(init.headers as Record<string, string> | undefined) } });
 }
 
+function postBearer(path: string, token: string, body: unknown, ip = freshIp()): Promise<Response> {
+  return withBearer(path, token, { method: 'POST', body: JSON.stringify(body), headers: { 'x-real-ip': ip } });
+}
+
+function web(path: string, cookie: string | null, body?: unknown): Promise<Response> {
+  const headers: Record<string, string> = { origin: ORIGIN, 'x-real-ip': freshIp(), 'content-type': 'application/json' };
+  if (cookie !== null) headers['cookie'] = cookie;
+  return fetch(`${BASE}${path}`, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
+}
+
+function cookieFrom(res: Response): string {
+  const value = /bc_guest=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1];
+  if (value === undefined) throw new Error('no cookie');
+  return `${COOKIE_NAME}=${value}`;
+}
+
+async function webOwner(): Promise<{ cookie: string; code: string; id: string }> {
+  const start = await web('/api/session', null, {});
+  const guest = cookieFrom(start);
+  expect((await web('/api/progress/title', guest, { title: 'apprentice' })).status).toBe(200);
+  const made = await web(SAVE_CODE_PATH, guest, {});
+  const cookie = cookieFrom(made);
+  const id = verifyCookie(keys, cookie.slice(COOKIE_NAME.length + 1), Date.now())?.id ?? '';
+  return { cookie, code: SaveCodeIssuedSchema.parse(await made.json()).code, id };
+}
+
+async function launch(user: string): Promise<{ token: string; signedOut: boolean }> {
+  const res = await exchange({ code: user });
+  expect(res.status).toBe(200);
+  const reply = DiscordTokenReplySchema.parse(await res.json());
+  return { token: reply.token, signedOut: reply.signedOut === true };
+}
+
+async function titleWith(token: string): Promise<string | null> {
+  const res = await withBearer('/api/profile', token);
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { progress: { chosenTitle: string | null } }).progress.chosenTitle;
+}
+
+const aliceId = (): string => discordProfileId(Buffer.from(ENV.DISCORD_PROFILE_SECRET), USERS['alice'] ?? '');
+
 describe('discord token exchange', () => {
   it('maps a Discord user to a stable guest profile and returns a signed session token', async () => {
     const first = await tokenFor('alice');
@@ -172,6 +215,121 @@ describe('discord token exchange', () => {
   });
 });
 
+describe('save codes in Discord', () => {
+  afterEach(async () => {
+    const { token } = await launch('alice');
+    await postBearer(SAVE_CODE_UNLINK_PATH, token, {});
+    const bob = await launch('bob');
+    await postBearer(SAVE_CODE_UNLINK_PATH, bob.token, {});
+  });
+
+  it('opens the code\'s profile on every launch from then on, until the player goes back', async () => {
+    const owner = await webOwner();
+    const own = await launch('alice');
+    expect(verifyCookie(keys, own.token, Date.now())).toMatchObject({ id: aliceId(), discordId: aliceId() });
+    expect(await titleWith(own.token)).toBeNull();
+    expect(await (await withBearer(SAVE_CODE_PATH, own.token)).json()).toEqual({ createdAt: null });
+    const used = await postBearer(SAVE_CODE_REDEEM_PATH, own.token, { code: owner.code });
+    expect(used.status).toBe(200);
+    expect(used.headers.get('set-cookie')).toBeNull();
+    expect(((await used.json()) as { progress: { chosenTitle: string } }).progress.chosenTitle).toBe('apprentice');
+    const linked = await launch('alice');
+    expect(linked.signedOut).toBe(false);
+    expect(verifyCookie(keys, linked.token, Date.now())).toMatchObject({ id: owner.id, epoch: 1, discordId: aliceId() });
+    expect(linked.token).not.toContain(USERS['alice']);
+    expect(await titleWith(linked.token)).toBe('apprentice');
+    expect(await (await withBearer(SAVE_CODE_PATH, linked.token)).json()).toMatchObject({ linked: true });
+    expect(await titleWith((await launch('bob')).token)).toBeNull();
+    const back = await postBearer(SAVE_CODE_UNLINK_PATH, linked.token, {});
+    expect(back.status).toBe(204);
+    const home = await launch('alice');
+    expect(home.signedOut).toBe(false);
+    expect(verifyCookie(keys, home.token, Date.now())?.id).toBe(aliceId());
+    expect(await titleWith(home.token)).toBeNull();
+  });
+
+  it('signs a linked player out when the profile makes a new code, back to their own profile with a notice once', async () => {
+    const owner = await webOwner();
+    const own = await launch('alice');
+    expect((await postBearer(SAVE_CODE_REDEEM_PATH, own.token, { code: owner.code })).status).toBe(200);
+    const linked = await launch('alice');
+    const look = { outfit: 'outfit:blue', hair: 'hair:hood', dye: 'dye:dark', beard: null, hat: null, shades: null, board: null };
+    expect((await postBearer('/api/look', linked.token, { look })).status).toBe(200);
+    const made = await web(SAVE_CODE_PATH, owner.cookie, {});
+    const ownerCookie = cookieFrom(made);
+    const stale = await withBearer('/api/profile', linked.token);
+    expect(stale.status).toBe(401);
+    expect(await stale.json()).toEqual({ error: 'signed_out' });
+    expect((await postBearer(SAVE_CODE_REDEEM_PATH, linked.token, { code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ' })).status).toBe(401);
+    const fresh = sdk(PORT, { Cookie: ownerCookie });
+    const ownerRoom = await createRoom(fresh, { nickname: 'Owner', private: true });
+    const proxied = sdk(PORT, { Origin: DISCORD_ORIGIN });
+    proxied.auth.token = linked.token;
+    const staleRoom = await createRoom(proxied, { nickname: 'Stale', private: true });
+    await waitFor(() => ownerRoom.state.players.get(ownerRoom.sessionId)?.outfit === 'outfit:blue', 'the owner wears the profile look');
+    await sleep(200);
+    expect(staleRoom.state.players.get(staleRoom.sessionId)?.outfit).not.toBe('outfit:blue');
+    const relaunch = await launch('alice');
+    expect(relaunch.signedOut).toBe(true);
+    expect(verifyCookie(keys, relaunch.token, Date.now())?.id).toBe(aliceId());
+    expect(await titleWith(relaunch.token)).toBeNull();
+    expect((await launch('alice')).signedOut).toBe(false);
+  });
+
+  it('keeps a linked player who makes the new code on the profile, with a fresh token, and signs everyone else out', async () => {
+    const owner = await webOwner();
+    for (const user of ['alice', 'bob']) expect((await postBearer(SAVE_CODE_REDEEM_PATH, (await launch(user)).token, { code: owner.code })).status).toBe(200);
+    const linked = await launch('alice');
+    const made = await postBearer(SAVE_CODE_PATH, linked.token, {});
+    expect(made.status).toBe(200);
+    const { token } = SaveCodeIssuedSchema.parse(await made.json());
+    expect(verifyCookie(keys, token ?? '', Date.now())).toMatchObject({ id: owner.id, epoch: 2, discordId: aliceId() });
+    expect(await titleWith(token ?? '')).toBe('apprentice');
+    expect((await withBearer('/api/profile', linked.token)).status).toBe(401);
+    expect((await web('/api/profile', owner.cookie)).status).toBe(401);
+    expect(await launch('alice')).toMatchObject({ signedOut: false });
+    expect(verifyCookie(keys, (await launch('alice')).token, Date.now())?.id).toBe(owner.id);
+    expect((await launch('bob')).signedOut).toBe(true);
+  });
+
+  it('lets a player make a code for their own Discord profile, and using it from a linked profile goes back home', async () => {
+    const own = await launch('alice');
+    const made = await postBearer(SAVE_CODE_PATH, own.token, {});
+    const issued = SaveCodeIssuedSchema.parse(await made.json());
+    expect(verifyCookie(keys, issued.token ?? '', Date.now())).toMatchObject({ id: aliceId(), epoch: 1, discordId: aliceId() });
+    expect((await withBearer('/api/profile', own.token)).status).toBe(401);
+    expect(verifyCookie(keys, (await launch('alice')).token, Date.now())?.epoch).toBe(1);
+    const owner = await webOwner();
+    expect((await postBearer(SAVE_CODE_REDEEM_PATH, issued.token ?? '', { code: owner.code })).status).toBe(200);
+    const linked = await launch('alice');
+    expect(verifyCookie(keys, linked.token, Date.now())?.id).toBe(owner.id);
+    expect((await postBearer(SAVE_CODE_REDEEM_PATH, linked.token, { code: issued.code })).status).toBe(200);
+    expect(verifyCookie(keys, (await launch('alice')).token, Date.now())?.id).toBe(aliceId());
+  });
+
+  it('only links for a current Discord sign-in, never for a token another identity could hold', async () => {
+    const owner = await webOwner();
+    const own = await launch('alice');
+    const [id = '', issuedAt = '', epoch = '', , sig = ''] = own.token.split('.');
+    const swapped = `${id}.${issuedAt}.${epoch}.${verifyCookie(keys, (await launch('bob')).token, Date.now())?.discordId ?? ''}.${sig}`;
+    const guestToken = signCookie(keys, aliceId(), Date.now(), verifyCookie(keys, own.token, Date.now())?.epoch ?? 0);
+    const foreign = signDiscordToken({ ...keys, current: Buffer.from('z'.repeat(32)) }, aliceId(), 0, aliceId(), Date.now());
+    for (const token of [swapped, guestToken, foreign]) {
+      expect((await postBearer(SAVE_CODE_REDEEM_PATH, token, { code: owner.code })).status).toBe(403);
+    }
+    const asCookie = await web(SAVE_CODE_UNLINK_PATH, `${COOKIE_NAME}=${guestToken}`, {});
+    expect(asCookie.status).toBe(403);
+    expect(verifyCookie(keys, (await launch('alice')).token, Date.now())?.id).toBe(aliceId());
+  });
+
+  it('counts Discord tries against the same per-network limit as a browser', async () => {
+    const { token } = await launch('alice');
+    const ip = freshIp();
+    for (let i = 0; i < SAVE_CODE_LIMITS.redeemsPerNetworkPerHour; i += 1) expect((await postBearer(SAVE_CODE_REDEEM_PATH, token, { code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ' }, ip)).status).toBe(404);
+    expect((await postBearer(SAVE_CODE_REDEEM_PATH, token, { code: (await webOwner()).code }, ip)).status).toBe(429);
+  });
+});
+
 describe('discord config', () => {
   it('is off with nothing set, broken when partial or invalid, and names variables only', () => {
     expect(discordConfig({}).state).toBe('off');
@@ -187,7 +345,7 @@ describe('discord config', () => {
     const app = express();
     const scaling = createScaling();
     const mount = (prefix: string, config: DiscordConfig): void => {
-      const { router } = createDiscordRouter({ config, keys, allowedOrigins: new Set([ORIGIN]), perNetwork: scaling.rateLimiter('t', 50, 60_000), overall: scaling.rateLimiter('u', 50, 60_000), fetch: fakeDiscord });
+      const { router } = createDiscordRouter({ config, keys, store: new MemoryProfileStore(), allowedOrigins: new Set([ORIGIN]), perNetwork: scaling.rateLimiter('t', 50, 60_000), overall: scaling.rateLimiter('u', 50, 60_000), fetch: fakeDiscord });
       app.use(prefix, router);
     };
     mount('/off', discordConfig({}));

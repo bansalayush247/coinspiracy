@@ -1,5 +1,5 @@
-// The save code window: make a code to write down, or type one in to bring a profile to this browser.
-// A code is shown once, kept only in this window while it is open, and never stored by the page.
+// The save code window: make a code to write down, or type one in to bring a profile to this browser (or, in Discord, to
+// every launch). A code is shown once, kept only in this window while it is open, and never stored by the page.
 import { SAVE_CODE_MAX_INPUT, normalizeSaveCode, type SaveCodeIssued, type SaveCodeStatus } from '@byzantine-council/shared';
 import { intlTag, onLocaleChange, t } from '../i18n/index.js';
 import { el, h } from '../ui/dom.js';
@@ -11,12 +11,15 @@ export interface SaveCodeApi {
   saveCodeStatus(): Promise<SaveCodeStatus | null>;
   makeSaveCode(): Promise<SaveCodeMade>;
   useSaveCode(code: string): Promise<SaveCodeUsed>;
+  leaveLinkedProfile(): Promise<boolean>;
 }
 
 /** What the host lets the window do, and how to start over as the new profile. */
 export interface SaveCodeOptions {
-  /** False where identity comes from the host (Discord): switching profile would not last. */
+  /** False where a switch would not last (a host that signs players in without a way to keep the choice). */
   readonly canSwitch: boolean;
+  /** In Discord a code links the player's Discord sign-in to its profile, and there is a way back to their own. */
+  readonly discord?: boolean;
   /** Loads the game again as the profile just switched to. */
   readonly reload: () => void;
   /** Wait before reloading, so the welcome line can be read. */
@@ -34,6 +37,8 @@ type Mine = { readonly kind: 'loading' | 'unknown' | 'none' | 'confirmNew' | 'ma
 
 type Use = { readonly kind: 'idle' } | { readonly kind: 'confirm'; readonly code: string } | { readonly kind: 'busy' } | { readonly kind: 'done' };
 
+type Back = 'idle' | 'confirm' | 'busy' | 'done';
+
 function madeOn(ms: number): string {
   return new Intl.DateTimeFormat(intlTag(), { dateStyle: 'long' }).format(ms);
 }
@@ -45,6 +50,7 @@ function defaultCopy(text: string): Promise<void> {
 /** The save code dialog. */
 export class SaveCodePanel {
   readonly #root = el('savecode', HTMLElement);
+  readonly #notice = el('savecode-notice', HTMLParagraphElement);
   readonly #mineBox = el('savecode-mine', HTMLDivElement);
   readonly #useBox = el('savecode-use', HTMLDivElement);
   readonly #mineStatus = h('p', 'savecode-status');
@@ -52,6 +58,9 @@ export class SaveCodePanel {
   readonly #input = h('input', 'savecode-input');
   #mine: Mine = { kind: 'loading' };
   #use: Use = { kind: 'idle' };
+  #back: Back = 'idle';
+  #linked = false;
+  #signedOut = false;
   #profile: ProfileSummary | null = null;
 
   constructor(
@@ -91,21 +100,27 @@ export class SaveCodePanel {
     return !this.#root.hidden;
   }
 
-  open(): void {
+  /** Opens the window; `signedOut` explains that a newer save code signed this player out and leads with using a code. */
+  open(signedOut = false): void {
     this.#mine = { kind: 'loading' };
     this.#use = { kind: 'idle' };
+    this.#back = 'idle';
+    this.#linked = false;
+    this.#signedOut = signedOut;
     this.#input.value = '';
     this.#mineStatus.textContent = '';
     this.#useStatus.textContent = '';
     this.#root.hidden = false;
     this.#render();
-    this.#root.focus();
+    if (signedOut && this.options.canSwitch) this.#input.focus();
+    else this.#root.focus();
     void this.#check();
   }
 
   /** Closes the window and forgets any code shown in it. */
   close(): void {
     this.#root.hidden = true;
+    this.#signedOut = false;
     if (this.#mine.kind === 'shown') this.#mine = { kind: 'has', createdAt: this.#mine.issued.createdAt };
     this.#input.value = '';
     this.#mineBox.replaceChildren();
@@ -115,6 +130,7 @@ export class SaveCodePanel {
     const status = await this.api.saveCodeStatus();
     if (this.#mine.kind !== 'loading') return;
     this.#mine = status === null ? { kind: 'unknown' } : status.createdAt === null ? { kind: 'none' } : { kind: 'has', createdAt: status.createdAt };
+    this.#linked = status?.linked === true;
     this.#render();
   }
 
@@ -169,12 +185,36 @@ export class SaveCodePanel {
     this.#render();
   }
 
+  async #leave(): Promise<void> {
+    if (this.#back === 'busy' || this.#back === 'done') return;
+    this.#back = 'busy';
+    this.#useStatus.textContent = t('saveCode.unlinking');
+    this.#render();
+    if (await this.api.leaveLinkedProfile()) {
+      this.#back = 'done';
+      this.#useStatus.textContent = t('saveCode.unlinked');
+      this.#render();
+      window.setTimeout(this.options.reload, this.options.reloadDelayMs ?? 1200);
+      return;
+    }
+    this.#back = 'confirm';
+    this.#useStatus.textContent = t('common.failedRetry');
+    this.#render();
+  }
+
   #render(): void {
     if (this.#root.hidden) return;
+    this.#notice.hidden = !this.#signedOut;
+    this.#notice.textContent = this.#signedOut ? t(this.options.discord === true ? 'saveCode.signedOutDiscord' : 'saveCode.signedOut') : '';
+    // A signed-out player came for their code, so the fresh profile's own code waits until next time.
+    this.#mineBox.hidden = this.#signedOut && this.options.canSwitch;
     this.#renderMine();
     // While a new code is on screen, only that code is asked about.
-    this.#useBox.hidden = this.#mine.kind === 'shown';
+    this.#useBox.hidden = this.#mine.kind === 'shown' || !this.options.canSwitch;
+    const typing = document.activeElement === this.#input;
     this.#renderUse();
+    // Re-rendering moves the input, which would drop the focus of someone typing a code.
+    if (typing && !this.#input.disabled) this.#input.focus();
   }
 
   #renderMine(): void {
@@ -216,7 +256,7 @@ export class SaveCodePanel {
       });
       const row = h('div', 'savecode-row');
       row.append(yes, no);
-      parts.push(h('p', 'savecode-text savecode-warn', t('saveCode.confirmNew')), row);
+      parts.push(h('p', 'savecode-text savecode-warn', t('saveCode.confirmNewAll')), row);
     }
     if (m.kind === 'shown') parts.push(...this.#shown(m.issued));
     parts.push(this.#mineStatus);
@@ -253,11 +293,6 @@ export class SaveCodePanel {
 
   #renderUse(): void {
     const parts: HTMLElement[] = [h('h3', 'savecode-head', t('saveCode.useTitle'))];
-    if (!this.options.canSwitch) {
-      parts.push(h('p', 'savecode-text', t('saveCode.discord')));
-      this.#useBox.replaceChildren(...parts);
-      return;
-    }
     const u = this.#use;
     const label = h('label', 'savecode-text', t('saveCode.useLabel'));
     label.htmlFor = this.#input.id;
@@ -277,7 +312,8 @@ export class SaveCodePanel {
       });
       const row = h('div', 'savecode-row');
       row.append(yes, no);
-      parts.push(this.#input, h('p', 'savecode-text savecode-warn', t('saveCode.confirmSwitch', { rank: String(p?.progress.rank ?? 1), sats })), row);
+      const confirm = this.options.discord === true ? 'saveCode.confirmSwitchDiscord' : 'saveCode.confirmSwitch';
+      parts.push(this.#input, h('p', 'savecode-text savecode-warn', t(confirm, { rank: String(p?.progress.rank ?? 1), sats })), row);
     } else {
       const go = button(t('saveCode.use'), 'cta');
       go.disabled = u.kind !== 'idle';
@@ -288,7 +324,36 @@ export class SaveCodePanel {
       row.append(this.#input, go);
       parts.push(row);
     }
+    if (this.options.discord === true && this.#linked) parts.push(this.#backBox());
     parts.push(this.#useStatus);
     this.#useBox.replaceChildren(...parts);
+  }
+
+  // Discord, while a code's profile is open: the way back to the player's own Discord profile.
+  #backBox(): HTMLElement {
+    const box = h('div', 'savecode-back');
+    if (this.#back === 'confirm') {
+      const yes = button(t('saveCode.unlink'), 'cta');
+      yes.addEventListener('click', () => void this.#leave());
+      const no = button(t('saveCode.cancel'));
+      no.addEventListener('click', () => {
+        this.#back = 'idle';
+        this.#useStatus.textContent = '';
+        this.#render();
+      });
+      const row = h('div', 'savecode-row');
+      row.append(yes, no);
+      box.append(h('p', 'savecode-text savecode-warn', t('saveCode.confirmUnlink')), row);
+      return box;
+    }
+    const back = button(t('saveCode.unlink'));
+    back.disabled = this.#back !== 'idle';
+    back.addEventListener('click', () => {
+      this.#back = 'confirm';
+      this.#useStatus.textContent = '';
+      this.#render();
+    });
+    box.append(h('p', 'savecode-text', t('saveCode.linked')), back);
+    return box;
   }
 }

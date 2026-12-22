@@ -2,7 +2,7 @@
 // each change is one transaction holding a row lock, with the idempotency key in the same transaction.
 import type { PGlite } from '@electric-sql/pglite';
 import type { Pool, PoolClient } from 'pg';
-import { KEY_RETENTION_DAYS, RETENTION_DAYS, newProfileData, parseProfileData, utcDayOf, type Change, type ChangeOutcome, type ProfileData, type ProfileStore } from './store.js';
+import { KEY_RETENTION_DAYS, RETENTION_DAYS, newProfileData, parseProfileData, utcDayOf, type Change, type ChangeOutcome, type DiscordSession, type ProfileData, type ProfileEpoch, type ProfileStore, type Visit } from './store.js';
 
 export interface Sql {
   query(text: string, params?: readonly unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
@@ -38,6 +38,24 @@ export const SCHEMA = [
     profile_id text NOT NULL UNIQUE REFERENCES profiles (id) ON DELETE CASCADE,
     created_ms bigint NOT NULL
   )`,
+  // When each player was last here (ms), apart from the profile row so the visit beat never rewrites the profile.
+  `CREATE TABLE IF NOT EXISTS profile_visits (
+    profile_id text PRIMARY KEY REFERENCES profiles (id) ON DELETE CASCADE,
+    at_ms bigint NOT NULL CHECK (at_ms >= 0)
+  )`,
+  // A profile's session epoch, one more for every new save code; no row means 0, the epoch of every older session.
+  `CREATE TABLE IF NOT EXISTS session_epochs (
+    profile_id text PRIMARY KEY REFERENCES profiles (id) ON DELETE CASCADE,
+    epoch integer NOT NULL CHECK (epoch > 0)
+  )`,
+  // A Discord identity (its HMAC-derived id, never the Discord id) playing a profile from a save code while its epoch holds.
+  `CREATE TABLE IF NOT EXISTS discord_links (
+    discord_id text PRIMARY KEY CHECK (discord_id ~ '^[A-Za-z0-9_-]{22}$'),
+    profile_id text NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+    epoch integer NOT NULL CHECK (epoch >= 0),
+    created_ms bigint NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS discord_links_profile ON discord_links (profile_id)',
 ] as const;
 
 export function pgDatabase(pool: Pool): SqlDatabase {
@@ -127,24 +145,78 @@ export class SqlProfileStore implements ProfileStore {
     return { profiles: gone.rows.length };
   }
 
-  async setSaveCode(id: string, hash: string, nowMs: number): Promise<void> {
+  // Code and epoch change in one transaction, so a reader sees the old code with the old epoch or the new with the new.
+  async setSaveCode(id: string, hash: string, nowMs: number, keepLink: string | null = null): Promise<number> {
     const day = utcDayOf(nowMs);
-    await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       await tx.query('INSERT INTO profiles (id, created_day, last_seen_day, data) VALUES ($1, $2, $2, $3) ON CONFLICT (id) DO NOTHING', [id, day, JSON.stringify(newProfileData(nowMs))]);
       await tx.query('INSERT INTO save_codes (hash, profile_id, created_ms) VALUES ($1, $2, $3) ON CONFLICT (profile_id) DO UPDATE SET hash = EXCLUDED.hash, created_ms = EXCLUDED.created_ms', [hash, id, nowMs]);
+      const bumped = await tx.query('INSERT INTO session_epochs (profile_id, epoch) VALUES ($1, 1) ON CONFLICT (profile_id) DO UPDATE SET epoch = session_epochs.epoch + 1 RETURNING epoch', [id]);
+      const epoch = Number(bumped.rows[0]?.['epoch']);
+      if (keepLink !== null) await tx.query('UPDATE discord_links SET epoch = $3 WHERE discord_id = $1 AND profile_id = $2', [keepLink, id, epoch]);
+      return epoch;
     });
   }
 
-  async findSaveCode(hash: string): Promise<string | null> {
-    const r = await this.db.query('SELECT profile_id FROM save_codes WHERE hash = $1', [hash]);
-    const id = r.rows[0]?.['profile_id'];
-    return typeof id === 'string' ? id : null;
+  async findSaveCode(hash: string): Promise<ProfileEpoch | null> {
+    const r = await this.db.query('SELECT c.profile_id, COALESCE(e.epoch, 0) AS epoch FROM save_codes c LEFT JOIN session_epochs e ON e.profile_id = c.profile_id WHERE c.hash = $1', [hash]);
+    const row = r.rows[0];
+    const id = row?.['profile_id'];
+    return typeof id === 'string' ? { id, epoch: Number(row?.['epoch']) } : null;
+  }
+
+  async sessionEpoch(id: string): Promise<number> {
+    const r = await this.db.query('SELECT epoch FROM session_epochs WHERE profile_id = $1', [id]);
+    const raw = r.rows[0]?.['epoch'];
+    return raw === undefined || raw === null ? 0 : Number(raw);
+  }
+
+  async linkDiscord(discordId: string, profile: ProfileEpoch, nowMs: number): Promise<void> {
+    await this.db.query(
+      'INSERT INTO discord_links (discord_id, profile_id, epoch, created_ms) SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM profiles WHERE id = $2) ON CONFLICT (discord_id) DO UPDATE SET profile_id = EXCLUDED.profile_id, epoch = EXCLUDED.epoch, created_ms = EXCLUDED.created_ms',
+      [discordId, profile.id, profile.epoch, nowMs],
+    );
+  }
+
+  async unlinkDiscord(discordId: string): Promise<void> {
+    await this.db.query('DELETE FROM discord_links WHERE discord_id = $1', [discordId]);
+  }
+
+  // One read decides; dropping a stale link is guarded by its epoch, so a link made again meanwhile is never lost.
+  async discordSession(discordId: string, nowMs: number): Promise<DiscordSession> {
+    const r = await this.db.query('SELECT l.profile_id, l.epoch AS link_epoch, COALESCE(e.epoch, 0) AS epoch FROM discord_links l LEFT JOIN session_epochs e ON e.profile_id = l.profile_id WHERE l.discord_id = $1', [discordId]);
+    const link = r.rows[0];
+    const linked = link?.['profile_id'];
+    if (typeof linked === 'string' && Number(link?.['link_epoch']) === Number(link?.['epoch'])) {
+      await this.db.query('UPDATE profiles SET last_seen_day = GREATEST(last_seen_day, $2) WHERE id = $1', [discordId, utcDayOf(nowMs)]);
+      return { id: linked, epoch: Number(link?.['epoch']), signedOut: false };
+    }
+    if (typeof linked === 'string') await this.db.query('DELETE FROM discord_links WHERE discord_id = $1 AND profile_id = $2 AND epoch = $3', [discordId, linked, Number(link?.['link_epoch'])]);
+    return { id: discordId, epoch: await this.sessionEpoch(discordId), signedOut: typeof linked === 'string' };
   }
 
   async saveCodeMadeAt(id: string): Promise<number | null> {
     const r = await this.db.query('SELECT created_ms FROM save_codes WHERE profile_id = $1', [id]);
     const raw = r.rows[0]?.['created_ms'];
     return raw === undefined || raw === null ? null : Number(raw);
+  }
+
+  async visit(id: string, nowMs: number, minGapMs: number): Promise<Visit | null> {
+    const r = await this.db.query('SELECT p.data, v.at_ms FROM profiles p LEFT JOIN profile_visits v ON v.profile_id = p.id WHERE p.id = $1', [id]);
+    const row = r.rows[0];
+    if (row === undefined) return null;
+    const raw = row['data'];
+    const data = parseProfileData(typeof raw === 'string' ? (JSON.parse(raw) as unknown) : raw);
+    const at = row['at_ms'];
+    const previous = at === undefined || at === null ? null : Number(at);
+    if (previous === null || previous <= nowMs - minGapMs) {
+      // The guard repeats the check inside the write, so racing beats write once and never move the visit back.
+      await this.db.query(
+        'INSERT INTO profile_visits (profile_id, at_ms) SELECT $1::text, $2::bigint WHERE EXISTS (SELECT 1 FROM profiles WHERE id = $1::text) ON CONFLICT (profile_id) DO UPDATE SET at_ms = EXCLUDED.at_ms WHERE profile_visits.at_ms <= $3::bigint',
+        [id, nowMs, nowMs - minGapMs],
+      );
+    }
+    return { previous, data };
   }
 
   close(): Promise<void> {

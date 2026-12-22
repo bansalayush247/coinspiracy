@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CITY_BUILDINGS, frontDoorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
+import { CITY_BUILDINGS, ELECTRONICS_STORE, SHOP_TRADES, frontDoorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
 import { styleOf } from '../src/city/buildingStyles.js';
 import { drawBuilding } from '../src/city/cityArt.js';
 import { hasLandmarkStyle, landmarkTop } from '../src/city/landmarkStyles.js';
 import { planFor } from '../src/city/signArt.js';
+import { glimpseOf, ROOM_GLIMPSES, TRADE_GLIMPSES } from '../src/city/windowGlimpses.js';
 import { MeshWriter, MATERIALS, packMaterial } from '../src/drive/mesh.js';
+import { ROOM_LOOKS, SHEETED, paintSheets, sheetLayer, type SheetPen } from '../src/drive/roomSheets.js';
 import { buildSolid, solidSteps } from '../src/drive/solidBuild.js';
 import { SolidPen, type Shape } from '../src/drive/solidPen.js';
-import type { Material } from '../src/game/solid.js';
+import { GLIMPSES, type Finish, type Glimpse, type Material } from '../src/game/solid.js';
 import type { V3 } from '../src/drive/types.js';
 import { TALL } from '../src/game/iso.js';
 
@@ -23,7 +25,7 @@ const MADE_OF: Readonly<Partial<Record<CityBuilding['kind'], readonly Material[]
   cityHall: ['ashlar', 'slates', 'room', 'glow'],
   chapel: ['ashlar', 'slates', 'glow'],
   arcade: ['boards', 'shop', 'glow'],
-  fishMarket: ['brick', 'slates', 'shop', 'room'],
+  fishMarket: ['brick', 'slates', 'shop'],
   gateTower: ['ashlar', 'planks', 'curtain', 'glow'],
 };
 
@@ -206,5 +208,88 @@ describe('walls made of something', () => {
     for (const steps = solidSteps(parts, shapesOf(b), { x: 1, y: 2, z: 0 }); steps.next().done !== true;) turns++;
     expect(turns).toBeGreaterThan(1);
     expect(parts.finish()).toEqual(whole.finish());
+  });
+});
+
+const glassOf = (b: CityBuilding): readonly Finish[] => shapesOf(b).flatMap((s) => (s.kind !== 'rod' && (s.finish?.made === 'room' || s.finish?.made === 'shop') ? [s.finish] : []));
+const glimpseIn = (f: Finish): Glimpse => f.glimpse ?? (f.made === 'shop' ? 'goods' : 'home');
+
+class RecordingPen implements SheetPen {
+  readonly drawn: string[] = [];
+  constructor(readonly high: number) {}
+  box(...args: unknown[]): void { this.drawn.push(JSON.stringify(['box', args])); }
+  shape(...args: unknown[]): void { this.drawn.push(JSON.stringify(['shape', args])); }
+  oval(...args: unknown[]): void { this.drawn.push(JSON.stringify(['oval', args])); }
+  line(...args: unknown[]): void { this.drawn.push(JSON.stringify(['line', args])); }
+}
+
+const sheetsOf = (glimpse: (typeof SHEETED)[number]): { readonly back: string; readonly middle: string } => {
+  const [back, middle] = [new RecordingPen(1), new RecordingPen(1)];
+  paintSheets(glimpse, back, middle);
+  return { back: back.drawn.join('\n'), middle: middle.drawn.join('\n') };
+};
+
+describe('what the windows show', () => {
+  it('gives every trade and every landmark that opens a room of its own', () => {
+    const own = [...Object.values(TRADE_GLIMPSES), ...Object.values(ROOM_GLIMPSES)];
+    expect(Object.keys(TRADE_GLIMPSES).sort()).toEqual([...SHOP_TRADES].sort());
+    expect(new Set(own).size).toBe(own.length);
+    expect(own).not.toContain('home');
+    expect(own).not.toContain('goods');
+    for (const kind of ['arcade', 'fishMarket', 'hospital', 'cityHall', 'electronics'] as const) expect(ROOM_GLIMPSES[kind], kind).toBeDefined();
+  });
+
+  it('shows each building\'s own room through its windows, and homes only in the flats over a shop', () => {
+    const seen = new Set<Glimpse>();
+    for (const b of CITY_BUILDINGS) {
+      const own = glimpseOf(b);
+      if (own === undefined || b.district === 'gullmoor') continue;
+      const glass = glassOf(b);
+      const theirs = glass.filter((f) => f.made === ROOM_LOOKS[own].glass);
+      expect(theirs.length, `${name(b)} has windows`).toBeGreaterThan(0);
+      expect([...new Set(theirs.map(glimpseIn))], name(b)).toEqual([own]);
+      const others = glass.filter((f) => !theirs.includes(f)).map(glimpseIn);
+      expect(others.every((g) => g === 'home') && (others.length === 0 || b.kind === 'shop'), name(b)).toBe(true);
+      seen.add(own);
+    }
+    expect(glimpseOf(ELECTRONICS_STORE)).toBe('electronics');
+    expect([...seen].sort()).toEqual(GLIMPSES.filter((g) => g !== 'home' && g !== 'goods').sort());
+  });
+
+  it('keeps homes and plain shop fronts as they were, and puts no room behind the Mint Hall, the temples or the chapel', () => {
+    const offices = CITY_BUILDINGS.filter((b) => b.kind === 'office' || b.kind === 'tower' || b.kind === 'house' || b.kind === 'mansion');
+    for (const b of offices) for (const f of glassOf(b)) expect(glimpseIn(f), name(b)).toBe(f.made === 'shop' ? 'goods' : 'home');
+    for (const b of CITY_BUILDINGS.filter((v) => ['mintHall', 'temple', 'mandir', 'chapel'].includes(v.kind))) expect(glassOf(b), name(b)).toEqual([]);
+  });
+
+  it('paints every kind for the glass it is seen through, which decides how tall its room is', () => {
+    for (const b of CITY_BUILDINGS) for (const f of glassOf(b)) expect(f.made, `${name(b)} ${glimpseIn(f)}`).toBe(ROOM_LOOKS[glimpseIn(f)].glass);
+  });
+
+  it('never lets two kinds share a sheet or paint the same one', () => {
+    expect(GLIMPSES[0]).toBe('home');
+    expect(SHEETED.map(sheetLayer)).toEqual(SHEETED.map((_, i) => i * 2));
+    const sheets = SHEETED.map(sheetsOf);
+    expect(new Set(sheets.map((s) => s.back)).size).toBe(SHEETED.length);
+    const middles = sheets.filter((s) => s.middle !== '').map((s) => s.middle);
+    expect(new Set(middles).size).toBe(middles.length);
+    for (const [i, glimpse] of SHEETED.entries()) expect(sheets[i]?.middle !== '', glimpse).toBe(ROOM_LOOKS[glimpse].middle > 0);
+    expect(sheetsOf('arcade')).toEqual(sheetsOf('arcade'));
+  });
+
+  it('tells the shader which room is behind the glass, and keeps that glass still in the wind', () => {
+    const traitsOf = (finish: Finish): number => {
+      const pen = new SolidPen();
+      pen.sheet(0xf0d8a8, [[4, 2, 10], [5, 2, 10], [5, 2, 40], [4, 2, 40]], 1, finish);
+      const out = new MeshWriter();
+      buildSolid(out, pen.shapes, { x: 0, y: 0, z: 0 });
+      return new Uint32Array(out.finish()?.vertices.slice().buffer ?? new ArrayBuffer(0))[7] ?? 0;
+    };
+    const kind = (traits: number): number => (traits >>> 16) & 255;
+    for (const glimpse of GLIMPSES) expect(kind(traitsOf({ made: 'shop', glimpse })), glimpse).toBe(GLIMPSES.indexOf(glimpse));
+    expect(kind(traitsOf({ made: 'room' }))).toBe(GLIMPSES.indexOf('home'));
+    expect(kind(traitsOf({ made: 'shop' }))).toBe(GLIMPSES.indexOf('goods'));
+    expect(kind(traitsOf({ made: 'brick' }))).toBe(0);
+    expect(GLIMPSES.length).toBeLessThan(256);
   });
 });

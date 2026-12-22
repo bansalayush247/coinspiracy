@@ -24,6 +24,7 @@
     "city": "tsx --conditions=source e2e/city.ts",
     "ferry": "tsx --conditions=source e2e/ferry.ts",
     "story": "tsx --conditions=source e2e/story.ts",
+    "returning": "tsx --conditions=source e2e/returning.ts",
     "languages": "tsx --conditions=source e2e/languages.ts",
     "loadtest": "tsx --conditions=source scripts/loadtest/run.ts",
     "dev:islands": "tsx --conditions=source scripts/dev/all-islands.ts",

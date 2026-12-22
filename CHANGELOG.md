@@ -1,5 +1,34 @@
 # Changelog
 
+## 22 December 2026
+
+### A reason to come back each day
+- New daily streak: finish a quest each day to grow it. One missed day a week is forgiven, and days 3, 7, 14 and 30
+  (then every 30) pay play sats and XP. The quests page shows your streak, your best and the next reward.
+- The "Welcome back" card now works on every device: the server keeps when you were last here, so it greets you on
+  whichever browser you return on, and says when a streak needs saving or has ended.
+
+### Save codes you can trust
+- Making a new save code now signs out every other browser and device on that profile, like changing a password. The
+  browser that made it stays signed in, and a signed-out browser is told why and asked for its code.
+- Discord players can now use a save code: their Discord launches open that profile until it gets a new code, and
+  "Back to my Discord profile" returns them to their own.
+
+### Safer walks and a clear arrival
+- The walk to the vault or the Mint Hall now goes round rough streets where it can, and gets off them by the nearest
+  way when it starts on one.
+- New arrivals no longer stop at an invisible wall in front of the beach umbrella: the arrival ground is kept clear,
+  and the umbrella now stands across the river mouth.
+
+### Shop windows that match the shop
+- In the street view, the Pixel Pier Arcade's windows show glowing cabinets and neon, and the Saltmarket Fish Hall's
+  show fish stalls and hanging lamps. The tailor, barber, hat shop, surf shop, café and electronics store each have
+  a room of their own, the hospital's windows look into wards, and City Hall's into panelled rooms.
+
+### Fixes
+- In the Academy, a quick answer right after a mistake is no longer ignored when the server is busy: the fresh drill
+  now appears only once the short lockout has really ended.
+
 ## 21 December 2026
 
 ### Coming back is easier

@@ -13,6 +13,14 @@ export type Material =
   | 'brick' | 'boards' | 'ashlar' | 'concrete' | 'stucco' | 'planks' | 'tiles' | 'slates' | 'seams' | 'curtain'
   | 'room' | 'shop';
 
+/**
+ * What is seen through glass with a room behind it: somebody's home, a shop's plain shelves of goods, or a room of its
+ * own for each trade and landmark that has one.
+ */
+export const GLIMPSES = ['home', 'goods', 'arcade', 'fishStalls', 'tailor', 'barber', 'hats', 'surf', 'cafe', 'electronics', 'ward', 'council'] as const;
+/** One kind of room seen through a window. */
+export type Glimpse = (typeof GLIMPSES)[number];
+
 /** A surface's material, and for glass with a room behind it where that room starts and whether its light is on. */
 export interface Finish {
   readonly made: Material;
@@ -22,6 +30,8 @@ export interface Finish {
   readonly cell?: number;
   /** Whether its light is on; with 'some', a run of rooms each makes up its own mind. */
   readonly lit?: boolean | 'some';
+  /** What kind of room it is: a home behind 'room' glass and goods behind 'shop' glass unless said otherwise. */
+  readonly glimpse?: Glimpse;
 }
 
 /** A side of an upright box. */

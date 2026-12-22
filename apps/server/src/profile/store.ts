@@ -59,22 +59,61 @@ export function parseProfileData(raw: unknown): ProfileData {
   return ProfileDataSchema.parse(raw) as ProfileData;
 }
 
+/** A profile and its session epoch, read together. */
+export interface ProfileEpoch {
+  readonly id: string;
+  readonly epoch: number;
+}
+
+/** The profile a Discord identity plays as, at its current session epoch. */
+export interface DiscordSession extends ProfileEpoch {
+  /** True when a link to a profile that has made a new save code since was just dropped, so this is the identity's own profile. */
+  readonly signedOut: boolean;
+}
+
 export type Change<R> = { readonly data: ProfileData; readonly result: R } | null;
 export type ChangeOutcome<R> = { readonly ok: true; readonly result: R } | { readonly ok: false; readonly reason: 'duplicate' | 'refused' };
+
+/** A noted visit: when the player was here before it (ms, null if never noted), and their profile. */
+export interface Visit {
+  readonly previous: number | null;
+  readonly data: ProfileData;
+}
 
 export interface ProfileStore {
   // Applies fn to the profile (created on first use). fn returning null leaves it unchanged.
   change<R>(id: string, key: string | null, nowMs: number, fn: (data: ProfileData) => Change<R>): Promise<ChangeOutcome<R>>;
   // Adds to an anonymous daily aggregate; never per player.
   count(day: number, key: string, n?: number): Promise<void>;
-  // Deletes long-unseen guests (with their save codes) and old idempotency keys.
+  // Deletes long-unseen guests (with their save codes, session epochs and the Discord links to them) and old idempotency keys.
   purge(nowMs: number): Promise<{ readonly profiles: number }>;
-  /** Gives the profile (created if new) this save code hash in place of any old one, which stops working at once. */
-  setSaveCode(id: string, hash: string, nowMs: number): Promise<void>;
-  /** The profile a save code hash belongs to, or null. */
-  findSaveCode(hash: string): Promise<string | null>;
+  /**
+   * Gives the profile (created if new) this save code hash in place of any old one, which stops working at once, and moves its
+   * session epoch on, which signs out every session signed for an older one. The Discord link `keepLink` names (the maker's
+   * own, if it plays this profile through one) moves along to the new epoch; every other link to the profile goes stale.
+   * @returns the profile's new session epoch
+   */
+  setSaveCode(id: string, hash: string, nowMs: number, keepLink?: string | null): Promise<number>;
+  /** The profile a save code hash belongs to with its current session epoch, or null. */
+  findSaveCode(hash: string): Promise<ProfileEpoch | null>;
   /** When the profile's current save code was made (ms), or null if it has none. */
   saveCodeMadeAt(id: string): Promise<number | null>;
+  /**
+   * Notes that the profile's player is here at `nowMs`, writing only when the visit held is at least `minGapMs`
+   * older and never moving it back. Never creates a profile: null when there is none.
+   */
+  visit(id: string, nowMs: number, minGapMs: number): Promise<Visit | null>;
+  /** The profile's session epoch: 0 until its first save code, then one more for every new code. */
+  sessionEpoch(id: string): Promise<number>;
+  /** Points a Discord identity (its HMAC-derived id, never the Discord id) at a profile while that profile stays at this epoch. */
+  linkDiscord(discordId: string, profile: ProfileEpoch, nowMs: number): Promise<void>;
+  /** Removes a Discord identity's link, if it has one. */
+  unlinkDiscord(discordId: string): Promise<void>;
+  /**
+   * The profile a Discord identity plays as: its linked profile while the link's epoch is current, else its own. A stale link
+   * is dropped. While linked, the identity's own profile counts as seen, so it is still there if the player goes back to it.
+   */
+  discordSession(discordId: string, nowMs: number): Promise<DiscordSession>;
   close(): Promise<void>;
 }
 
@@ -100,6 +139,9 @@ export class MemoryProfileStore implements ProfileStore {
   readonly #stats = new Map<string, number>();
   readonly #codes = new Map<string, string>();
   readonly #codeOf = new Map<string, { hash: string; createdMs: number }>();
+  readonly #visits = new Map<string, number>();
+  readonly #epochs = new Map<string, number>();
+  readonly #links = new Map<string, ProfileEpoch>();
 
   constructor(private readonly maxProfiles = 50_000) {}
 
@@ -142,7 +184,7 @@ export class MemoryProfileStore implements ProfileStore {
     return Promise.resolve({ profiles });
   }
 
-  setSaveCode(id: string, hash: string, nowMs: number): Promise<void> {
+  setSaveCode(id: string, hash: string, nowMs: number, keepLink: string | null = null): Promise<number> {
     if (!this.#rows.has(id)) {
       if (this.#rows.size >= this.maxProfiles) this.#evictOldest();
       this.#rows.set(id, { data: newProfileData(nowMs), lastSeen: utcDayOf(nowMs) });
@@ -151,15 +193,52 @@ export class MemoryProfileStore implements ProfileStore {
     if (old !== undefined) this.#codes.delete(old.hash);
     this.#codes.set(hash, id);
     this.#codeOf.set(id, { hash, createdMs: nowMs });
-    return Promise.resolve();
+    const epoch = (this.#epochs.get(id) ?? 0) + 1;
+    this.#epochs.set(id, epoch);
+    if (keepLink !== null && this.#links.get(keepLink)?.id === id) this.#links.set(keepLink, { id, epoch });
+    return Promise.resolve(epoch);
   }
 
-  findSaveCode(hash: string): Promise<string | null> {
-    return Promise.resolve(this.#codes.get(hash) ?? null);
+  findSaveCode(hash: string): Promise<ProfileEpoch | null> {
+    const id = this.#codes.get(hash);
+    return Promise.resolve(id === undefined ? null : { id, epoch: this.#epochs.get(id) ?? 0 });
   }
 
   saveCodeMadeAt(id: string): Promise<number | null> {
     return Promise.resolve(this.#codeOf.get(id)?.createdMs ?? null);
+  }
+
+  visit(id: string, nowMs: number, minGapMs: number): Promise<Visit | null> {
+    const row = this.#rows.get(id);
+    if (row === undefined) return Promise.resolve(null);
+    const previous = this.#visits.get(id) ?? null;
+    if (previous === null || previous <= nowMs - minGapMs) this.#visits.set(id, nowMs);
+    return Promise.resolve({ previous, data: row.data });
+  }
+
+  sessionEpoch(id: string): Promise<number> {
+    return Promise.resolve(this.#epochs.get(id) ?? 0);
+  }
+
+  linkDiscord(discordId: string, profile: ProfileEpoch): Promise<void> {
+    if (this.#rows.has(profile.id)) this.#links.set(discordId, { id: profile.id, epoch: profile.epoch });
+    return Promise.resolve();
+  }
+
+  unlinkDiscord(discordId: string): Promise<void> {
+    this.#links.delete(discordId);
+    return Promise.resolve();
+  }
+
+  discordSession(discordId: string, nowMs: number): Promise<DiscordSession> {
+    const link = this.#links.get(discordId);
+    if (link !== undefined && link.epoch === (this.#epochs.get(link.id) ?? 0)) {
+      const own = this.#rows.get(discordId);
+      if (own !== undefined) own.lastSeen = Math.max(own.lastSeen, utcDayOf(nowMs));
+      return Promise.resolve({ id: link.id, epoch: link.epoch, signedOut: false });
+    }
+    if (link !== undefined) this.#links.delete(discordId);
+    return Promise.resolve({ id: discordId, epoch: this.#epochs.get(discordId) ?? 0, signedOut: link !== undefined });
   }
 
   close(): Promise<void> {
@@ -178,8 +257,11 @@ export class MemoryProfileStore implements ProfileStore {
 
   #remove(id: string): void {
     this.#rows.delete(id);
+    this.#visits.delete(id);
     const code = this.#codeOf.get(id);
     if (code !== undefined) this.#codes.delete(code.hash);
     this.#codeOf.delete(id);
+    this.#epochs.delete(id);
+    for (const [discordId, link] of this.#links) if (link.id === id) this.#links.delete(discordId);
   }
 }

@@ -10,7 +10,7 @@ Design for the `progression` lane, 2026-11-22. It binds that lane. The numbers a
 4. Fair and healthy:
    - no real money and no paid randomness;
    - nothing that gives an edge in a match;
-   - no streak penalties, and nothing is lost for good if you miss it;
+   - no streak penalties: the daily streak only adds, and nothing is lost for good if you miss it;
    - hidden roles stay hidden.
 
 ## Loops
@@ -19,6 +19,7 @@ Design for the `progression` lane, 2026-11-22. It binds that lane. The numbers a
 |---|---|---|
 | One match | XP lines, rank bar, seals and quests on the result screen | Rewards panel |
 | One session | Up to 3 quests held at once, plus a first-match-of-the-day bonus | Quests |
+| Days in a row | Finish a quest a day; small rewards at day 3, 7, 14, 30, then every 30 | Daily streak |
 | Two weeks | A free 10-tier road that resets every Bitcoin difficulty epoch (2,016 blocks) | Epoch Road |
 | Long term | Guardian Rank 1–50 with a reward at every rank, then stars. 58 seals in a tree. Cosmetics. | Rank Road, Seal Book |
 | First visit, solo | 5 Academy levels, each scored out of 3 stars | Academy |
@@ -214,6 +215,16 @@ Quest design rules:
 | `vote1` | Vote for a Byzantine guardian in a council | 1 | 3 | 80 | 150 |
 | `mend1` | Help repair a partition | 1 | 3 | 80 | 150 |
 
+## Daily streak (added 22 Dec 2026)
+
+- A UTC day counts when the player finishes at least one quest that day (the same day boundary as the daily quest offer). Each counted day in a row adds one.
+- Forgiving: one missed day is let off, once every 7 days. Two missed days in a row, or a second miss too soon, start the count again at 1 with the next finished quest. The best streak is kept.
+- Milestones pay play sats and XP: day 3 (100 sats, 25 XP), day 7 (250, 50), day 14 (400, 100), day 30 (750, 200), then every 30 days (750, 200). A new streak earns them again from day 3.
+- The numbers live in `packages/shared/src/progression/tuning/streak.json`, checked by `StreakTuningSchema` at load.
+- Only the server moves it, inside `settle`: a day counts once however many quests finish, a day at or before the last counted one changes nothing (so a clock going back gains nothing), and the reward joins the award's XP and sats, so the eSats cap, the Mint's hold and the Epoch Road apply as for any reward.
+- Shown on the quests tab (count, best, what to do today, the rest day, the next reward), on the welcome-back card when a streak is due or was lost, and, when a milestone pays, as an achievement card and a line in the match rewards.
+- It reaches the client through `POST /api/visit`, not the progress view or the award, so the strict responses older clients parse never change.
+
 ## Epoch Road
 
 - `epoch = floor(blockHeight / 2016)`, using the server's chain tip, live or estimated. The stored epoch index never goes backwards, so a reorg or a jump between live and estimated height can't move it back.
@@ -341,7 +352,8 @@ State:
   - `day {index, matchXp, practiceXp, firstBonus}`;
   - `lastEpochPlayed`;
   - `academy {level → {stars}}`;
-  - `selectedTitle`, `selectedFrame`.
+  - `selectedTitle`, `selectedFrame`;
+  - `streak {days, best, last, rest}`, absent until the first finished quest.
 - `ProgressSchema` validates stored progress on every load.
 
 Transitions:
@@ -362,7 +374,7 @@ Stored ids are pinned by golden lists and never renamed: seals, quests, titles, 
 - Each award runs in the same transaction as the match's sats credit:
   - the row is locked with `SELECT … FOR UPDATE`;
   - the idempotency key is `match:<matchId>` (or `academy:<runId>`), so a retry or crash never pays twice.
-- Dates are stored at day granularity.
+- Dates are stored at day granularity, except the last visit: `profile_visits` keeps it in ms, apart from the profile row, written at most once every 5 minutes.
 - A profile's progress is deleted with the profile under the profiles retention policy.
 - Aggregate stats only, such as the rank distribution per day, with no per-player history.
 
@@ -371,7 +383,7 @@ Stored ids are pinned by golden lists and never renamed: seals, quests, titles, 
 - Play money only. No loot boxes, no paid tracks, no ads in rewards.
 - Ranks, seals and titles never change match rules, roles or votes.
 - Nothing is computed or shown before the match ends. No progress UI during a match.
-- No streaks, no expiring quests, and no lost rewards for missing a day. Epoch items return to the shop.
+- No expiring quests, and no lost rewards for missing a day. The daily streak only pays; missing days only restarts its count. Epoch items return to the shop.
 - No global leaderboards: nicknames are chosen by players and could identify them, and the audience includes young players. Progress stays private to its owner unless they choose to show a title or frame.
 - Copy is family-friendly and in plain words, and the names are original.
 
@@ -390,6 +402,7 @@ Stored ids are pinned by golden lists and never renamed: seals, quests, titles, 
 | Malformed or hostile payloads | Strict, bounded zod schemas in both directions |
 | Academy room abuse | Per-network room caps (integration), rate limits, expiry, bounded state, a 10-minute level limit |
 | Clock or epoch tricks | Server clock and server chain tip only; the epoch index never goes backwards |
+| Streak farming | A UTC day counts once, only from a quest the server saw finish; an earlier day changes nothing; rewards go through the award's caps |
 
 ## Integration checklist (after the parallel lanes)
 

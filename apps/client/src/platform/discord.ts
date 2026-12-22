@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { DiscordTokenReplySchema } from '@byzantine-council/shared';
 import type { Credential } from './types.js';
 
 /** The server route that trades a Discord authorization code for a guest session token. */
@@ -6,7 +6,6 @@ export const DISCORD_TOKEN_PATH = '/api/discord/token';
 /** Minimum scope: `identify` gives the server a stable user id and nothing it shows to anyone. */
 export const DISCORD_SCOPES = ['identify'] as const;
 const EXCHANGE_TIMEOUT_MS = 10_000;
-const TokenReplySchema = z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{22}\.\d{1,12}\.[A-Za-z0-9_-]{43}$/) });
 
 /** The slice of `@discord/embedded-app-sdk`'s DiscordSDK the client uses, so tests can stand in for it. */
 export interface DiscordSdkLike {
@@ -40,7 +39,7 @@ export interface DiscordSignIn {
 
 /**
  * Discord's embedded OAuth2 flow: `authorize` (identify only) gives a one-time code, the server exchanges it with the
- * client secret and answers with a signed guest session token. Any failure means playing without a saved profile.
+ * client secret and answers with a signed session token. Any failure means playing without a saved profile.
  */
 export async function signInWithDiscord(options: DiscordSignIn): Promise<Credential> {
   try {
@@ -55,8 +54,9 @@ export async function signInWithDiscord(options: DiscordSignIn): Promise<Credent
       signal: AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
     });
     if (!res.ok) return { kind: 'none' };
-    const parsed = TokenReplySchema.safeParse(await res.json());
-    return parsed.success ? { kind: 'bearer', token: parsed.data.token } : { kind: 'none' };
+    const parsed = DiscordTokenReplySchema.safeParse(await res.json());
+    if (!parsed.success) return { kind: 'none' };
+    return parsed.data.signedOut === true ? { kind: 'bearer', token: parsed.data.token, signedOut: true } : { kind: 'bearer', token: parsed.data.token };
   } catch {
     return { kind: 'none' };
   }

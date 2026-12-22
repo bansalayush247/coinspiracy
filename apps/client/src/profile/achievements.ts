@@ -1,4 +1,4 @@
-// Achievement cards that slide in when a seal is earned or a look is unlocked, one after another.
+// Achievement cards that slide in when a seal, a look, a rank or a streak reward is earned, one after another.
 import { audio } from '../audio/engine.js';
 import { el, h } from '../ui/dom.js';
 import { t } from '../i18n/index.js';
@@ -7,14 +7,17 @@ const SHOW_MS = 4200;
 const GAP_MS = 500;
 const MAX_QUEUE = 8;
 
+/** What an achievement card celebrates. */
+export type AchievementKind = 'seal' | 'look' | 'rank' | 'streak';
+
 export class Achievements {
   readonly #root = el('achievements', HTMLDivElement);
-  readonly #queue: { title: string; name: string; kind: 'seal' | 'look' | 'rank' }[] = [];
+  readonly #queue: { title: string; name: string; kind: AchievementKind }[] = [];
   #busy = false;
 
-  announce(kind: 'seal' | 'look' | 'rank', name: string): void {
+  announce(kind: AchievementKind, name: string): void {
     if (this.#queue.length >= MAX_QUEUE) return;
-    const title = t(kind === 'seal' ? 'achievement.seal' : kind === 'look' ? 'achievement.look' : 'achievement.rank');
+    const title = t(kind === 'seal' ? 'achievement.seal' : kind === 'look' ? 'achievement.look' : kind === 'rank' ? 'achievement.rank' : 'streak.achievement');
     this.#queue.push({ title, name, kind });
     if (!this.#busy) this.#next();
   }

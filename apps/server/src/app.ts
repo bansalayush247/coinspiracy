@@ -106,6 +106,7 @@ export function createGameServer(options: GameServerOptions) {
       : createDiscordRouter({
           config: options.discord.config,
           keys: options.profiles.keys,
+          store: options.profiles.store,
           allowedOrigins: options.allowedOrigins,
           perNetwork: scaling.rateLimiter('discord', options.discord.perNetworkPerMinute ?? 20, 60_000),
           overall: scaling.rateLimiter('discordAll', 600, 60_000),

@@ -123,7 +123,7 @@ import { ipKey } from '../clientIp.js';
 import { InputQueue, type MoveInput } from '../inputQueue.js';
 import { log } from '../logger.js';
 import { roomPolicy } from '../policy.js';
-import { profileIdFromCookieHeader } from '../profile/session.js';
+import { signedInFromCookieHeader } from '../profile/signIn.js';
 import { loadProfile, ownsHardware, payCapped, savingsOf } from '../profile/store.js';
 import { Exchange, type Trader } from './market/exchange.js';
 import { balanceOf, collectHeld, saveToHardware, spendFromHardware, withdrawHeld } from '@byzantine-council/shared/economy';
@@ -376,7 +376,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       throw new ServerError(CLOSE_CODES.TOO_MANY_CONNECTIONS, 'Too many players from your network.');
     }
     const profiles = roomPolicy().profiles;
-    const profileId = profiles === null ? null : profileIdFromCookieHeader(profiles.keys, context.headers.get('cookie'), Date.now());
+    const profileId = profiles === null ? null : ((await signedInFromCookieHeader(profiles, context.headers.get('cookie'), Date.now()))?.id ?? null);
     return { nickname: parsed.data.nickname, profileId, byFerry: parsed.data.arrive === 'ferry' };
   }
 

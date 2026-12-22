@@ -29,6 +29,17 @@ export class RewardsPanel {
     this.#body.replaceChildren();
   }
 
+  /** Lists a streak reward the match just paid, while the panel is open; its sats and XP are already in the totals. */
+  addStreak(words: string): void {
+    if (this.#root.hidden || this.#body.childElementCount === 0) return;
+    let gains = this.#body.querySelector('ul.gains');
+    if (gains === null) {
+      gains = h('ul', 'gains');
+      this.#body.append(gains);
+    }
+    gains.append(h('li', 'streak', words));
+  }
+
   // Set by the controller: seals, looks and rank-ups also pop up as achievement cards.
   onAchievement: (kind: 'seal' | 'look' | 'rank', name: string) => void = () => undefined;
 

@@ -116,7 +116,8 @@ The open-world direction (story bible "The Cold Key") turns the archipelago into
 the city itself: `packages/shared/src/city/` builds the map deterministically (districts, roads every 16 tiles,
 river, harbour, boardwalk, landmarks) and defines interest management; `apps/server/src/city/CityRoom.ts` is one
 region room of up to 60 players with server-checked movement and per-player views; `apps/client/src/city/` streams
-chunks and draws buildings by district.
+chunks and draws buildings by district. Nothing is planted on the arrival ground (`ARRIVAL_GROUND`: the spawn ring on
+the boardwalk and three tiles ahead of it), so every arrival can walk straight off into the city.
 
 The city is rated Teen: cartoon fights, no blood or realistic guns, and real cases retold only as invented events.
 
@@ -143,6 +144,9 @@ Milestone 3 is the Mint vault (`packages/shared/src/city/vault.ts`):
 - Leaving with coins in the pocket (Back to the map, or the ferry, which also starts a new pocket) first asks: "Take me
   to the vault" walks the guardian there, "Leave anyway" or "Stay". The vault is only offered when it can take coins
   (a profile, and room in today's allowance). While the pocket holds coins, closing or reloading the tab asks too.
+- That walk, like the one to the Mint Hall, goes round rough streets wherever the way round is at most
+  `ROUGH_ROUTE_WEIGHT` (4) tiles longer for each tile it keeps off them; from a rough street it gets off by the nearest
+  way, and with no way round it still goes, as briefly as it can.
 - Coins carry the ₿ mark (piles and the pocket HUD), drawn as shapes rather than a font glyph. They stay play sats.
 
 Act one of "The Cold Key", The Dump, is the first story mission (`packages/shared/src/city/dump.ts`, `script.ts`,

@@ -5,6 +5,7 @@ import {
   MAX_NEAR_RANGE,
   MAX_PATH_RADIUS,
   MAX_PATH_TILES,
+  MAX_TILE_WEIGHT,
   canStand,
   clearReaches,
   findPath,
@@ -274,6 +275,102 @@ describe('extra blocked tiles', () => {
 
   it('refuses a goal on a blocked tile', () => {
     expect(findPath(corridor, { x: 1.5, y: 1.5 }, { x: 4.5, y: 1.5 }, { blocked: (col) => col === 4 })).toStrictEqual({ ok: false, error: 'goalBlocked' });
+  });
+});
+
+describe('weighted ground', () => {
+  const field = (width: number, height: number): CitadelMap =>
+    testMap(['#'.repeat(width), ...Array.from({ length: height - 2 }, () => `#${'.'.repeat(width - 2)}#`), '#'.repeat(width)]);
+  const inBox = (c0: number, r0: number, c1: number, r1: number) => (col: number, row: number): boolean => col >= c0 && col <= c1 && row >= r0 && row <= r1;
+  const weightOf = (inside: (col: number, row: number) => boolean, w = 4) => (col: number, row: number): number => (inside(col, row) ? w : 0);
+
+  function lengthOn(inside: (col: number, row: number) => boolean, from: Vec2, waypoints: readonly Vec2[]): number {
+    let total = 0;
+    let at = from;
+    for (const p of waypoints) {
+      const len = Math.hypot(p.x - at.x, p.y - at.y);
+      const steps = Math.max(1, Math.ceil(len / 0.01));
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 0.5) / steps;
+        if (inside(Math.floor(at.x + (p.x - at.x) * t), Math.floor(at.y + (p.y - at.y) * t))) total += len / steps;
+      }
+      at = p;
+    }
+    return total;
+  }
+
+  it('goes round weighted ground when a reasonable detour exists', () => {
+    const map = field(22, 14);
+    const band = inBox(9, 1, 12, 9);
+    const from = { x: 3.5, y: 5.5 };
+    const to = { x: 18.5, y: 5.5 };
+    const straight = path(findPath(map, from, to));
+    const round = path(findPath(map, from, to, { weight: weightOf(band) }));
+    expect(lengthOn(band, from, straight)).toBeCloseTo(4, 6);
+    expect(lengthOn(band, from, round)).toBe(0);
+    expect(pathLength(from, round)).toBeGreaterThan(pathLength(from, straight) + 1);
+    expect(pathLength(from, round)).toBeLessThan(pathLength(from, straight) + 4 * 4);
+    const { end } = walk(map, from, round);
+    expect(Math.hypot(end.x - to.x, end.y - to.y)).toBeLessThan(1e-6);
+  });
+
+  it('crosses weighted ground when there is no way round, as briefly as it can', () => {
+    const map = field(22, 14);
+    const band = inBox(9, 1, 12, 12);
+    const from = { x: 3.5, y: 2.5 };
+    const to = { x: 18.5, y: 10.5 };
+    const plain = path(findPath(map, from, to));
+    const brief = path(findPath(map, from, to, { weight: weightOf(band) }));
+    expect(lengthOn(band, from, plain)).toBeGreaterThan(4.2);
+    expect(lengthOn(band, from, brief)).toBeLessThanOrEqual(4 + 1e-6);
+    const { end } = walk(map, from, brief);
+    expect(Math.hypot(end.x - to.x, end.y - to.y)).toBeLessThan(1e-6);
+  });
+
+  it('leaves weighted ground by the nearest way out when it starts on it', () => {
+    const map = field(22, 22);
+    const square = inBox(6, 6, 15, 15);
+    const from = { x: 13.5, y: 13.5 };
+    const to = { x: 2.5, y: 2.5 };
+    expect(lengthOn(square, from, path(findPath(map, from, to)))).toBeGreaterThan(10);
+    const out = path(findPath(map, from, to, { weight: weightOf(square) }));
+    expect(lengthOn(square, from, out)).toBeCloseTo(2.5, 6);
+    const near = path(findPathNear(map, from, to, 1, { weight: weightOf(square) }));
+    expect(lengthOn(square, from, near)).toBeCloseTo(2.5, 6);
+    const { end } = walk(map, from, out);
+    expect(Math.hypot(end.x - to.x, end.y - to.y)).toBeLessThan(1e-6);
+  });
+
+  it('changes nothing when every tile weighs nothing, or the answer is not a positive number', () => {
+    const tiles = walkableTileCenters(CITADEL_MAP);
+    const next = lcg(5);
+    for (let i = 0; i < 150; i++) {
+      const from = tiles[Math.floor(next() * tiles.length)];
+      const to = tiles[Math.floor(next() * tiles.length)];
+      if (from === undefined || to === undefined) throw new Error('no tiles');
+      const plain = findPath(CITADEL_MAP, from, to);
+      for (const weight of [() => 0, () => Number.NaN, () => -3]) {
+        expect(findPath(CITADEL_MAP, from, to, { weight })).toStrictEqual(plain);
+        expect(findPath(CITADEL_MAP, from, to, { weight, smooth: false })).toStrictEqual(findPath(CITADEL_MAP, from, to, { smooth: false }));
+        expect(findPathNear(CITADEL_MAP, from, to, 1.5, { weight })).toStrictEqual(findPathNear(CITADEL_MAP, from, to, 1.5));
+      }
+    }
+  });
+
+  it('asks once per tile with integer coordinates, and caps a huge weight without closing anything', () => {
+    const corridor = testMap(['#######', '#.....#', '#######']);
+    const calls = new Map<string, number>();
+    const weight = (col: number, row: number): number => {
+      expect(Number.isInteger(col) && Number.isInteger(row)).toBe(true);
+      const key = `${String(col)},${String(row)}`;
+      calls.set(key, (calls.get(key) ?? 0) + 1);
+      return col === 3 ? Number.POSITIVE_INFINITY : 0;
+    };
+    expect(path(findPath(corridor, { x: 1.5, y: 1.5 }, { x: 5.5, y: 1.5 }, { weight }))).toStrictEqual([{ x: 5.5, y: 1.5 }]);
+    expect(calls.size).toBeGreaterThan(0);
+    expect([...calls.values()].every((n) => n === 1)).toBe(true);
+    const far = testMap(['#'.repeat(258), `#${'.'.repeat(256)}#`, '#'.repeat(258)]);
+    expect(path(findPath(far, { x: 1.5, y: 1.5 }, { x: 256.5, y: 1.5 }, { weight: () => MAX_TILE_WEIGHT * 10, smooth: false }))).toHaveLength(255);
   });
 });
 

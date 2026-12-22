@@ -143,12 +143,19 @@ off. Links open through the SDK, and sound pauses while the Activity is hidden.
 
 How sign-in works: the SDK's `authorize` (identify) gives the client a one-time code, and `POST /colyseus/api/discord/token`
 exchanges it with the client secret, reads the user id and discards the Discord token. The server then answers with a
-signed guest session token. Its signing is the same as the `bc_guest` cookie's, and it lasts 24 hours. The Activity
-iframe blocks third-party cookies, so the client sends the token as `Authorization: Bearer` (HTTP) and `_authToken`
-(sockets). The HTTP gate turns a valid token into the guest cookie, so rooms and routes verify it the usual way. The
-profile id is an HMAC of the Discord id under `DISCORD_PROFILE_SECRET`. Nothing stores the Discord id, token, name or
-avatar, and other players see only the nickname a player types. Never rotate `DISCORD_PROFILE_SECRET`: Discord players
-would get new, empty profiles.
+signed session token, signed with the `bc_guest` cookie's keys, that names the Discord identity and the profile it plays,
+and lasts 24 hours however it is sent. The Activity iframe blocks third-party cookies, so the client sends the token as
+`Authorization: Bearer` (HTTP) and `_authToken` (sockets). The HTTP gate turns a valid token into the guest cookie, so
+rooms and routes verify it the usual way. The Discord identity is an HMAC of the Discord id under
+`DISCORD_PROFILE_SECRET`, and it is also the player's own profile id. A Discord player who uses a save code gets a row in
+`discord_links` (that HMAC, never the Discord id) and their launches open the code's profile until that profile makes a
+new code or they go back. Nothing stores the Discord id, token, name or avatar, and other players see only the nickname
+a player types. Never rotate `DISCORD_PROFILE_SECRET`: Discord players would get new, empty profiles and lose their links.
+
+Making a new save code signs out every other session of that profile, like changing a password: each cookie and token
+carries the profile's session epoch, the `session_epochs` table holds the current one, and every profile route and room
+join checks it. The tables are created on start like the others, and cookies from before epochs keep working until their
+profile makes a new code. A room seat that is already open keeps its profile until it leaves.
 
 The route is zod-validated, takes a 1 KB JSON body, needs an allowed `Origin`, and allows 20 exchanges a minute per
 network and 600 a minute per process, with 32 in flight. Without the three `DISCORD_*` variables it does not exist (404).

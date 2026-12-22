@@ -31,6 +31,17 @@ export function isRough(pos: Vec2): boolean {
   return d !== null && ROUGH_DISTRICTS.includes(d.id);
 }
 
+/**
+ * How much longer a step on a rough street counts on a walk that keeps a pocket safe (to the vault, to the Mint Hall):
+ * a way round up to this many tiles longer is taken for every tile it keeps off them.
+ */
+export const ROUGH_ROUTE_WEIGHT = 4;
+
+/** A `PathOptions.weight` for walks that keep a pocket safe: rough streets count ROUGH_ROUTE_WEIGHT extra, others nothing. */
+export function roughStreetWeight(col: number, row: number): number {
+  return isRough({ x: col + 0.5, y: row + 0.5 }) ? ROUGH_ROUTE_WEIGHT : 0;
+}
+
 // Tile centres where loose coins can turn up, clear of anything standing there.
 export const ROUGH_STREETS: readonly Vec2[] = Object.freeze(
   Array.from({ length: CITY_WIDTH * CITY_HEIGHT }, (_, i) => ({ x: (i % CITY_WIDTH) + 0.5, y: Math.floor(i / CITY_WIDTH) + 0.5 })).filter((p) => isWalkableTile(CITY_MAP, Math.floor(p.x), Math.floor(p.y)) && isRough(p) && !isBlocked(CITY_MAP, p, PLAYER_RADIUS)),

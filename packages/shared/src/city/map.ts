@@ -2,6 +2,7 @@
 // grid, a river, the harbour basin and the Shallows islets. The server and every client build the same map.
 import type { Box } from '../isletMap.js';
 import type { CitadelMap, Vec2 } from '../map.js';
+import { PLAYER_RADIUS } from '../movement.js';
 import { APRON, CONTAINER_STACKS, COOP, DOCK_CAFE, DOCK_GEAR, DOCK_GROUND, LOOSE_CARGO, TERMINAL } from './docks.js';
 import { SALVAGE_SHOP, SCRAP, TIP_GROUND } from './gullmoor.js';
 import { CITY_PROPS, PropGrid } from './props.js';
@@ -118,6 +119,10 @@ function build(): CityLayout {
   const paint = (b: Box, t: string): void => {
     for (let r = b.r0; r <= b.r1; r++) for (let c = b.c0; c <= b.c1; c++) if (at(c, r) === '.') set(c, r, t);
   };
+  // Trees, palms and lamps go anywhere but the arrival ground.
+  const plant = (c: number, r: number, t: string): void => {
+    if (c < ARRIVAL_GROUND.c0 || c > ARRIVAL_GROUND.c1 || r < ARRIVAL_GROUND.r0 || r > ARRIVAL_GROUND.r1) set(c, r, t);
+  };
   const isLand = (c: number, r: number): boolean => {
     const west = 11 + Math.round(1.5 * Math.sin(r / 6));
     return c >= west && c <= W - 4 && r >= 3 && r <= coastRow(c);
@@ -184,7 +189,7 @@ function build(): CityLayout {
         const lm: Box = { c0: inner.c0 + 1, r0: inner.r0 + 1, c1: Math.min(inner.c1 - 1, inner.c0 + 9), r1: Math.min(inner.r1 - 1, inner.r0 + 9) };
         place(landmark.kind, district, lm, landmark.height);
         // The rest of a landmark block is its forecourt: trees and lamps.
-        for (let r = inner.r0; r <= inner.r1; r += 3) for (let c = inner.c0; c <= inner.c1; c += 4) if (at(c, r) === '.' && rand() < 0.5) set(c, r, (c + r) % 2 === 0 ? 'T' : ',');
+        for (let r = inner.r0; r <= inner.r1; r += 3) for (let c = inner.c0; c <= inner.c1; c += 4) if (at(c, r) === '.' && rand() < 0.5) plant(c, r, (c + r) % 2 === 0 ? 'T' : ',');
         continue;
       }
       fillBlock(district, inner, rand);
@@ -207,7 +212,7 @@ function build(): CityLayout {
       for (let i = 0; i < Math.max(2, (w * d) / 14); i++) {
         const c = b.c0 + 1 + Math.floor(rand() * Math.max(1, w - 2));
         const r = b.r0 + 1 + Math.floor(rand() * Math.max(1, d - 2));
-        if (at(c, r) === ',' && (c + r) % 2 === 0) set(c, r, 'T');
+        if (at(c, r) === ',' && (c + r) % 2 === 0) plant(c, r, 'T');
       }
       return;
     }
@@ -254,13 +259,13 @@ function build(): CityLayout {
   // Street trees on the Heights and the Mint, and lamps at road corners.
   for (const c0 of ROAD_COLS) {
     for (const r0 of ROAD_ROWS) {
-      for (const [c, r] of [[c0 - 1, r0 - 1], [c0 + 2, r0 + 2]] as const) if (at(c, r) === '.') set(c, r, 'L');
+      for (const [c, r] of [[c0 - 1, r0 - 1], [c0 + 2, r0 + 2]] as const) if (at(c, r) === '.') plant(c, r, 'L');
     }
   }
   for (let r = 3; r < H; r += 4) {
     for (let c = 3; c < W; c += 4) {
       const district = districtOf(c, r);
-      if ((district === 'heights' || district === 'mint' || district === 'shallows') && at(c, r) === '.' && (at(c + 1, r) === ':' || at(c - 1, r) === ':' || at(c, r + 1) === ':' || at(c, r - 1) === ':')) set(c, r, 'T');
+      if ((district === 'heights' || district === 'mint' || district === 'shallows') && at(c, r) === '.' && (at(c + 1, r) === ':' || at(c - 1, r) === ':' || at(c, r + 1) === ':' || at(c, r - 1) === ':')) plant(c, r, 'T');
     }
   }
   // Gullmoor's breaker's yard is laid out by hand. Its shop joins last, so every other building keeps its number.
@@ -279,7 +284,9 @@ function build(): CityLayout {
   fill(DOCK_CAFE.box, 'B');
   buildings.push(Object.freeze({ kind: 'shop', district: 'docks', box: DOCK_CAFE.box, height: DOCK_CAFE.height, seed: DOCK_CAFE.seed }));
   // Palms and crates on the Shallows islets.
-  for (const b of CITY_SHALLOWS_ISLETS) for (let r = b.r0; r <= b.r1; r += 3) for (let c = b.c0; c <= b.c1; c += 4) if (at(c, r) === '.' && (c * 7 + r) % 3 === 0) set(c, r, 'T');
+  for (const b of CITY_SHALLOWS_ISLETS) for (let r = b.r0; r <= b.r1; r += 3) for (let c = b.c0; c <= b.c1; c += 4) if (at(c, r) === '.' && (c * 7 + r) % 3 === 0) plant(c, r, 'T');
+  // The arrival beach's umbrella, out of every arrival's way.
+  if (at(ARRIVAL_UMBRELLA.c, ARRIVAL_UMBRELLA.r) === ',') set(ARRIVAL_UMBRELLA.c, ARRIVAL_UMBRELLA.r, 'T');
   // The void rim.
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (!inBounds(c, r)) (grid[r] ?? [])[c] = '#';
   // No walkable pocket may be sealed off: anything not reachable from the spawn becomes a tree.
@@ -310,16 +317,34 @@ function build(): CityLayout {
 // Everyone arrives on the Saltmarket boardwalk, looking up at the city with the sea behind them.
 const SPAWN_COL = 61;
 const CITY_SPAWN_TILE = [SPAWN_COL, coastRow(SPAWN_COL)] as const;
+// The arrivals' ring: how many spots, and how far they spread either way across and up and down, in tiles.
+const SPAWN_RING = Object.freeze({ count: 12, across: 1.4, deep: 0.5 });
+// The ring's middle: the spawn tile's middle column, on the seam between the boardwalk's two rows of planks.
+const RING_MIDDLE: Vec2 = Object.freeze({ x: CITY_SPAWN_TILE[0] + 0.5, y: CITY_SPAWN_TILE[1] });
+/** How far toward the city the ground ahead of the arrivals' ring is kept clear, in tiles. */
+export const ARRIVAL_AHEAD = 3;
+/**
+ * Where nothing is planted (no tree, palm or lamp), so every arrival can walk off into the city: the spawn ring and the
+ * ground ARRIVAL_AHEAD tiles ahead of it, as wide as a walker anywhere on the ring.
+ */
+export const ARRIVAL_GROUND: Box = Object.freeze({
+  c0: Math.floor(RING_MIDDLE.x - SPAWN_RING.across - PLAYER_RADIUS),
+  r0: Math.floor(RING_MIDDLE.y - SPAWN_RING.deep - PLAYER_RADIUS - ARRIVAL_AHEAD),
+  c1: Math.floor(RING_MIDDLE.x + SPAWN_RING.across + PLAYER_RADIUS),
+  r1: Math.floor(RING_MIDDLE.y + SPAWN_RING.deep + PLAYER_RADIUS),
+});
+/** The arrival beach's umbrella: a scenery tile the street views draw as one, across the river mouth from the ring. */
+export const ARRIVAL_UMBRELLA = Object.freeze({ c: 66, r: 98 });
 
 const LAYOUT = build();
 /** The city's tiles, with what stands on its open ground (see props.ts) filed for quick collision tests. */
 export const CITY_MAP: CitadelMap = Object.freeze({ ...LAYOUT.map, solids: new PropGrid(CITY_PROPS, CITY_WIDTH, CITY_HEIGHT) });
 export const CITY_BUILDINGS: readonly CityBuilding[] = LAYOUT.buildings;
 
-// Spawn points in a loose ring on the crossroads, so new arrivals don't stack.
+// Spawn points in a loose ring on the boardwalk, so new arrivals don't stack.
 export const CITY_SPAWNS: readonly Vec2[] = Object.freeze(
-  Array.from({ length: 12 }, (_, i) => {
-    const angle = (i * 2 * Math.PI) / 12;
-    return Object.freeze({ x: CITY_SPAWN_TILE[0] + 0.5 + 1.4 * Math.cos(angle), y: CITY_SPAWN_TILE[1] + 0.5 * Math.sin(angle) });
+  Array.from({ length: SPAWN_RING.count }, (_, i) => {
+    const angle = (i * 2 * Math.PI) / SPAWN_RING.count;
+    return Object.freeze({ x: RING_MIDDLE.x + SPAWN_RING.across * Math.cos(angle), y: RING_MIDDLE.y + SPAWN_RING.deep * Math.sin(angle) });
   }),
 );

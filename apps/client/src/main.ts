@@ -19,7 +19,8 @@ import { AcademyPanel } from './profile/academy.js';
 import { CarryOn } from './city/carryOn.js';
 import { Casebook } from './city/casebook.js';
 import { SeasonBanner } from './profile/season.js';
-import { WelcomeBack, awayLongEnough, keepNotingVisits, lastVisit, welcomeNews, type WelcomeAction } from './profile/welcomeBack.js';
+import { WelcomeBack, awayFrom, awayLongEnough, keepNotingVisits, lastVisit, welcomeNews, type WelcomeAction } from './profile/welcomeBack.js';
+import type { VisitReply } from '@byzantine-council/shared/progression';
 import { StoryBook } from './story/storyBook.js';
 import { BEACH_SCENE_KEY, BeachScene } from './beach/BeachScene.js';
 import { BeachController } from './beach/beachController.js';
@@ -46,7 +47,7 @@ import { quality, saveQuality } from './game/quality.js';
 import { MatchView } from './matchView.js';
 import { Hud, type LobbyInfo, type RosterEntry } from './ui/hud.js';
 import { Menu, nextStoryAct, type MenuAction } from './ui/menu.js';
-import { bindLanguagePicker, getLocale, initLocale, onLocaleChange, t, type PlainKey } from './i18n/index.js';
+import { bindLanguagePicker, getLocale, initLocale, onLocaleChange, t, tn, type PlainKey } from './i18n/index.js';
 import { loadStory, preloadStory } from './i18n/story.js';
 import { NO_WEAR } from './game/guardianArt.js';
 import { lookWear } from './game/wear.js';
@@ -157,6 +158,9 @@ class Controller {
   #city: CityController | null = null;
   #mission: MissionController | null = null;
   #lastProfile: ProfileSummary | null = null;
+  // The streak reward the server last reported as paid today, so each one is acted out once.
+  #streakPaidSeen: string | null = null;
+  #recovering = false;
   // True from boarding the ferry until it lands: the island left behind closes without going back to the map.
   #sailing = false;
   readonly #terminal = new FerryTerminal();
@@ -182,6 +186,7 @@ class Controller {
       void this.profiles.profile().then((p) => {
         if (p !== null) this.#setProfile(p);
       });
+      void this.#visit();
     };
     this.#match.onToast = (message) => {
       this.#hud.toast(message);
@@ -225,6 +230,7 @@ class Controller {
       void this.profiles.profile().then((p) => {
         if (p !== null) this.#setProfile(p);
       });
+      void this.#visit();
     };
     el('open-academy', HTMLButtonElement).addEventListener('click', () => {
       this.#academy.open();
@@ -374,18 +380,29 @@ class Controller {
     el('island-ferry', HTMLButtonElement).addEventListener('click', () => {
       if (this.#islandId !== null) this.#openTerminal(this.#islandId);
     });
-    // When the player was last here is read before this visit is noted over it.
+    // When the player was last here is read before this visit is noted over it, here and on the server.
     const lastSeen = lastVisit();
-    keepNotingVisits();
+    keepNotingVisits(undefined, undefined, () => {
+      void this.#visit();
+    });
     this.#welcome.onAction = (action) => {
       this.#welcomeAction(action);
     };
-    this.#profileReady = this.profiles.session().then((p) => {
+    this.profiles.onSignedOut = () => {
+      this.#recoverSignedOut();
+    };
+    this.#profileReady = this.profiles.start().then(({ profile: p, signedOut }) => {
       if (p !== null) this.#setProfile(p);
+      // A player signed out by a newer save code is told why and asked for the code before anything else.
+      if (signedOut) {
+        this.saveCodes.open(true);
+        return p;
+      }
+      const arrived = p === null ? Promise.resolve(null) : this.#visit(true);
       // A first visit opens the prologue; later visits show new chapters as badges on the map.
       const first = this.#world.firstUnread();
       if (first?.id === 'prologue' && this.#room === null && !this.#story.isOpen && import.meta.env.VITE_E2E !== '1') this.#story.open(first);
-      else if (p !== null) void this.#welcomeBack(p, lastSeen);
+      else if (p !== null) void this.#welcomeBack(p, lastSeen, arrived);
       return p;
     });
     // Each sky phenomenon explains itself once per visit.
@@ -490,14 +507,43 @@ class Controller {
     if (token !== null) void this.#resume(token);
   }
 
-  // Once per return after a few days away, on the menu with nothing else open: what is waiting for the player.
-  async #welcomeBack(p: ProfileSummary, lastSeen: number | null): Promise<void> {
-    const away = awayLongEnough(lastSeen, Date.now());
+  // Mid-visit, another device made a new save code: carry on as a fresh guest (or, in Discord, the player's own profile) and say why.
+  #recoverSignedOut(): void {
+    if (this.#recovering) return;
+    this.#recovering = true;
+    this.#profileReady = this.profiles
+      .start(true)
+      .then(({ profile: p, signedOut }) => {
+        if (p !== null) this.#setProfile(p);
+        if (signedOut) this.saveCodes.open(true);
+        return p;
+      })
+      .finally(() => {
+        this.#recovering = false;
+      });
+  }
+
+  // Once per return after a few days away on any device, on the menu with nothing else open: what is waiting for the player.
+  async #welcomeBack(p: ProfileSummary, lastSeen: number | null, arrived: Promise<VisitReply | null>): Promise<void> {
+    const reply = await arrived;
+    const away = awayLongEnough(awayFrom(reply, lastSeen, Date.now()));
     if (away === null) return;
     await loadStory();
     const busy = this.#busy || this.#room !== null || this.#city?.active === true || this.#beach?.active === true || this.#mission?.active === true || this.#islandId !== null;
     if (busy || !this.#menu.shown || this.#story.isOpen || this.#world.isOpen) return;
-    this.#welcome.open(away, welcomeNews(p, nextStoryAct(p.progress.stories)));
+    this.#welcome.open(away, welcomeNews(p, nextStoryAct(p.progress.stories), reply?.streak ?? null));
+  }
+
+  // Tells the server the player is here and shows the streak it reports; a reward paid since arriving is acted out once.
+  async #visit(arrival = false): Promise<VisitReply | null> {
+    const reply = await this.profiles.visit();
+    if (reply === null) return null;
+    const paid = reply.streak.paid;
+    const key = paid === undefined ? null : `${String(paid.day)}:${String(paid.days)}`;
+    if (paid !== undefined && !arrival && key !== this.#streakPaidSeen) this.#match.streakPaid(tn('streak.reward', paid.days, { sats: paid.sats, xp: paid.xp }));
+    this.#streakPaidSeen = key;
+    this.#progressPage.setStreak(reply.streak);
+    return reply;
   }
 
   #welcomeAction(action: WelcomeAction): void {
@@ -1312,9 +1358,10 @@ function boot(): void {
     session = new Session(platform.server, platform.network);
     profiles = new ProfileApi(platform.server.httpBase, platform.network);
     feedback = new FeedbackForm(platform.server.httpBase);
-    // Only cookie hosts can switch profile: elsewhere the host's sign-in decides who the player is on every launch.
+    // Cookie hosts switch the browser's profile; in Discord a code links the player's sign-in to its profile instead.
     saveCodes = new SaveCodePanel(profiles, {
-      canSwitch: platform.network === null && platform.allows.cookies,
+      canSwitch: (platform.network === null && platform.allows.cookies) || platform.kind === 'discord',
+      discord: platform.kind === 'discord',
       reload: () => {
         window.location.reload();
       },

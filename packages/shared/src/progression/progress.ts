@@ -10,6 +10,7 @@ import { epochOf, epochReward, epochTier } from './epoch.js';
 import { drawQuest, MAX_QUESTS, questById, STARTER_QUESTS, type Quest, type QuestEvent } from './quests.js';
 import { FRAME_IDS, MAX_RANK, RANK_ROAD, RANK_TITLES, RANK_TITLE_IDS, RANK_UP_SATS, rankFor, rankTitle, type FrameId, type RankTitleId } from './rank.js';
 import { SEAL_TITLE_IDS, SEAL_TITLE_NAMES, SEAL_XP, newSeals, sealById, type SealTitleId } from './seals.js';
+import { advanceStreak, type Streak } from './streak.js';
 
 export type TitleId = RankTitleId | SealTitleId;
 export const TITLE_IDS: readonly TitleId[] = Object.freeze([...RANK_TITLE_IDS, ...SEAL_TITLE_IDS]);
@@ -39,6 +40,8 @@ export interface Progress {
   readonly story?: Readonly<Partial<Record<StoryKey, StoryRecord>>>;
   // The story night this profile started and left partway through, kept so it can be carried on.
   readonly storyCheckpoint?: StoryCheckpoint;
+  // Days in a row with a finished quest; absent until the first one.
+  readonly streak?: Streak;
 }
 
 // Every saved story: the acts, the side cases, and the signing ceremony.
@@ -177,6 +180,17 @@ function settle(
     }
   }
 
+  // A finished quest counts today toward the streak, once; a milestone pays like any other reward.
+  let streak = p.streak;
+  if (questsDone.length > 0) {
+    const step = advanceStreak(p.streak, gain.day.index);
+    streak = step.streak;
+    if (step.reward !== null) {
+      xp += step.reward.xp;
+      sats += step.reward.sats;
+    }
+  }
+
   // Seals earned with the new counters.
   const earned = new Set(p.seals);
   const sealsEarned = newSeals(counters, earned);
@@ -229,6 +243,7 @@ function settle(
     lastEpochPlayed: gain.lastEpochPlayed,
     academy: gain.academy,
     epochFrame,
+    ...(streak === undefined ? {} : { streak }),
   };
   return {
     progress,

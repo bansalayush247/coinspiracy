@@ -4,8 +4,27 @@ import { z } from 'zod';
 
 /** Status (GET) and making a new code (POST) for the signed-in guest. */
 export const SAVE_CODE_PATH = '/api/save-code';
-/** Using a code: the browser becomes the profile the code belongs to. */
+/** Using a code: the browser becomes the profile the code belongs to (in Discord, every launch opens it). */
 export const SAVE_CODE_REDEEM_PATH = '/api/save-code/redeem';
+/** Discord only: stop opening a code's profile and go back to the player's own Discord profile. */
+export const SAVE_CODE_UNLINK_PATH = '/api/save-code/unlink';
+
+/** The `error` a profile route answers (401) when a new save code was made for the profile since this session began. */
+export const SIGNED_OUT_ERROR = 'signed_out';
+
+/** A session token as the server hands it to hosts without cookies (Discord); opaque to the client. */
+export const SessionTokenSchema = z
+  .string()
+  .max(128)
+  .regex(/^[A-Za-z0-9_-]{22}(\.[A-Za-z0-9_-]{1,43}){2,4}$/);
+
+/**
+ * The Discord token exchange's answer. `signedOut` is present when the save code profile this Discord player had opened
+ * made a new code since, so the token is for their own Discord profile again.
+ */
+export const DiscordTokenReplySchema = z.strictObject({ token: SessionTokenSchema, signedOut: z.literal(true).optional() });
+/** The Discord token exchange's answer. */
+export type DiscordTokenReply = z.infer<typeof DiscordTokenReplySchema>;
 
 /** Letters and digits easy to read aloud and copy by hand: no 0, O, 1, I or L. */
 export const SAVE_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -45,12 +64,18 @@ export function formatSaveCode(bare: string): string {
 /** Request body for using a code; the server normalizes the text itself. */
 export const SaveCodeRedeemSchema = z.strictObject({ code: z.string().max(SAVE_CODE_MAX_INPUT) });
 
-/** Whether the signed-in guest has a save code, and when it was made (ms since the epoch). */
-export const SaveCodeStatusSchema = z.strictObject({ createdAt: z.int().min(0).nullable() });
+/**
+ * Whether the signed-in guest has a save code, and when it was made (ms since the epoch). `linked` is present only for a
+ * Discord player whose launches open a profile from a save code instead of their own.
+ */
+export const SaveCodeStatusSchema = z.strictObject({ createdAt: z.int().min(0).nullable(), linked: z.literal(true).optional() });
 /** Whether the signed-in guest has a save code, and when it was made. */
 export type SaveCodeStatus = z.infer<typeof SaveCodeStatusSchema>;
 
-/** A freshly made code, sent once and never again. */
-export const SaveCodeIssuedSchema = z.strictObject({ code: z.string().regex(FORMATTED), createdAt: z.int().min(0) });
+/**
+ * A freshly made code, sent once and never again. Making it signs out every other session of the profile; `token` is the
+ * maker's fresh session token, present only for hosts without cookies (a cookie maker gets a new cookie instead).
+ */
+export const SaveCodeIssuedSchema = z.strictObject({ code: z.string().regex(FORMATTED), createdAt: z.int().min(0), token: SessionTokenSchema.optional() });
 /** A freshly made code, sent once and never again. */
 export type SaveCodeIssued = z.infer<typeof SaveCodeIssuedSchema>;

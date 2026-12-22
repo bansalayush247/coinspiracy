@@ -11,6 +11,7 @@ import { EPOCH_TIERS } from './epoch.js';
 import { MAX_QUESTS, QUEST_IDS } from './quests.js';
 import { FRAME_IDS, MAX_RANK } from './rank.js';
 import { SEAL_IDS } from './seals.js';
+import { StreakSchema } from './streak.js';
 import { STORY_CHECKPOINT_MAX_MARKS, TITLE_IDS, type StoryKey } from './progress.js';
 
 const Int = (max: number) => z.number().int().min(0).max(max);
@@ -72,6 +73,8 @@ export const ProgressSchema = z.strictObject({
   frame: FrameIdSchema.nullable(),
   story: StorySchema.optional(),
   storyCheckpoint: StoryCheckpointSchema.optional(),
+  // Absent until the first finished quest, and on profiles saved before streaks.
+  streak: StreakSchema.optional(),
 });
 
 const XpLineSchema = z.strictObject({ reason: z.enum(XP_REASONS), xp: Int(10_000) });

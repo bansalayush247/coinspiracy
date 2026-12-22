@@ -36,7 +36,7 @@ import { ipKey } from '../clientIp.js';
 import { InputQueue, type MoveInput } from '../inputQueue.js';
 import { log } from '../logger.js';
 import { roomPolicy } from '../policy.js';
-import { profileIdFromCookieHeader } from '../profile/session.js';
+import { signedInFromCookieHeader } from '../profile/signIn.js';
 import { loadProfile, payCapped } from '../profile/store.js';
 import { pay } from '../profile/rewards.js';
 import { holdSeat } from '../scaling/index.js';
@@ -173,7 +173,7 @@ export class BeachRoom extends Room<{ state: HubState; client: BeachClient }> {
     const parsed = BeachJoinSchema.safeParse(options);
     if (!parsed.success) throw new ServerError(ErrorCode.AUTH_FAILED, 'Invalid nickname.');
     const profiles = roomPolicy().profiles;
-    const profileId = profiles === null ? null : profileIdFromCookieHeader(profiles.keys, context.headers.get('cookie'), Date.now());
+    const profileId = profiles === null ? null : ((await signedInFromCookieHeader(profiles, context.headers.get('cookie'), Date.now()))?.id ?? null);
     if (!(await this.#openedBeach(profileId))) throw new ServerError(CLOSE_CODES.ISLAND_LOCKED, 'Beach Town is not open for this guardian yet.');
     if (!(await holdSeat(roomPolicy().ipSlots, ipKey(context.ip), client.ref))) {
       throw new ServerError(CLOSE_CODES.TOO_MANY_CONNECTIONS, 'Too many players from your network.');

@@ -5,7 +5,7 @@ import type Phaser from 'phaser';
 import { P, fan } from '../game/isoShapes.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
-import { solidOf, type BoxSide, type Finish, type Material, type Spot } from '../game/solid.js';
+import { solidOf, type BoxSide, type Finish, type Glimpse, type Material, type Spot } from '../game/solid.js';
 
 export type G = Phaser.GameObjects.Graphics;
 
@@ -160,6 +160,8 @@ export interface WindowLook {
   readonly flowers?: number;
   /** The share of rooms with a lamp on. */
   readonly lamps?: number;
+  /** What kind of room is behind it: a home unless said otherwise. */
+  readonly glimpse?: Glimpse;
 }
 
 const CLOTHS = [0xf4ead6, 0xd98a6a, 0x7fa6a0, 0xe0b864, 0xb8889a] as const;
@@ -198,7 +200,7 @@ export function windowAt(w: Wall, mid: number, wide: number, sill: number, head:
   const top = head - arch;
   const shape = arch > 0 ? arched(a, b, sill, top, arch) : ([[a, sill], [b, sill], [b, head], [a, head]] as const);
   if (w.round) {
-    w.poly(shape, mix(glass, 0xffffff, 0.3), 0.006, { made: 'room', left: mid - 0.5, floor: floor / ROUND, cell: Math.floor(dice(seed, mid, sill, 5) * 200), lit: on });
+    w.poly(shape, mix(glass, 0xffffff, 0.3), 0.006, { made: 'room', left: mid - 0.5, floor: floor / ROUND, cell: Math.floor(dice(seed, mid, sill, 5) * 200), lit: on, ...(look.glimpse === undefined ? {} : { glimpse: look.glimpse }) });
   } else {
     w.quad(a - 0.035, b + 0.035, sill - 1.2, top + (arch > 0 ? 0 : 1.6), trim);
     if (arch > 0) w.poly(arched(a - 0.035, b + 0.035, top, top, arch + 1.6), trim);
