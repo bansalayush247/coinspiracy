@@ -3,6 +3,8 @@
 One Linux host runs everything: nginx in front, the Node game server on loopback, and Postgres for guest profiles.
 Replace `example.org` with your domain throughout. All files referred to here are in `deploy/`.
 
+For a free Oracle Cloud server, [deploy-oracle.md](deploy-oracle.md) does all of this with one script.
+
 | Host | Serves | From |
 |---|---|---|
 | `example.org` | The Astro site and Codex | `apps/site/dist/` |
