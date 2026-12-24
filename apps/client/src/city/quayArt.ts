@@ -1,6 +1,6 @@
 // The Reef Docks' waterfront: granite quays and concrete moles with their walls going down into the water, the co-op's
 // timber jetties on piles, the stone breakwater, and everything fixed along their edges.
-import { tileAt } from '@byzantine-council/shared';
+import { tileAt, type Box } from '@byzantine-council/shared';
 import { BERTH, CHUNK, CITY_MAP, JETTIES, MOLES, SEA_WALL, dockDeckAt, onDocks } from '@byzantine-council/shared/city';
 import { P, prism } from '../game/isoShapes.js';
 import { rng } from '../game/groundPaint.js';
@@ -290,6 +290,40 @@ function ropeCoil(g: G, x: number, y: number, color: number): void {
   g.fillEllipse(hole.x, hole.y, 0.08 * ROUND * 2, 0.08 * ROUND);
 }
 
+/** Where a harbour lamp stands and shines: pole foot under its head, glowing bulb in tiles, and light colours. */
+export interface HarbourLamp {
+  readonly base: readonly [number, number];
+  readonly foot: readonly [number, number];
+  readonly head: readonly [number, number, number];
+  readonly color: number;
+  readonly bulb: number;
+  readonly kind: 'jetty' | 'mole';
+}
+
+const jettyLampSpots = ({ c0, r0, r1 }: Box): readonly (readonly [number, number])[] => [
+  [c0 + 0.3, r0 + 0.22],
+  [c0 + 8.6, r1 + 0.78],
+];
+
+const moleLampSpot = (mole: Box): readonly [number, number] => [mole.c0 + 0.42, mole.r0 + 0.62];
+
+/** Every harbour lamp on the Reef Docks' jetties and the two mole beacons at the channel mouth. */
+export function harbourLamps(): readonly HarbourLamp[] {
+  const out: HarbourLamp[] = [];
+  const [north, south] = MOLES;
+  for (const [mole, color] of [[north, 0x3f9f6a], [south, 0xd0483c]] as const) {
+    if (mole === undefined) continue;
+    const [x, y] = moleLampSpot(mole);
+    out.push({ base: [x, y], foot: [x, y], head: [x, y, 1.42 * TALL], color, bulb: lit(color, 0.45), kind: 'mole' });
+  }
+  for (const jetty of JETTIES) {
+    for (const [x, y] of jettyLampSpots(jetty)) {
+      out.push({ base: [x, y], foot: [x + 0.38, y], head: [x + 0.38, y, 1.98 * TALL], color: 0xffb45e, bulb: 0xffe7b8, kind: 'jetty' });
+    }
+  }
+  return out;
+}
+
 /** Where the bollards stand along the terminal's apron; the ship lies on the first and the last. */
 export const QUAY_BOLLARDS = [11.6, 13.9, 16.2, 18.4, 20.7] as const;
 
@@ -305,13 +339,11 @@ export function quayFixtures(): readonly Fixture[] {
   const [north, south] = MOLES;
   if (north !== undefined) for (const dx of [2.2, 5.4, 8.6]) bollard(north.c0 + dx, north.r0 + 0.2);
   if (south !== undefined) for (const dx of [2.4, 6, 9.6]) for (const y of [south.r0 + 0.2, south.r1 + 0.8]) bollard(south.c0 + dx, y);
-  const light = (mole: typeof north, color: number): void => {
-    if (mole === undefined) return;
-    const [x, y] = [mole.c0 + 0.42, mole.r0 + 0.62];
-    out.push({ x, y, wide: 0.7, high: 1.8, draw: (g) => { drawMoleLight(g, x, y, color); } });
-  };
-  light(north, 0x3f9f6a);
-  light(south, 0xd0483c);
+  for (const lamp of harbourLamps()) {
+    const [x, y] = lamp.base;
+    if (lamp.kind === 'mole') out.push({ x, y, wide: 0.7, high: 1.8, draw: (g) => { drawMoleLight(g, x, y, lamp.color); } });
+    else out.push({ x, y, wide: 0.9, high: 2.4, draw: (g) => { drawQuayLamp(g, x, y); } });
+  }
   for (const [i, { c0, r0, c1, r1 }] of JETTIES.entries()) {
     for (let x = c0 + 0.08; x < c1 + 1; x += 2.98) {
       for (const y of [r0 + 0.06, r1 + 0.94]) {
@@ -321,8 +353,6 @@ export function quayFixtures(): readonly Fixture[] {
         out.push({ x, y, wide: 0.24, high: 0.6, draw: (g) => { pileHead(g, x, y, roped); } });
       }
     }
-    const lamps = [[c0 + 0.3, r0 + 0.22], [c0 + 8.6, r1 + 0.78]] as const;
-    for (const [x, y] of lamps) out.push({ x, y, wide: 0.9, high: 2.4, draw: (g) => { drawQuayLamp(g, x, y); } });
     const [bx, by] = [c1 + 0.5, r1 + 0.76];
     out.push({ x: bx, y: by, wide: 0.5, high: 1, draw: (g) => { drawLifebuoy(g, bx, by); } });
     const [rx, ry] = [c0 + 4.4 + i, r1 + 0.66];

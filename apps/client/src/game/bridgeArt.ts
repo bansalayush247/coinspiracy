@@ -296,6 +296,41 @@ function lampHood(g: G, x: number, y: number, half: number, z: number, tall: num
   }
 }
 
+/** Where a bridge or pier lantern's flame sits: `x`, `y` in tiles, `z` in art pixels above the deck, and whether it stands on a road bridge. */
+export interface BridgeLantern {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly road: boolean;
+}
+
+const bridgeAlong = (c: number, r: number, side: BridgeSide, u: number, vOff = 0): [number, number] => {
+  switch (side) {
+    case 'n':
+      return [c + u, r + 0.05 + vOff];
+    case 's':
+      return [c + u, r + 0.95 - vOff];
+    case 'w':
+      return [c + 0.05 + vOff, r + u];
+    case 'e':
+      return [c + 0.95 - vOff, r + u];
+  }
+};
+
+// Lantern positions along one bridge or pier edge; shared by `drawBridgeEdge` and `bridgeLanterns`.
+function edgeLanterns(c: number, r: number, side: BridgeSide, kind: BridgeKind, lantern: BridgeEdge['lantern']): readonly BridgeLantern[] {
+  if (lantern === false) return [];
+  if (kind === 'road') {
+    const spots = lantern === true || lantern === 'start' ? [0.16] : lantern === 'end' ? [0.84] : [0.16, 0.84];
+    return spots.map((u) => {
+      const [x, y] = bridgeAlong(c, r, side, u, 0.07);
+      return { x, y, z: 42, road: true };
+    });
+  }
+  const [x, y] = bridgeAlong(c, r, side, 0.5, 0.02);
+  return [{ x, y, z: 32, road: false }];
+}
+
 /**
  * Draws 3D bridge edge architecture: timber pilings in the water + wooden/rope rails or stone parapets. A timber rail
  * ends at a post of its own at the ends named by `stops`.
@@ -310,18 +345,7 @@ export function drawBridgeEdge(
   stops: false | 'start' | 'end' | 'both' = false,
 ): void {
   const s = ART_SCALE;
-  const along = (u: number, vOff = 0): [number, number] => {
-    switch (side) {
-      case 'n':
-        return [c + u, r + 0.05 + vOff];
-      case 's':
-        return [c + u, r + 0.95 - vOff];
-      case 'w':
-        return [c + 0.05 + vOff, r + u];
-      case 'e':
-        return [c + 0.95 - vOff, r + u];
-    }
-  };
+  const along = (u: number, vOff = 0): [number, number] => bridgeAlong(c, r, side, u, vOff);
 
   if (kind === 'road') {
     // Historic stone masonry bridge: cutwater piers, stone spandrel arch, segmented parapet blocks & corner harbor lamps.
@@ -364,13 +388,11 @@ export function drawBridgeEdge(
     // Bevelled weathered granite coping cap running continuously along top of parapet.
     prism(g, x0 - 0.015, y0 - 0.015, x1 + 0.015, y1 + 0.015, 15, 3.8, 0xd9cfbd, 0xf1e9d9);
     // Corner stone pilaster bollard(s) + wrought-iron harbour lamp on bridge approaches.
-    const pilasterSpots = lantern === true || lantern === 'start' ? [0.16] : lantern === 'end' ? [0.84] : lantern === 'both' ? [0.16, 0.84] : [];
-    for (const u of pilasterSpots) {
-      const [lx, ly] = along(u, 0.07);
+    for (const { x: lx, y: ly, z } of edgeLanterns(c, r, side, kind, lantern)) {
       prism(g, lx - 0.1, ly - 0.1, lx + 0.1, ly + 0.1, 0, 22, 0xb8ac99, 0xebe2d2);
       prism(g, lx - 0.115, ly - 0.115, lx + 0.115, ly + 0.115, 22, 3, 0xd6ccb9, 0xf5efe2);
       prism(g, lx - 0.025, ly - 0.025, lx + 0.025, ly + 0.025, 25, 14, 0x38353b, 0x4b464f);
-      const glowAt = P(lx, ly, 42);
+      const glowAt = P(lx, ly, z);
       g.fillStyle(0xffd27a, 0.24);
       g.fillCircle(glowAt.x, glowAt.y, 17 * s);
       prism(g, lx - 0.045, ly - 0.045, lx + 0.045, ly + 0.045, 39, 6.5, 0xffe49e, 0x453e42);
@@ -476,6 +498,11 @@ export function bridgeEdges(map: CitadelMap, c: number, r: number, exclude?: (c:
     const ends = endKind(side);
     return { side, kind, lantern: ends !== false && (kind === 'road' || (c + r) % 2 === 0) ? ends : false, stops: stopsAt(side) };
   });
+}
+
+/** All bridge and pier lanterns standing on tile `(c, r)`, matching `drawBridgeEdge`. */
+export function bridgeLanterns(map: CitadelMap, c: number, r: number, exclude?: (c: number, r: number, side: BridgeSide) => boolean): readonly BridgeLantern[] {
+  return bridgeEdges(map, c, r, exclude).flatMap(({ side, kind, lantern }) => edgeLanterns(c, r, side, kind, lantern));
 }
 
 /** Helper to mount bridge edge graphics in a Phaser scene layer with optional Wall culling boxes. */

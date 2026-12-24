@@ -97,6 +97,18 @@ function rivet(g: G, u: number, z: number, out: number, r = 0.032): void {
   fan(g, dim(0xd9dfe7), round((a, b) => at(a, b, out), r * 0.5, u - r * 0.25, z + r * 10, 6));
 }
 
+const VAULT_LANTERN_SIDES = [1, -1] as const;
+
+/** Positions of the two lanterns beside the Mint's vault gate, in tiles (`x`, `y`) and art pixels up (`z`). */
+export function vaultLanterns(): readonly { readonly x: number; readonly y: number; readonly z: number }[] {
+  const z = LINTEL.from - 27 + 7;
+  const far = OUT.jamb + 0.15;
+  return VAULT_LANTERN_SIDES.map((side) => {
+    const mid = (side * (HALF.plate + HALF.jamb)) / 2;
+    return { x: WALL + far, y: MID - mid, z };
+  });
+}
+
 // A granite pier beside the door, in courses, with a lantern on it: the near one has the coin slot, the far one the keypad.
 function jamb(g: G, side: -1 | 1): void {
   const [u0, u1] = side > 0 ? [HALF.plate, HALF.jamb] : [-HALF.jamb, -HALF.plate];

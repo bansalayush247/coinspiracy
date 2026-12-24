@@ -232,6 +232,14 @@ export function seafrontShorePoints(): Vec2[] {
   return pts;
 }
 
+/** True where no bridge railing or lantern belongs: along the promenade beach and around the ferry's landing. */
+export const isCityBridgeRailExcluded = (c: number, r: number): boolean =>
+  (isSeafrontDeck(c, r) && seafrontColumn(c)?.bridge !== true) ||
+  (c + 0.5 >= FERRY_LANDING.left - 0.5 &&
+    c + 0.5 <= FERRY_LANDING.left + FERRY_LANDING.width + 0.5 &&
+    r + 0.5 >= FERRY_LANDING.top - 0.5 &&
+    r + 0.5 <= FERRY_LANDING.top + FERRY_LANDING.height + 0.5);
+
 /** True where no surf belongs on the seafront: under bridges, at the ferry berth and along the west quay. */
 export function seafrontSurfSkip(x: number, y: number): boolean {
   if (seafrontColumn(Math.floor(x))?.bridge === true) return true;

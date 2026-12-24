@@ -1,5 +1,11 @@
 # Changelog
 
+## 24 December 2026
+
+### Harbour and bridge lamps on story nights
+- Jetty lamps, the green and red harbour mole beacons, bridge and timber pier lanterns, and the Mint vault gate lanterns
+  now glow above the night sky on story nights and cast warm light across the decks and water around them.
+
 ## 22 December 2026
 
 ### A reason to come back each day

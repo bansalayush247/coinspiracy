@@ -49,7 +49,7 @@ import { TipLife } from './gullmoorLife.js';
 import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawFlowerBed, drawStreetLamp, drawStreetMarkings, drawVaultMark, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
 import { landmarkTop } from './landmarkStyles.js';
 import { PILE_FACE, PILE_SPOTS, pileOf } from './coinPile.js';
-import { FERRY_LANDING, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
+import { isCityBridgeRailExcluded, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
 import { addOcean, fitOcean } from '../game/ocean.js';
 import { shadowScale, startJump, stepHop } from '../game/jump.js';
 
@@ -1262,12 +1262,7 @@ export class CityScene extends Phaser.Scene {
             c,
             r,
             // No rails at the ferry landing, nor along the promenade where it is beach.
-            (cc, rr) =>
-              (isSeafrontDeck(cc, rr) && seafrontColumn(cc)?.bridge !== true) ||
-              (cc + 0.5 >= FERRY_LANDING.left - 0.5 &&
-                cc + 0.5 <= FERRY_LANDING.left + FERRY_LANDING.width + 0.5 &&
-                rr + 0.5 >= FERRY_LANDING.top - 0.5 &&
-                rr + 0.5 <= FERRY_LANDING.top + FERRY_LANDING.height + 0.5),
+            isCityBridgeRailExcluded,
             (g, _d, minX, maxX, minY, maxY) => {
               props.push(g);
               boxes.push({ g, left: minX, right: maxX, top: minY, bottom: maxY });
