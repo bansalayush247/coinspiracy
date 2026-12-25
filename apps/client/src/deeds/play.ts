@@ -31,6 +31,19 @@ export class DeedPlay {
   constructor(private readonly stage: Stage, private readonly clock: Clock, private readonly act: Act, private readonly hooks: DeedHooks, private readonly seatDepth: number, now: number) {
     this.#cues = [...act.cues].sort((a, b) => a.at - b.at);
     this.#last = now;
+    if (this.clock.ms > 0) {
+      const skip = this.#from(this.clock.ms);
+      this.stage.silent = true;
+      try {
+        for (const cue of this.#cues.slice(0, skip)) if (cue.must === true) cue.run(true);
+      } finally {
+        this.stage.silent = false;
+      }
+      this.#next = skip;
+      if (this.clock.held !== null && this.clock.ms >= this.clock.held.from) this.#ready = true;
+      this.#show(this.act.pose());
+      this.act.tick();
+    }
   }
 
   /** How far from where they really stand the guardian is drawn, in tiles. */

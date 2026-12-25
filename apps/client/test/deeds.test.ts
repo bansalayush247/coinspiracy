@@ -69,6 +69,17 @@ describe('time in an act', () => {
     expect(new Clock('nap').toHeld()).toBe(false);
   });
 
+  it('can jump ahead for a newcomer, wrapping held beats and stopping past the end of timed ones', () => {
+    const held = new Clock('read');
+    expect(held.fastForward(100_000)).toBe(false);
+    expect(held.beat).toBe('reading');
+    expect(held.waiting).toBe(true);
+
+    const timed = new Clock('nap');
+    expect(timed.fastForward(500)).toBe(false);
+    expect(timed.fastForward(timed.total + 10)).toBe(true);
+  });
+
   it('passes through every key of a track and holds still past its ends', () => {
     const keys = [[0, 2], [0.5, 6], [1, 3]] as const;
     expect([-1, 0, 0.5, 1, 9].map((t) => track(t, keys))).toEqual([2, 2, 6, 3, 3]);
@@ -144,6 +155,7 @@ function fakeStage() {
   };
   const stage = {
     reduced: false,
+    silent: false,
     home: { x: 3, y: 4 },
     on: { depthOf: () => 0 },
     figure,
@@ -154,9 +166,10 @@ function fakeStage() {
   return { stage: stage as unknown as Stage, seen };
 }
 
-function play(script: ScriptId, cues: (c: Clock, log: string[]) => Cue[]) {
+function play(script: ScriptId, cues: (c: Clock, log: string[]) => Cue[], elapsedMs = 0) {
   const log: string[] = [];
   const clock = new Clock(script);
+  clock.fastForward(elapsedMs);
   const { stage, seen } = fakeStage();
   const act: Act = {
     pose: () => poseOf(clock, place(1, true)),
@@ -235,6 +248,24 @@ describe('playing an act', () => {
     deed.update(60_000);
     expect(log).toEqual([]);
     expect(deed.progress?.beat).toBe('pay');
+  });
+
+  it('starts a newcomer partway through an act, quietly applying earlier must cues and skipping sounds', () => {
+    const { deed, log, on, clock } = play(
+      'read',
+      (c, l) => [
+        { at: c.at('reach', 0.5), run: () => { l.push('sound'); } },
+        { at: c.at('open', 0.5), must: true, run: (hurried) => { l.push(hurried ? 'opened-quietly' : 'opened'); } },
+        { at: c.at('close', 0.5), run: () => { l.push('shut'); } },
+      ],
+      3_000,
+    );
+    expect(clock.beat).toBe('reading');
+    expect(log).toEqual(['opened-quietly']);
+    expect(deed.waiting).toBe(true);
+    expect(deed.letGo()).toBe(true);
+    expect(on(5_000)).toBe(false);
+    expect(log).toEqual(['opened-quietly', 'shut']);
   });
 });
 

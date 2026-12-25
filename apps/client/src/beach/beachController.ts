@@ -251,7 +251,7 @@ export class BeachController {
     });
     room.onMessage(BEACH_MESSAGES.DEED, (payload: unknown) => {
       const line = DeedLineSchema.safeParse(payload);
-      if (line.success) this.scene.deed(line.data.from, line.data.what);
+      if (line.success) this.scene.deed(line.data.from, line.data.what, {}, undefined, line.data.elapsedMs ?? 0);
     });
     room.onMessage(BEACH_MESSAGES.EMOTE, (payload: unknown) => {
       const line = EmoteLineSchema.safeParse(payload);

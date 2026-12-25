@@ -87,6 +87,17 @@ export class Clock {
     return true;
   }
 
+  /** Jumps straight to `ms` into the script (wrapping inside a held beat if waiting); true if already over. */
+  fastForward(ms: number): boolean {
+    if (ms <= 0) return false;
+    this.#ms = ms;
+    const held = this.held;
+    if (held !== null && !this.#letGo && this.#ms >= held.to) {
+      this.#ms = held.from + ((this.#ms - held.from) % (held.to - held.from));
+    }
+    return this.over;
+  }
+
   /** Goes straight on to the beat that waits; false if there is none, or it has already got that far. */
   toHeld(): boolean {
     if (this.held === null || this.#letGo || this.#ms >= this.held.from) return false;

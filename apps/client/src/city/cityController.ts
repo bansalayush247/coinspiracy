@@ -445,7 +445,7 @@ export class CityController {
     });
     room.onMessage(CITY_MESSAGES.DEED, (payload: unknown) => {
       const line = DeedLineSchema.safeParse(payload);
-      if (line.success) this.scene.deed(line.data.from, line.data.what);
+      if (line.success) this.scene.deed(line.data.from, line.data.what, {}, undefined, line.data.elapsedMs ?? 0);
     });
     room.onMessage(CITY_MESSAGES.JUMP, (payload: unknown) => {
       const line = JumpLineSchema.safeParse(payload);

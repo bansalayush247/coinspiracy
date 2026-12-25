@@ -865,9 +865,10 @@ export class CityScene extends Phaser.Scene {
 
   /**
    * A guardian acts out a deed where they stand; a deed already going on is finished first, and `done` ends one. `hooks`
-   * hear how it goes, and `bought` says which notes went over the counter. False if there is nothing to act out here.
+   * hear how it goes, `bought` says which notes went over the counter, and `elapsedMs` starts a newcomer partway in.
+   * False if there is nothing to act out here or the act has already ended.
    */
-  deed(id: string, what: Deed, hooks: DeedHooks = {}, bought?: BoughtWith): boolean {
+  deed(id: string, what: Deed, hooks: DeedHooks = {}, bought?: BoughtWith, elapsedMs = 0): boolean {
     const a = this.#avatars.get(id);
     if (a === undefined || a.down || a.inCar) return false;
     if (what.deed === 'done') {
@@ -877,7 +878,7 @@ export class CityScene extends Phaser.Scene {
     const room = this.#room;
     const script = scriptOf(what, room !== null && barberSeats(room.layout).length > 0);
     const extras = { reveal: hooks.reveal, bought };
-    const started = startDeed(a, script, this.#backdrop, (stage, clock) => (room === null ? outdoorAct(what, stage, clock, extras) : roomAct(what, stage, clock, room, extras)), hooks, this.game.loop.time);
+    const started = startDeed(a, script, this.#backdrop, (stage, clock) => (room === null ? outdoorAct(what, stage, clock, extras) : roomAct(what, stage, clock, room, extras)), hooks, this.game.loop.time, elapsedMs);
     if (started && a.isMe) room?.watch(spotAt(a.pos, room.layout));
     return started;
   }

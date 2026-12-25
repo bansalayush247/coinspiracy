@@ -358,7 +358,7 @@ export class BeachScene extends Phaser.Scene {
   }
 
   /** A guardian is handed what they bought at the stall that sells it, or, with `done`, has had enough of that; false for anything else. */
-  deed(id: string, what: Deed, hooks: DeedHooks = {}, bought?: BoughtWith): boolean {
+  deed(id: string, what: Deed, hooks: DeedHooks = {}, bought?: BoughtWith, elapsedMs = 0): boolean {
     const a = this.#avatars.get(id);
     if (a === undefined) return false;
     if (what.deed === 'done') {
@@ -378,7 +378,7 @@ export class BeachScene extends Phaser.Scene {
         round: [...stall.out, { x: a.pos.x + BESIDE.x, y: a.pos.y + BESIDE.y }],
       };
       return { act: counterAct(stage, clock, { toward: { facing: 1, back: true }, seat: { dx: 0, dy: 0, lift: 0 } }, counter, buy), seatDepth: stage.depth };
-    }, hooks, this.game.loop.time);
+    }, hooks, this.game.loop.time, elapsedMs);
   }
 
   /** This client's own guardian is handed what they bought. */

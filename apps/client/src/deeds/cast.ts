@@ -26,8 +26,8 @@ export interface Actor {
   deed: DeedPlay | null;
 }
 
-/** Starts a deed on a guardian, finishing any they were in; false if `set` finds nothing to act out where they are. */
-export function startDeed(a: Actor, script: ScriptId | null, on: Backdrop, set: (stage: Stage, clock: Clock) => Staged | null, hooks: DeedHooks, now: number): boolean {
+/** Starts a deed on a guardian, finishing any they were in; false if `set` finds nothing to act out where they are or `elapsedMs` is already past its end. */
+export function startDeed(a: Actor, script: ScriptId | null, on: Backdrop, set: (stage: Stage, clock: Clock) => Staged | null, hooks: DeedHooks, now: number, elapsedMs = 0): boolean {
   endDeed(a);
   if (script === null) return false;
   a.action?.end(a.body, true);
@@ -35,6 +35,10 @@ export function startDeed(a: Actor, script: ScriptId | null, on: Backdrop, set: 
   const figure = new Figure(on.scene, a.root, a.body, () => ({ colors: robeColors(a.seat, a.wear), wear: a.wear }));
   const stage = new Stage(on, figure, a.pos);
   const clock = new Clock(script);
+  if (clock.fastForward(elapsedMs)) {
+    stage.strike();
+    return false;
+  }
   const staged = set(stage, clock);
   if (staged === null) {
     stage.strike();

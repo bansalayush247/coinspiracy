@@ -82,6 +82,8 @@ export class Stage {
   readonly #made: Phaser.GameObjects.GameObject[] = [];
   readonly scene: Phaser.Scene;
   readonly reduced: boolean;
+  /** Suppresses sounds and particle bursts while fast-forwarding a newcomer into an ongoing act. */
+  silent = false;
 
   constructor(readonly on: Backdrop, readonly figure: Figure, readonly home: Vec2) {
     this.scene = on.scene;
@@ -139,7 +141,7 @@ export class Stage {
   }
 
   sfx(name: Sfx): void {
-    audio.play(name);
+    if (!this.silent) audio.play(name);
   }
 
   /** Where the guardian's hand is, as a place to throw things from or to. */
@@ -162,7 +164,7 @@ export class Stage {
 
   /** Wisps of steam off something hot, thin enough to see through. */
   steam(at: Spot3, n = 1, color = 0xffffff): void {
-    if (this.reduced) return;
+    if (this.reduced || this.silent) return;
     for (let i = 0; i < n; i++) {
       this.on.fx.spawn({ x: at.x + rand(-0.05, 0.05), y: at.y + rand(-0.05, 0.05), z: at.z * S, vx: rand(-0.04, 0.04), vy: rand(-0.04, 0.04), vz: rand(26, 46), life: rand(0.8, 1.3), texture: 'fx-dot', color, size: rand(0.2, 0.36) * S, alpha: 0.3, gravity: 0, drag: 0.5, wind: 0.1, fadeIn: 0.25, grow: 2 });
     }
@@ -170,7 +172,7 @@ export class Stage {
 
   /** A burst of sparks. */
   sparkle(at: Spot3, color: number, n = 16, speed = 1): void {
-    if (this.reduced) return;
+    if (this.reduced || this.silent) return;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + rand(-0.2, 0.2);
       this.on.fx.spawn({ x: at.x, y: at.y, z: at.z * S, vx: Math.cos(a) * rand(0.4, 1.1) * speed, vy: Math.sin(a) * rand(0.4, 1.1) * speed, vz: rand(30, 150) * speed, life: rand(0.4, 0.8), texture: i % 2 === 0 ? 'fx-spark' : 'fx-dot', color: i % 4 === 0 ? 0xffffff : color, size: rand(0.13, 0.3) * S, blend: 'add', gravity: 0.16, drag: 1.6, wind: 0, bounce: 0.3, spin: rand(-6, 6) });
@@ -179,7 +181,7 @@ export class Stage {
 
   /** Flecks that jump off something hot and are gone before they land. */
   spit(at: Spot3, color: number, n: number): void {
-    if (this.reduced) return;
+    if (this.reduced || this.silent) return;
     for (let i = 0; i < n; i++) {
       this.on.fx.spawn({ x: at.x + rand(-0.05, 0.05), y: at.y + rand(-0.05, 0.05), z: at.z * S, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), vz: rand(90, 170), life: rand(0.24, 0.38), texture: 'fx-dot', color, size: rand(0.08, 0.15) * S, gravity: 0.6, drag: 0.4, wind: 0, bounce: 0 });
     }
@@ -187,7 +189,7 @@ export class Stage {
 
   /** Bits that fall: crumbs, hair, petals, chips of wax. */
   bits(at: Spot3, color: number, n: number, texture: 'fx-shard' | 'fx-leaf' | 'fx-dot' = 'fx-shard', spread = 0.5): void {
-    if (this.reduced) return;
+    if (this.reduced || this.silent) return;
     const leaf = texture === 'fx-leaf';
     for (let i = 0; i < n; i++) {
       this.on.fx.spawn({ x: at.x + rand(-0.08, 0.08), y: at.y + rand(-0.08, 0.08), z: at.z * S, vx: rand(-spread, spread), vy: rand(-spread, spread), vz: rand(10, 90), life: rand(0.9, 1.5), texture, color, size: rand(0.22, 0.42) * S, gravity: leaf ? 0.14 : 0.7, drag: leaf ? 1.4 : 0.6, wind: 0, bounce: 0.15, spin: rand(-5, 5) });
@@ -196,7 +198,7 @@ export class Stage {
 
   /** Motes of light drifting up. */
   motes(at: Spot3, color: number, n: number, spread = 0.35): void {
-    if (this.reduced) return;
+    if (this.reduced || this.silent) return;
     for (let i = 0; i < n; i++) {
       this.on.fx.spawn({ x: at.x + rand(-spread, spread), y: at.y + rand(-spread, spread), z: at.z * S + rand(0, 30), vx: 0, vy: 0, vz: rand(24, 70), life: rand(1, 1.9), texture: 'fx-dot', color, size: rand(0.12, 0.26) * S, blend: 'add', gravity: -0.02, drag: 0.3, wind: 0.05, fadeIn: 0.2 });
     }
@@ -204,6 +206,7 @@ export class Stage {
 
   /** A ring of light spreading along the floor. */
   ring(at: Vec2, color: number, tiles: number, ms: number): void {
+    if (this.silent) return;
     const s = worldToScreen(at.x, at.y);
     const img = new Phaser.GameObjects.Image(this.scene, s.x, s.y, 'fx-ring').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(isoDepth(at.x, at.y) - 1).setScale(0.1);
     this.on.entities.add(img);
@@ -213,6 +216,7 @@ export class Stage {
 
   /** A small picture that floats up and fades: a heart, a green cross, a sleeper's Z, a note of music or a few words. */
   rise(what: 'heart' | 'cross' | { readonly text: string; readonly color: string; readonly size?: number }, at: Spot3, side = 0, height = 26): void {
+    if (this.silent) return;
     const s = worldToScreen(at.x, at.y);
     let node: Phaser.GameObjects.Graphics | Phaser.GameObjects.Text;
     if (typeof what === 'string') {

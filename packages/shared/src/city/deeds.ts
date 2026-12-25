@@ -29,8 +29,12 @@ export const DeedSchema = z.discriminatedUnion('deed', [
 /** Something a guardian does that others nearby see them do. */
 export type Deed = z.infer<typeof DeedSchema>;
 
-/** Someone's deed, sent to whoever can see them. */
-export const DeedLineSchema = z.strictObject({ from: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), what: DeedSchema });
+/** Someone's deed, sent to whoever can see them, with how far through it already is for newcomers. */
+export const DeedLineSchema = z.strictObject({
+  from: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  what: DeedSchema,
+  elapsedMs: z.number().int().min(0).max(3_600_000).optional(),
+});
 /** Someone's deed, as others are told of it. */
 export type DeedLine = z.infer<typeof DeedLineSchema>;
 
@@ -114,6 +118,16 @@ export function scriptOf(deed: Deed, chairs: boolean): ScriptId | null {
     default:
       return deed.deed;
   }
+}
+
+/** How long `deed` plays before ending on its own, in ms; null while it waits in a held beat (`read`, `watch`, ...). */
+export function deedDurationMs(deed: Deed, chairs: boolean): number | null {
+  const script = scriptOf(deed, chairs);
+  if (script === null || HELD_BEATS[script] !== undefined) return null;
+  const beats = DEED_TUNING.beats[script];
+  let total = 0;
+  for (const beat of SCRIPTS[script]) total += beats[beat] ?? 0;
+  return total;
 }
 
 // How near a barber's chair a guardian must be to have their hair cut in it, in tiles from its middle: a step or two

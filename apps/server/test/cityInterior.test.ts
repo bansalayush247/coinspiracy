@@ -1,6 +1,6 @@
 import type { ColyseusTestServer } from '@colyseus/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_DOORS, CITY_MESSAGES, LOCKED_DOORS, CITY_ROOM, CityState, DOOR_TUNING, DepositResultSchema, DoorResultSchema, MAX_HEALTH, ROUGH_STREETS, RestResultSchema, isIndoors, layoutFor, roomMap, toLocal, toWorld, type DepositResult, type DoorResult, type RestResult, type RoomSpot } from '@byzantine-council/shared/city';
+import { BUILDING_DOORS, CITY_MESSAGES, LOCKED_DOORS, CITY_ROOM, CityState, DOOR_TUNING, DeedLineSchema, DepositResultSchema, DoorResultSchema, MAX_HEALTH, ROUGH_STREETS, RestResultSchema, VAULT_GATE, deedDurationMs, isIndoors, layoutFor, roomMap, toLocal, toWorld, type DeedLine, type DepositResult, type DoorResult, type RestResult, type RoomSpot } from '@byzantine-council/shared/city';
 import { canStand } from '@byzantine-council/shared/pathfinding';
 import type { CityRoom } from '../src/city/CityRoom.js';
 import { sdk, startServer, waitFor } from './helpers.js';
@@ -47,13 +47,15 @@ async function walkIn(name: string) {
   client.onMessage(CITY_MESSAGES.REST, (m: unknown) => rests.push(RestResultSchema.parse(m)));
   const deposits: DepositResult[] = [];
   client.onMessage(CITY_MESSAGES.VAULT, (m: unknown) => deposits.push(DepositResultSchema.parse(m)));
+  const deeds: DeedLine[] = [];
+  client.onMessage(CITY_MESSAGES.DEED, (m: unknown) => deeds.push(DeedLineSchema.parse(m)));
   const standOn = (spot: RoomSpot | undefined): void => {
     if (spot === undefined) throw new Error('no such spot');
     const at = toWorld({ x: spot.c + 0.5, y: spot.r + 0.5 });
     me.x = at.x;
     me.y = at.y;
   };
-  return { client, room, me, doors, rests, deposits, standAt, standOn };
+  return { client, room, me, doors, rests, deposits, deeds, standAt, standOn };
 }
 
 describe('walk-in buildings', () => {
@@ -310,5 +312,71 @@ describe('walk-in buildings', () => {
     a.client.send('deposit');
     await waitFor(() => a.deposits.length === 2, 'deposit answered at the counter');
     expect(a.deposits[1]?.reason).toBe('noProfile');
+  });
+
+  it('shows an ongoing deed to a guardian who walks into the room partway through, and stops once it ends', async () => {
+    const a = await walkIn('Reader');
+    const b = await walkIn('Latecomer');
+    const c = await walkIn('After');
+    a.standAt(mintHall);
+    b.standAt(mintHall);
+    c.standAt(mintHall);
+    a.client.send('enter');
+    await waitFor(() => a.doors.length === 1, 'Reader enters');
+    const layout = layoutFor('mintHall', mintHall?.building.seed ?? 0);
+    a.standOn(layout.spots.find((s) => s.kind === 'board'));
+    a.client.send('deed', { deed: 'notice' });
+    await sleep(120);
+
+    // Latecomer walks in after Reader started reading: receives the active deed with elapsed time.
+    b.client.send('enter');
+    await waitFor(() => b.doors.length === 1 && b.client.state.players.has(a.client.sessionId), 'Latecomer sees Reader');
+    await waitFor(() => b.deeds.length === 1, 'Latecomer catches ongoing notice deed');
+    expect(b.deeds[0]?.from).toBe(a.client.sessionId);
+    expect(b.deeds[0]?.what).toEqual({ deed: 'notice' });
+    expect(b.deeds[0]?.elapsedMs).toBeGreaterThanOrEqual(80);
+
+    // Once Reader finishes reading, both see `done` and a later visitor sees them standing still.
+    a.client.send('deed', { deed: 'done' });
+    await waitFor(() => b.deeds.length === 2, 'Latecomer sees done');
+    expect(b.deeds[1]?.what).toEqual({ deed: 'done' });
+
+    c.client.send('enter');
+    await waitFor(() => c.doors.length === 1 && c.client.state.players.has(a.client.sessionId), 'After sees Reader');
+    await sleep(200);
+    expect(c.deeds).toEqual([]);
+  });
+
+  it('stops syncing a finished timed deed once its duration has elapsed, and syncs active street deeds on arrival', async () => {
+    const a = await walkIn('Vaulter');
+    const b = await walkIn('Walker');
+    a.me.x = VAULT_GATE.x;
+    a.me.y = VAULT_GATE.y;
+    b.me.x = 120.5;
+    b.me.y = 20.5;
+    await waitFor(() => !b.client.state.players.has(a.client.sessionId), 'Walker is out of sight');
+
+    a.client.send('deed', { deed: 'vault' });
+    await sleep(100);
+    b.me.x = VAULT_GATE.x + 2;
+    b.me.y = VAULT_GATE.y;
+    await waitFor(() => b.client.state.players.has(a.client.sessionId), 'Walker walks into view');
+    await waitFor(() => b.deeds.length === 1, 'Walker sees ongoing vault deed');
+    expect(b.deeds[0]?.what).toEqual({ deed: 'vault' });
+    expect(b.deeds[0]?.elapsedMs).toBeGreaterThanOrEqual(60);
+
+    // After the timed vault deed completes on its own, a newcomer walking into view does not replay it.
+    const dur = deedDurationMs({ deed: 'vault' }, false) ?? 0;
+    expect(dur).toBeGreaterThan(0);
+    const c = await walkIn('MuchLater');
+    c.me.x = 120.5;
+    c.me.y = 20.5;
+    await waitFor(() => !c.client.state.players.has(a.client.sessionId), 'MuchLater is out of sight');
+    await sleep(dur + 100);
+    c.me.x = VAULT_GATE.x + 2;
+    c.me.y = VAULT_GATE.y;
+    await waitFor(() => c.client.state.players.has(a.client.sessionId), 'MuchLater walks into view');
+    await sleep(150);
+    expect(c.deeds).toEqual([]);
   });
 });

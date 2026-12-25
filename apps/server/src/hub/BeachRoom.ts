@@ -30,7 +30,7 @@ import {
   type CourierRefused,
 } from '@byzantine-council/shared/hub';
 import { applyCourierDelivery, dayFor, islandOpenFor } from '@byzantine-council/shared/progression';
-import { DEED_TUNING, DeedSchema, ferryArrival, type Deed, type DeedLine } from '@byzantine-council/shared/city';
+import { DEED_TUNING, DeedSchema, deedDurationMs, ferryArrival, type Deed, type DeedLine } from '@byzantine-council/shared/city';
 import { VIEW_TAGS } from '@byzantine-council/shared/state';
 import { ipKey } from '../clientIp.js';
 import { InputQueue, type MoveInput } from '../inputQueue.js';
@@ -52,7 +52,14 @@ interface Job extends CourierJob {
   readonly takenAt: number;
 }
 
+interface ActiveDeed {
+  readonly what: Extract<Deed, { readonly deed: 'buy' }>;
+  readonly startedAt: number;
+  readonly endsAt: number;
+}
+
 interface Sim {
+  readonly client: BeachClient;
   readonly inputs: InputQueue;
   readonly profileId: string | null;
   job: Job | null;
@@ -62,6 +69,8 @@ interface Sim {
   lastDeedMs: number;
   // Whether the town has been shown a purchase of theirs that it has not been told is done.
   deedShown: boolean;
+  activeDeed: ActiveDeed | null;
+  readonly pendingDeeds: Set<string>;
   lastLookMs: number;
   lookQueued: boolean;
 }
@@ -116,10 +125,17 @@ export class BeachRoom extends Room<{ state: HubState; client: BeachClient }> {
       if (what.deed === 'done') {
         // Passed on once for each purchase shown, so it cannot be used to flood the town.
         if (!sim.deedShown) return;
+        sim.deedShown = false;
+        sim.activeDeed = null;
       } else if (what.deed !== 'buy' || now - sim.lastDeedMs < DEED_TUNING.gapMs || !atStallFor(what.item, player)) return;
-      else sim.lastDeedMs = now;
-      sim.deedShown = what.deed !== 'done';
+      else {
+        sim.lastDeedMs = now;
+        sim.deedShown = true;
+        const dur = deedDurationMs(what, false) ?? 0;
+        sim.activeDeed = { what, startedAt: now, endsAt: now + dur };
+      }
       sim.lastActiveMs = now;
+      for (const [id, other] of this.#sims) if (id !== client.sessionId) other.pendingDeeds.delete(client.sessionId);
       const line: DeedLine = { from: client.sessionId, what };
       this.broadcast(BEACH_MESSAGES.DEED, line, { except: client });
     }),
@@ -194,13 +210,23 @@ export class BeachRoom extends Room<{ state: HubState; client: BeachClient }> {
     const view = new StateView();
     view.add(player, VIEW_TAGS.OWNER);
     client.view = view;
-    this.#sims.set(client.sessionId, { inputs: new InputQueue(), profileId: auth.profileId, job: null, lastActiveMs: Date.now(), lastEmoteMs: 0, lastJumpMs: 0, lastDeedMs: 0, deedShown: false, lastLookMs: 0, lookQueued: false });
+    const joinNow = Date.now();
+    const pendingDeeds = new Set<string>();
+    for (const [otherId, otherSim] of this.#sims) {
+      const active = otherSim.activeDeed;
+      const other = this.state.players.get(otherId);
+      if (active !== null && other !== undefined && joinNow < active.endsAt && atStallFor(active.what.item, other)) {
+        pendingDeeds.add(otherId);
+      }
+    }
+    this.#sims.set(client.sessionId, { client, inputs: new InputQueue(), profileId: auth.profileId, job: null, lastActiveMs: joinNow, lastEmoteMs: 0, lastJumpMs: 0, lastDeedMs: 0, deedShown: false, activeDeed: null, pendingDeeds, lastLookMs: 0, lookQueued: false });
     if (auth.profileId !== null) void this.#wearLook(client.sessionId, auth.profileId);
   }
 
   override onLeave(client: BeachClient): void {
     this.state.players.delete(client.sessionId);
     this.#sims.delete(client.sessionId);
+    for (const sim of this.#sims.values()) sim.pendingDeeds.delete(client.sessionId);
     client.view?.dispose();
   }
 
@@ -217,6 +243,20 @@ export class BeachRoom extends Room<{ state: HubState; client: BeachClient }> {
       if (player.ack !== sim.inputs.ack) player.ack = sim.inputs.ack;
     }
     this.broadcastPatch();
+    const wall = Date.now();
+    for (const [id, sim] of this.#sims) {
+      if (sim.pendingDeeds.size === 0) continue;
+      for (const otherId of sim.pendingDeeds) {
+        if (otherId === id) continue;
+        const otherSim = this.#sims.get(otherId);
+        const other = this.state.players.get(otherId);
+        const active = otherSim?.activeDeed;
+        if (other === undefined || active == null || wall >= active.endsAt || !atStallFor(active.what.item, other)) continue;
+        const line: DeedLine = { from: otherId, what: active.what, elapsedMs: Math.max(0, Math.round(wall - active.startedAt)) };
+        sim.client.send(BEACH_MESSAGES.DEED, line);
+      }
+      sim.pendingDeeds.clear();
+    }
   }
 
   // Whether this guardian's own profile has opened Beach Town; anything unknown stays shut.

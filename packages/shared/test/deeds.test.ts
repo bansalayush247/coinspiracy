@@ -14,6 +14,7 @@ import {
   MINT_ENTRANCE,
   VAULT_GATE,
   barberSeats,
+  deedDurationMs,
   deedFits,
   keeperOf,
   layoutFor,
@@ -68,7 +69,24 @@ describe('deeds', () => {
     const bad: unknown[] = [null, {}, { deed: 'fly' }, { deed: 'buy' }, { deed: 'buy', item: 'food:moon' }, { deed: 'cook', dish: 'stones' }, { deed: 'nap', item: 'food:coffee' }, { deed: 'done', extra: 1 }];
     for (const what of bad) expect(DeedSchema.safeParse(what).success, JSON.stringify(what)).toBe(false);
     expect(DeedLineSchema.safeParse({ from: 'abc_DEF-1', what: { deed: 'nap' } }).success).toBe(true);
+    expect(DeedLineSchema.safeParse({ from: 'abc_DEF-1', what: { deed: 'read' }, elapsedMs: 1200 }).success).toBe(true);
+    expect(DeedLineSchema.safeParse({ from: 'abc_DEF-1', what: { deed: 'read' }, elapsedMs: -1 }).success).toBe(false);
     expect(DeedLineSchema.safeParse({ from: '<b>', what: { deed: 'nap' } }).success).toBe(false);
+  });
+
+  it('gives timed deeds a finite duration and leaves held deeds open until finished', () => {
+    for (const deed of PLAIN_DEEDS) {
+      if (deed === 'done') {
+        expect(deedDurationMs({ deed }, false)).toBeNull();
+        continue;
+      }
+      const script = scriptOf({ deed }, false);
+      const dur = deedDurationMs({ deed }, false);
+      if (script !== null && HELD_BEATS[script] !== undefined) expect(dur, deed).toBeNull();
+      else expect(dur, deed).toBeGreaterThan(0);
+    }
+    expect(deedDurationMs({ deed: 'buy', item: 'food:coffee' }, false)).toBeGreaterThan(0);
+    expect(deedDurationMs({ deed: 'haircut', item: 'hair:curls' }, true)).toBeGreaterThan(0);
   });
 
   it('has a length for every beat, and waits in a beat that each waiting script has, with one to follow it', () => {

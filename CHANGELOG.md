@@ -1,5 +1,12 @@
 # Changelog
 
+## 25 December 2026
+
+### See what others are already doing
+- Walking into a room or coming into view while another guardian is already reading, browsing a notice, trading,
+  playing an arcade cabinet, cooking, napping or using the vault now shows them partway through what they are doing
+  instead of standing still.
+
 ## 24 December 2026
 
 ### Harbour and bridge lamps on story nights

@@ -101,6 +101,8 @@ import {
   lockedDoorAt,
   DEED_TUNING,
   DeedSchema,
+  barberSeats,
+  deedDurationMs,
   deedFits,
   type Deed,
   type DeedLine,
@@ -183,6 +185,13 @@ const near = (a: { x: number; y: number }, b: { x: number; y: number }, range: n
 // Foot off the pedal, hands off the wheel.
 const LET_GO: DriveInput = Object.freeze({ throttle: 0, steer: 0 });
 
+interface ActiveDeed {
+  readonly what: Deed;
+  readonly startedAt: number;
+  /** When a non-held deed ends on its own; null for held deeds (`read`, `watch`, ...). */
+  readonly endsAt: number | null;
+}
+
 interface Sim {
   readonly client: CityClient;
   readonly view: StateView;
@@ -191,6 +200,8 @@ interface Sim {
   // Session ids and coin piles this client is currently sent.
   readonly sees: Set<string>;
   readonly seesDrops: Set<string>;
+  // Players who just came into view and still need their ongoing deed once the next state patch lands.
+  readonly pendingDeeds: Set<string>;
   // When each player or pile was last in this guardian's line of sight.
   readonly lastSeen: Map<string, number>;
   readonly home: { readonly x: number; readonly y: number };
@@ -209,6 +220,7 @@ interface Sim {
   lastDeedMs: number;
   // Whether others have been shown a deed of theirs that they have not been told is done.
   deedShown: boolean;
+  activeDeed: ActiveDeed | null;
   // Where this guardian is: '' on the street, else the room they are in. Only those in the same place see each other.
   place: string;
   room: { readonly layout: RoomLayout; readonly map: CitadelMap } | null;
@@ -405,6 +417,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       profileId: auth.profileId,
       sees: new Set([client.sessionId]),
       seesDrops: new Set(),
+      pendingDeeds: new Set(),
       lastSeen: new Map(),
       home: spawn,
       health: MAX_HEALTH,
@@ -421,6 +434,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       lastRestMs: 0,
       lastDeedMs: 0,
       deedShown: false,
+      activeDeed: null,
       place: '',
       room: null,
       lastDoorMs: 0,
@@ -440,6 +454,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     if (player !== undefined && leaving !== undefined && Date.now() - leaving.lastHitMs < COMBAT_LOG_MS) this.#dropPocket(player, Date.now());
     for (const sim of this.#sims.values()) {
       if (player !== undefined && sim.sees.delete(client.sessionId) && sim.client !== client) sim.view.remove(player);
+      sim.pendingDeeds.delete(client.sessionId);
       sim.lastSeen.delete(client.sessionId);
     }
     this.state.players.delete(client.sessionId);
@@ -479,6 +494,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     this.#tick = (this.#tick + 1) % INTEREST_EVERY_TICKS;
     if (this.#tick === 0) this.#refreshInterest();
     this.broadcastPatch();
+    this.#flushPendingDeeds(wall);
   }
 
   // Pushes apart guardians on foot standing too close, place by place; nobody is pushed into a wall, a car or out a door.
@@ -534,9 +550,12 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
         if (next) {
           sim.view.add(other);
           sim.sees.add(otherId);
+          const otherSim = this.#sims.get(otherId);
+          if (otherSim !== undefined && this.#currentDeed(otherSim, other, wall) !== null) sim.pendingDeeds.add(otherId);
         } else {
           sim.view.remove(other);
           sim.sees.delete(otherId);
+          sim.pendingDeeds.delete(otherId);
         }
       }
       for (const [carId, car] of this.#cars) {
@@ -605,6 +624,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     }
     const layout = layoutFor(door.room, door.building.seed);
     const spot = toWorld(arrivalSpot(layout, crowd));
+    this.#clearDeed(sim);
     sim.inputs.flush();
     me.ack = sim.inputs.ack;
     me.x = spot.x;
@@ -642,6 +662,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       return;
     }
     if (me.inside === EXCHANGE.seed) void this.#exchange.leave(sessionId);
+    this.#clearDeed(sim);
     const door = doorBySeed(me.inside);
     const out = door?.at ?? sim.home;
     sim.inputs.flush();
@@ -705,6 +726,8 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
         line.knockedOut = true;
         tf.knockedOutUntil = now + KNOCKOUT_MS;
         target.down = true;
+        const targetSim = this.#sims.get(targetId);
+        if (targetSim !== undefined) this.#clearDeed(targetSim);
         if (tough !== undefined) this.#addDrop(target.x, target.y, TOUGH_PURSE_MIN + this.random.int(TOUGH_PURSE_MAX - TOUGH_PURSE_MIN + 1), now, false);
         else this.#dropPocket(target, now);
       }
@@ -742,6 +765,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     }
     if (best === null) return;
     const [carId, car] = best;
+    this.#clearDeed(sim);
     car.state.driver = sessionId;
     car.input = LET_GO;
     car.wantAt = 0;
@@ -1082,6 +1106,39 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     return sim.room !== null && doorBySeed(me.inside)?.room === 'mintHall' && spotAt(me, sim.room.layout)?.kind === 'counter';
   }
 
+  #clearDeed(sim: Sim): void {
+    sim.activeDeed = null;
+    sim.deedShown = false;
+  }
+
+  #currentDeed(sim: Sim, player: CityPlayer, now: number): ActiveDeed | null {
+    const active = sim.activeDeed;
+    if (active === null) return null;
+    if (player.down || player.car !== '' || (active.endsAt !== null && now >= active.endsAt) || !deedFits(active.what, player, player.inside)) {
+      this.#clearDeed(sim);
+      return null;
+    }
+    return active;
+  }
+
+  // Sends ongoing deeds of newly visible players right after `broadcastPatch()` so the client has already created their avatar and entered any room.
+  #flushPendingDeeds(now: number): void {
+    for (const [id, sim] of this.#sims) {
+      if (sim.pendingDeeds.size === 0) continue;
+      for (const otherId of sim.pendingDeeds) {
+        if (otherId === id || !sim.sees.has(otherId)) continue;
+        const otherSim = this.#sims.get(otherId);
+        const other = this.state.players.get(otherId);
+        if (otherSim === undefined || other === undefined) continue;
+        const active = this.#currentDeed(otherSim, other, now);
+        if (active === null) continue;
+        const line: DeedLine = { from: otherId, what: active.what, elapsedMs: Math.max(0, Math.round(now - active.startedAt)) };
+        sim.client.send(CITY_MESSAGES.DEED, line);
+      }
+      sim.pendingDeeds.clear();
+    }
+  }
+
   // Shows a deed to everyone else who can see the guardian, who has already started acting it out on their own screen.
   #deed(sessionId: string, what: Deed, now: number): void {
     const sim = this.#sims.get(sessionId);
@@ -1090,10 +1147,21 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
     // A `done` is passed on once for each deed shown, so it cannot be used to flood the room.
     if (what.deed === 'done' ? !sim.deedShown : now - sim.lastDeedMs < DEED_TUNING.gapMs) return;
     sim.lastActiveMs = now;
-    sim.deedShown = what.deed !== 'done';
-    if (sim.deedShown) sim.lastDeedMs = now;
+    if (what.deed === 'done') {
+      this.#clearDeed(sim);
+    } else {
+      sim.deedShown = true;
+      sim.lastDeedMs = now;
+      const chairs = sim.room !== null && barberSeats(sim.room.layout).length > 0;
+      const dur = deedDurationMs(what, chairs);
+      sim.activeDeed = { what, startedAt: now, endsAt: dur === null ? null : now + dur };
+    }
     const line: DeedLine = { from: sessionId, what };
-    for (const [id, other] of this.#sims) if (id !== sessionId && other.sees.has(sessionId)) other.client.send(CITY_MESSAGES.DEED, line);
+    for (const [id, other] of this.#sims) {
+      if (id === sessionId) continue;
+      other.pendingDeeds.delete(sessionId);
+      if (other.sees.has(sessionId)) other.client.send(CITY_MESSAGES.DEED, line);
+    }
   }
 
   // A bed or the kitchen at home, the hospital desk, the chapel's candles, a temple cushion or a mandir's diya: back to full health, only while standing at one.
