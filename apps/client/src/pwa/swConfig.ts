@@ -19,7 +19,7 @@ export interface SwConfig {
 export const SW_LIMITS = {
   maxShellFiles: 64,
   maxShellBytes: 12 * 1024 * 1024,
-  maxHashedFiles: 512,
+  maxHashedFiles: 2048,
   maxBypass: 16,
   maxPathLength: 256,
 } as const;

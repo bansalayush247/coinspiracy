@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e/tsconfig.json && tsc -p scripts/tsconfig.json",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e/tsconfig.json && tsc -p scripts/tsconfig.json && tsc -p tools/blender/tsconfig.json",
     "test": "npm run test --workspaces --if-present",
     "lint": "eslint .",
     "check": "npm run typecheck && npm run lint && npm run test",

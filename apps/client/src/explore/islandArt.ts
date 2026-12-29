@@ -7,6 +7,7 @@ import { ART_SCALE, TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { mix } from '../game/palette.js';
 import { COUNCIL_CIRCLE, GATE_PIER, beyondBuilding, coastScale, gatePiers, inSea, islandProps, islandSpot, lagoonStones, type IslandProp, type Spot } from './islandLayout.js';
 import { ISLAND_JETTY, PREVIEW_ISLAND, type PreviewIslandId } from './islandObjectives.js';
+import { BUILDING_PIECE, groundImage, pieceImage, propImage, withIslandPictures, type IslandPictures } from './islandPictures.js';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -95,8 +96,8 @@ export const ISLAND_THEMES: Readonly<Record<PreviewIslandId, IslandTheme>> = {
   reef: { sea: 0x157394, shallows: 0x55d2d0, sand: 0xf6e4b4, grass: 0x8fd08a, edge: 0x416579, accent: 0xffe36a },
 };
 
-// Where the grass gives way to the beach sand, with its own gentle wobble.
-const grassScale = (a: number): number => GRASS_LINE * coastScale(a) * (1 + 0.016 * Math.sin(5 * a + 1.3) + 0.01 * Math.sin(11 * a + 0.2));
+/** How far out the grass reaches at angle `a` before it gives way to the beach sand, with its own gentle wobble. */
+export const grassScale = (a: number): number => GRASS_LINE * coastScale(a) * (1 + 0.016 * Math.sin(5 * a + 1.3) + 0.01 * Math.sin(11 * a + 0.2));
 
 /** The screen point on the shore at angle `a`, `out` times as far as the coast, at the waterline. */
 export function shorePoint(a: number, out: number, z = -BANK): Point {
@@ -168,12 +169,12 @@ export function drawShoreFoam(g: G, surgeAt: (a: number) => number = () => 0.5):
   for (let i = 0; i <= steps; i++) {
     const a = mid + (i / steps - 0.5) * Math.PI;
     const surge = surgeAt(a);
-    const taper = Math.min(1, Math.sin((i / steps) * Math.PI) * 4);
+    const taper = Phaser.Math.SmoothStep(Math.sin((i / steps) * Math.PI), 0, 0.6);
     const out = 0.998 + (0.01 + 0.024 * surge) * taper;
     const here = { foot: shorePoint(a, 0.998), front: shorePoint(a, out), far: shorePoint(a, out + 0.03 * taper) };
     if (last !== null) {
-      fan(g, 0xe6f8f6, [last.foot, here.foot, here.front, last.front], 0.3);
-      fan(g, 0xbfeaec, [last.front, here.front, here.far, last.far], 0.2);
+      fan(g, 0xe6f8f6, [last.foot, here.foot, here.front, last.front], 0.3 * taper);
+      fan(g, 0xbfeaec, [last.front, here.front, here.far, last.far], 0.2 * taper);
       g.lineStyle((1.6 + 1.6 * surge) * S, 0xfbffff, 0.92 * taper);
       g.lineBetween(last.front.x, last.front.y, here.front.x, here.front.y);
       if (taper === 1 && hash(i, 51) > 0.45) {
@@ -235,8 +236,8 @@ function grassTexture(g: G, theme: IslandTheme): void {
   }
 }
 
-// The walks: a main avenue, its two wings and the north promenade, each a sandy track with worn edges and flagstones.
-const WALKS: readonly { readonly width: number; readonly points: readonly (readonly [number, number])[] }[] = [
+/** The walks: a main avenue, its two wings and the north promenade, each a sandy track with worn edges; widths in art units. */
+export const WALKS: readonly { readonly width: number; readonly points: readonly (readonly [number, number])[] }[] = [
   { width: 17, points: [[10.4, 20.6], [12.4, 14.5], [20, 11.4], [27.6, 14.5], [29.8, 20.6]] },
   { width: 17, points: [[20, 23.6], [15.4, 22.0], [10.4, 20.6]] },
   { width: 17, points: [[20, 23.6], [24.6, 22.0], [29.8, 20.6]] },
@@ -626,16 +627,18 @@ function seal(g: G, x: number, y: number, radius: number, field: number, ink: nu
   g.fillEllipse(at.x, at.y, radius * 0.4, radius * 0.2, 40);
 }
 
+/** Each island's paved court: its middle and radius in tiles, and its stone; the reef has a lagoon instead. */
+export const ISLAND_COURTS: Readonly<Record<PreviewIslandId, readonly [x: number, y: number, radius: number, stone: number] | null>> = {
+  mint: [20, 20.8, 2.5, 0xe9dcc4],
+  signing: [20, 19.4, 4.2, 0xeadfc0],
+  council: [20, 18, 7.2, 0xd9cfe0],
+  watchtower: [20, 16, 4.2, 0xc9cfd0],
+  reef: null,
+};
+
 /** The paved court around the island's landmark, flat on the ground. */
 export function drawIslandCourt(g: G, island: PreviewIslandId): void {
-  const courts: Readonly<Record<PreviewIslandId, readonly [x: number, y: number, radius: number, stone: number] | null>> = {
-    mint: [20, 20.8, 2.5, 0xe9dcc4],
-    signing: [20, 19.4, 4.2, 0xeadfc0],
-    council: [20, 18, 7.2, 0xd9cfe0],
-    watchtower: [20, 16, 4.2, 0xc9cfd0],
-    reef: null,
-  };
-  const paved = courts[island];
+  const paved = ISLAND_COURTS[island];
   if (paved !== null) court(g, ...paved);
 }
 
@@ -688,9 +691,15 @@ export function drawIslandBuilding(g: G, island: PreviewIslandId): void {
     line(g, p(20, 15.4, 285), p(20, 15.4, 330), 0x4b3d48, 2.2);
     const top = p(20, 15.4, 330);
     fan(g, accent, [top, { x: top.x + 34 * S, y: top.y + 8 * S }, { x: top.x, y: top.y + 18 * S }]);
-    cable(g, p(10.2, 21.4, 72), p(18.0, 17.0, 194), 40, 0x4b3d48);
-    cable(g, p(29.8, 21.4, 72), p(22.4, 15.0, 194), 40, 0x4b3d48);
+    drawIslandCables(g, island);
   }
+}
+
+/** The cables from the watchtower's gallery down to its two relays; other islands have none. */
+export function drawIslandCables(g: G, island: PreviewIslandId): void {
+  if (island !== 'watchtower') return;
+  cable(g, p(10.2, 21.4, 72), p(18.0, 17.0, 194), 40, 0x4b3d48);
+  cable(g, p(29.8, 21.4, 72), p(22.4, 15.0, 194), 40, 0x4b3d48);
 }
 
 /** What lies flat at the heart of the island: its inlaid seal, or the reef's lagoon and stepping stones. */
@@ -1175,31 +1184,75 @@ export function seaBehind(prop: IslandProp): boolean {
   return inSea(prop) && prop.x + prop.y < SEA_BACK;
 }
 
+// One layer of an island seen from the ferry: what the game draws, and the picture that replaces it, if one does.
+interface CoastLayer {
+  readonly draw: (g: G) => void;
+  readonly image?: (pictures: IslandPictures) => Phaser.GameObjects.Image | null;
+}
+
+// Everything on an island from back to front, as the ferry passes it.
+function coastLayers(scene: Phaser.Scene, island: PreviewIslandId): readonly CoastLayer[] {
+  const theme = ISLAND_THEMES[island];
+  const props = islandProps(island).map((prop, i) => ({ prop, i }));
+  const piece = (prop: IslandProp, i: number, k: number) => (pictures: IslandPictures) => propImage(scene, pictures, prop.kind, i, k);
+  const standing = props
+    .filter(({ prop }) => !seaBehind(prop))
+    .flatMap(({ prop, i }) => propPieces(prop).map((part, k) => ({ part, layer: { draw: part.draw, image: piece(prop, i, k) } })))
+    .sort((a, b) => a.part.x + a.part.y - (b.part.x + b.part.y));
+  const sign = p(ISLAND_JETTY.sign.x, ISLAND_JETTY.sign.y);
+  const flat = (): null => null;
+  return [
+    { draw: (g) => { drawShallows(g, theme); } },
+    ...props.filter(({ prop }) => seaBehind(prop)).map(({ prop, i }) => ({ draw: (g: G) => { drawIslandProp(g, prop); }, image: piece(prop, i, 0) })),
+    { draw: (g) => { drawIslandGround(g, island); }, image: (pictures) => groundImage(scene, pictures) },
+    { draw: (g) => { drawShoreFoam(g); } },
+    { draw: (g) => { drawIslandCourt(g, island); }, image: flat },
+    ...standing.filter(({ part }) => beyondBuilding(island, part)).map(({ layer }) => layer),
+    { draw: (g) => { drawIslandBuilding(g, island); }, image: (pictures) => pieceImage(scene, pictures, BUILDING_PIECE) },
+    { draw: (g) => { drawIslandCables(g, island); } },
+    { draw: (g) => { drawIslandLandmark(g, island); }, image: flat },
+    { draw: (g) => { drawPierDeck(g, ISLAND_PIER); } },
+    ...standing.filter(({ part }) => !beyondBuilding(island, part)).map(({ layer }) => layer),
+    {
+      draw: (g) => {
+        drawPierKit(g, ISLAND_PIER);
+        g.save();
+        g.translateCanvas(sign.x, sign.y);
+        drawDepartureBoard(g);
+        g.restore();
+      },
+    },
+  ];
+}
+
 /** The whole island as the ferry sees it, as one model whose origin is where the ferry ties up at its jetty. */
 export function buildIslandCoast(scene: Phaser.Scene, island: PreviewIslandId): Phaser.GameObjects.Container {
   const origin = worldToScreen(ISLAND_JETTY.ship.x, ISLAND_JETTY.ship.y);
-  const theme = ISLAND_THEMES[island];
   const root = scene.add.container(0, 0);
-  const g = scene.add.graphics().setPosition(-origin.x, -origin.y);
-  const props = islandProps(island);
-  const standing = props.filter((prop) => !seaBehind(prop)).flatMap(propPieces).sort((a, b) => a.x + a.y - (b.x + b.y));
-  drawShallows(g, theme);
-  for (const prop of props) if (seaBehind(prop)) drawIslandProp(g, prop);
-  drawIslandGround(g, island);
-  drawShoreFoam(g);
-  drawIslandCourt(g, island);
-  for (const piece of standing) if (beyondBuilding(island, piece)) piece.draw(g);
-  drawIslandBuilding(g, island);
-  drawIslandLandmark(g, island);
-  drawPierDeck(g, ISLAND_PIER);
-  for (const piece of standing) if (!beyondBuilding(island, piece)) piece.draw(g);
-  drawPierKit(g, ISLAND_PIER);
+  const model = new Phaser.GameObjects.Container(scene, -origin.x, -origin.y);
+  const layers = coastLayers(scene, island);
   const sign = p(ISLAND_JETTY.sign.x, ISLAND_JETTY.sign.y);
-  g.save();
-  g.translateCanvas(sign.x, sign.y);
-  drawDepartureBoard(g);
-  g.restore();
-  root.add(g);
+  const fill = (pictures: IslandPictures | null): void => {
+    model.removeAll(true);
+    let g: G | null = null;
+    for (const { draw, image } of layers) {
+      if (pictures !== null && image !== undefined) {
+        const picture = image(pictures);
+        if (picture === null) continue;
+        model.add(picture);
+        g = null;
+        continue;
+      }
+      if (g === null) {
+        g = new Phaser.GameObjects.Graphics(scene);
+        model.add(g);
+      }
+      draw(g);
+    }
+  };
+  fill(null);
+  withIslandPictures(scene, island, () => root.active, fill);
+  root.add(model);
   root.add(boardLabel(scene, sign.x - origin.x, sign.y - origin.y));
   return root;
 }

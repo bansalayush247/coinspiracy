@@ -45,7 +45,8 @@ const TAIL_DEEP = 0x8a1826;
 const AMBER = 0xffa53a;
 const PLATE = 0xf4f0e2;
 const PLATE_TAXI = 0xf6d23a;
-const TAXI_YELLOW = 0xf2c230;
+/** Every taxi's paint. */
+export const TAXI_YELLOW = 0xf2c230;
 const TAXI_SIGN = 0xfff3c4;
 const BED = 0x3a3640;
 const SHADOW = 0x1e1426;

@@ -13,6 +13,7 @@ import type { Spot3 } from '../deeds/stage.js';
 import { NO_WEAR } from '../game/guardianArt.js';
 import { ART_SCALE, TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { TOPS, drawPiece, drawRoomShell, lookAtPiece, onPiece, pieceFront, pieceOutline, type PieceState } from './interiorArt.js';
+import { Pictured, movedPictures, piecePicture, shellPicture } from './roomPictures.js';
 
 const SPOT_GOLD = 0xffd36b;
 
@@ -93,8 +94,9 @@ const postOf = (room: RoomKind, seed: number): Post | null => {
 
 export class InteriorView implements RoomSet {
   readonly #parts: Phaser.GameObjects.Graphics[] = [];
-  readonly #pieces = new Map<Furniture, Phaser.GameObjects.Graphics>();
-  readonly #outlines: { readonly f: Furniture; readonly g: Phaser.GameObjects.Graphics; readonly outline: readonly { readonly x: number; readonly y: number }[] }[] = [];
+  readonly #pictured: Pictured[] = [];
+  readonly #pieces = new Map<Furniture, Pictured>();
+  readonly #outlines: { readonly f: Furniture; readonly shown: Pictured; readonly outline: readonly { readonly x: number; readonly y: number }[] }[] = [];
   readonly #spots: { readonly spot: RoomSpot; readonly g: Phaser.GameObjects.Graphics }[] = [];
   readonly #depthOf: (x: number, y: number) => number;
   readonly #lamps: { readonly root: Phaser.GameObjects.Container; readonly flame: Phaser.GameObjects.Graphics; readonly seed: number }[] = [];
@@ -131,17 +133,27 @@ export class InteriorView implements RoomSet {
     }
     const corner = toWorld({ x: layout.w, y: layout.d });
     entities.add(front.setDepth(depthOf(corner.x, corner.y) + 1));
+    const pictured = (g: Phaser.GameObjects.Graphics, layer: Phaser.GameObjects.Layer, under: Phaser.GameObjects.Graphics | null = null): Pictured => {
+      const shown = new Pictured(g, layer, under);
+      this.#pictured.push(shown);
+      return shown;
+    };
+    // The walls' picture has the floor in it, and lies right over both drawings.
+    pictured(back, ground, floor).show(shellPicture(seed, 'shell'));
+    pictured(front, entities).show(shellPicture(seed, 'front'));
     for (const f of layout.furniture) {
       const g = make();
-      this.#pieces.set(f, g);
       drawPiece(g, f, layout, kind, seed);
-      if (f.piece === 'rug' || f.piece === 'rangoli') {
-        ground.add(g);
-        continue;
-      }
-      entities.add(g.setDepth(this.depth(f)));
+      const flat = f.piece === 'rug' || f.piece === 'rangoli';
+      const layer = flat ? ground : entities;
+      layer.add(flat ? g : g.setDepth(this.depth(f)));
+      const shown = pictured(g, layer);
+      this.#pieces.set(f, shown);
+      shown.show(piecePicture(seed, layout, f));
+      shown.prepare(movedPictures(seed, layout, f));
+      if (flat) continue;
       const outline = pieceOutline(f, kind);
-      if (outline !== null) this.#outlines.push({ f, g, outline: outline.map((p) => ({ x: p.x + at.x, y: p.y + at.y })) });
+      if (outline !== null) this.#outlines.push({ f, shown, outline: outline.map((p) => ({ x: p.x + at.x, y: p.y + at.y })) });
     }
     ground.add(this.#spots.map((s) => s.g));
     this.keeper = this.#keeper(scene, entities, reduced);
@@ -203,13 +215,14 @@ export class InteriorView implements RoomSet {
     const busy = this.#busyAt;
     // While someone acts, the hand they do it with must show as well as the middle of them.
     const across = hand === 0 ? [0] : [0, hand * SEE_THROUGH.hand * ART_SCALE];
-    for (const { f, g, outline } of this.#outlines) {
+    for (const { f, shown, outline } of this.#outlines) {
+      const { g } = shown;
       const hides =
         f !== busy?.f &&
         ((g.depth > depth && across.some((dx) => SEE_THROUGH.points.some((up) => inside(outline, x + dx, y + up * ART_SCALE)))) ||
           (busy !== null && g.depth > busy.depth && busy.points.some((p) => inside(outline, p.x, p.y))));
       const want = hides ? SEE_THROUGH.alpha : 1;
-      if (g.alpha !== want) g.setAlpha(Math.abs(g.alpha - want) < 0.03 ? want : g.alpha + (want - g.alpha) * k);
+      if (g.alpha !== want) shown.setAlpha(Math.abs(g.alpha - want) < 0.03 ? want : g.alpha + (want - g.alpha) * k);
     }
   }
 
@@ -265,10 +278,11 @@ export class InteriorView implements RoomSet {
 
   /** Draws a piece again as it is at this moment of a deed. */
   redraw(f: Furniture, state: PieceState): void {
-    const g = this.#pieces.get(f);
-    if (g === undefined) return;
-    g.clear();
-    drawPiece(g, f, this.layout, this.kind, this.seed, state);
+    const shown = this.#pieces.get(f);
+    if (shown === undefined) return;
+    shown.g.clear();
+    drawPiece(shown.g, f, this.layout, this.kind, this.seed, state);
+    shown.show(piecePicture(this.seed, this.layout, f, state));
   }
 
   /** The counter people are served at here, with the places on it that things are put; null in a room without one. */
@@ -293,6 +307,8 @@ export class InteriorView implements RoomSet {
     this.friend?.destroy();
     for (const { root } of this.#lamps) root.destroy();
     this.#lamps.length = 0;
+    for (const shown of this.#pictured) shown.destroy();
+    this.#pictured.length = 0;
     for (const g of this.#parts) g.destroy();
     this.#parts.length = 0;
     this.#spots.length = 0;

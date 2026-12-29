@@ -6,7 +6,7 @@ import { P } from '../beach/beachArt.js';
 import { rng } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
-import { solidOf } from '../game/solid.js';
+import { solidOf, type Spot } from '../game/solid.js';
 import { addModernCar } from './carArt.js';
 import { ROUND, TALL, at, drum, fill, groundShadow, mound, rod, slab, toned, tyre, type FaceBrush, type G, type Pt, type V3 } from './scrapShapes.js';
 import { letters } from './strokeFont.js';
@@ -648,12 +648,19 @@ export function drawSalvageShed(g: G, b: CityBuilding, x0: number, y0: number, x
   // A shallow tin roof along the shed, patched, with two skylights and a string of bulbs under the eaves.
   const [cy, rise, over] = [(y0 + y1) / 2, 24, 0.16];
   const tin = 0x7c6a62;
-  fill(g, shade(tin, 0.24), [P(x0 - over, y0 - over, high), P(x1 + over, y0 - over, high), P(x1 + over, cy, high + rise), P(x0 - over, cy, high + rise)]);
+  // Up close the roof is ribbed metal; from above the ribs are lines drawn over it.
+  const roof = (color: number, spots: readonly Spot[], alpha = 1): void => {
+    const solid = solidOf(g);
+    if (solid !== null) solid.sheet(color, spots, 1, { made: 'seams' });
+    else fill(g, color, spots.map((q) => P(...q)), alpha);
+  };
+  roof(shade(tin, 0.24), [[x0 - over, y0 - over, high], [x1 + over, y0 - over, high], [x1 + over, cy, high + rise], [x0 - over, cy, high + rise]]);
   fill(g, shade(SHEETS[2], 0.34), [P(x1, y0, high), P(x1, y1, high), P(x1, cy, high + rise)]);
-  const slope = (u: number, v: number): Pt => P(x0 - over + (x1 - x0 + 2 * over) * u, cy + (y1 + over - cy) * v, high + rise * (1 - v));
-  fill(g, lit(tin, 0.16), [slope(0, 1), slope(1, 1), slope(1, 0), slope(0, 0)]);
-  for (const [u0, u1, v0, v1, color] of [[0, 0.22, 0.1, 0.96, 0xa4664a], [0.46, 0.6, 0, 0.6, 0x7897a0], [0.8, 1, 0.3, 1, 0xb58a66]] as const) fill(g, lit(color, 0.12), [slope(u0, v1), slope(u1, v1), slope(u1, v0), slope(u0, v0)], 0.9);
-  for (let i = 1; i < 34; i++) bar(slope(i / 34, 0), slope(i / 34, 1), 0.8, 0x3a2f30, 0.28);
+  const onRoof = (u: number, v: number, up = 0): Spot => [x0 - over + (x1 - x0 + 2 * over) * u, cy + (y1 + over - cy) * v, high + rise * (1 - v) + up];
+  const slope = (u: number, v: number): Pt => P(...onRoof(u, v));
+  roof(lit(tin, 0.16), [onRoof(0, 1), onRoof(1, 1), onRoof(1, 0), onRoof(0, 0)]);
+  for (const [u0, u1, v0, v1, color] of [[0, 0.22, 0.1, 0.96, 0xa4664a], [0.46, 0.6, 0, 0.6, 0x7897a0], [0.8, 1, 0.3, 1, 0xb58a66]] as const) roof(lit(color, 0.12), [onRoof(u0, v1, 0.5), onRoof(u1, v1, 0.5), onRoof(u1, v0, 0.5), onRoof(u0, v0, 0.5)], 0.9);
+  if (solidOf(g) === null) for (let i = 1; i < 34; i++) bar(slope(i / 34, 0), slope(i / 34, 1), 0.8, 0x3a2f30, 0.28);
   for (const u of [0.28, 0.66]) {
     fill(g, 0x47565f, [slope(u - 0.01, 0.8), slope(u + 0.11, 0.8), slope(u + 0.11, 0.24), slope(u - 0.01, 0.24)]);
     fill(g, 0xb8d4d8, [slope(u, 0.76), slope(u + 0.1, 0.76), slope(u + 0.1, 0.28), slope(u, 0.28)]);

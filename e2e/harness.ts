@@ -77,7 +77,7 @@ export async function openRig(opts: RigOptions): Promise<Rig> {
   try {
     await build({ root: CLIENT_ROOT, logLevel: 'warn', build: { outDir: opts.outDir, emptyOutDir: true } });
     web = await preview({ root: CLIENT_ROOT, logLevel: 'warn', build: { outDir: opts.outDir }, preview: { host: '127.0.0.1', port: opts.webPort, strictPort: true } });
-    browser = await chromium.launch({ executablePath: BRAVE, headless: true, chromiumSandbox: true, timeout: 30_000 });
+    browser = await chromium.launch({ executablePath: BRAVE, headless: true, chromiumSandbox: true, timeout: 30_000, args: ['--mute-audio', '--disable-speech-api'] });
     await mkdir(SHOTS, { recursive: true });
     return { web: `http://127.0.0.1:${String(opts.webPort)}`, browser, close };
   } catch (error) {

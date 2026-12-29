@@ -4,9 +4,10 @@ import type { ShopTrade } from '@byzantine-council/shared/city';
 import type { Glimpse } from '../game/solid.js';
 import { lit, mix, shade } from '../game/palette.js';
 import {
-  FINISH, ROUND, Wall, aerial, airUnit, awning, band, brackets, chimney, cornice, dice, dormer, downpipe, gableRoof, grown, inRound, isFront, mansard, mass, parapet, parasol, pergola, planter, quoins, sheet, skylight, stairHut,
+  FINISH, ROUND, Wall, aerial, airUnit, awning, band, brackets, chimney, cornice, dice, dormer, downpipe, gableRoof, grown, hipRoof, inRound, isFront, mansard, mass, parapet, parasol, pergola, planter, quoins, railing, round, sheet, skylight, stairHut,
   tuft, vent, wallsOf, waterTank, windowAt, windowRow, type Coat, type G, type Rect, type WindowLook,
 } from './facadeKit.js';
+import { turretWindows } from './homeStyles.js';
 
 /** Everything a shop's style needs to know about the building it draws. */
 export interface ShopJob {
@@ -273,7 +274,7 @@ const gabled: Style = (job) => {
   const c = coat(of([0x7fb0b8, 0xe6d8b0, 0xd99a88], nth), 'boards');
   const trim = 0xfdf7ea;
   const roof = coat(of([0x5f5a66, 0x8a4f44, 0x4f6670], nth), 'slates');
-  const top = UPSTAIRS + 32;
+  const top = UPSTAIRS + 37;
   bodyOf(job, c, top);
   const look: WindowLook = { kind: 'sash', trim, head: 'ledge', shutters: of([0x3f5f6a, 0x5f7a50, 0x46506a], nth), flowers: 0.5 };
   for (const w of wallsOf(g, r, c)) {
@@ -339,6 +340,10 @@ function windowRowOfDormers(w: Wall, z: number, roof: Coat, trim: number, seed: 
 
 /** Cream render in bold steps round a tall fin, striped with light after dark. */
 const palace: Style = (job) => {
+  if (job.nth === 1) {
+    vaulted(job);
+    return;
+  }
   const { g, r, seed, nth, trade } = job;
   const c = coat(of([0xf6e2c4, 0xf2b8a8, 0xbfd8e0], nth), 'stucco');
   const wood = SHOP_TRIM[trade];
@@ -362,7 +367,11 @@ const palace: Style = (job) => {
   // The fin, from the name board up past the roof in steps.
   const mid = (r.x0 + r.x1) / 2;
   const fin = (half: number, z1: number, out: number, color: number): void => {
-    for (const w of wallsOf(g, r, c)) if (isFront(w)) w.box(mid - half, mid + half, BOARD.top + 1, z1, out, color, { from: -0.3 });
+    for (const w of wallsOf(g, r, c)) {
+      if (!isFront(w)) continue;
+      const [p, q] = [w.spot(mid - half, 0, -0.3)[1], w.spot(mid - half, 0, out)[1]];
+      mass(g, { x0: mid - half, x1: mid + half, y0: Math.min(p, q), y1: Math.max(p, q) }, BOARD.top + 1, z1, { color, made: 'paint' }, undefined, ['under']);
+    }
   };
   fin(0.34, top + 16, 0.05, c.color);
   fin(0.23, top + 28, 0.1, trim);
@@ -379,6 +388,10 @@ const palace: Style = (job) => {
 
 /** A brick store with arched windows two floors high, a hoist and a tank. */
 const store: Style = (job) => {
+  if (job.nth === 1) {
+    teaHouse(job);
+    return;
+  }
   const { g, r, seed, nth } = job;
   const c = coat(of([0xa85a46, 0xc08a5c, 0x8a5450], nth), 'brick');
   const stone = 0xe6d8bd;
@@ -428,8 +441,151 @@ function glasshouse(g: G, r: Rect, z: number): void {
   }
 }
 
+// ---------- What stands where a kind of shop would come round again ----------
+
+// A tea house: a jade upper floor behind a gallery, under two wide tiled roofs on brackets.
+const teaHouse: Style = (job) => {
+  const { g, r, seed, trade } = job;
+  const c = coat(0xe9dcc0, 'stucco');
+  const timber = 0x7a3f34;
+  const jade = coat(0x4f8272, 'tiles');
+  const z = UPSTAIRS;
+  bodyOf(job, c, z);
+  const room = grown(r, -0.42);
+  mass(g, grown(r, 0.08), z - 2, z + 1, coat(timber, 'planks'), 0xb98f66);
+  const top = z + 31;
+  mass(g, room, z + 1, top, coat(0xd9b98a, 'planks'), undefined, ['top']);
+  for (const w of wallsOf(g, room, c)) {
+    windowRow(w, { a: w.a + 0.06, b: w.b - 0.06, every: 0.5, wide: 0.42, sill: z + 3, head: z + 26, look: { kind: 'grid', trim: timber, head: 'none', lamps: 0.7, cloths: [0xf7ecd0, 0xc9584a] }, seed, floor: z });
+    w.box(w.a, w.b, z + 27, z + 29.5, 0.03, timber);
+  }
+  for (const w of wallsOf(g, r, c)) {
+    const n = Math.max(3, Math.round(w.long / 0.95));
+    for (let i = 0; i <= n; i++) {
+      const u = Math.min(w.b - 0.05, Math.max(w.a + 0.05, w.a + (i * w.long) / n));
+      w.box(u - 0.04, u + 0.04, z + 1, top - 2, -0.02, timber, { from: -0.1 });
+      for (const s of [-1, 1]) if (u + s * 0.2 > w.a && u + s * 0.2 < w.b) w.poly([[u, top - 2], [u + s * 0.2, top - 2], [u, top - 9]], timber, -0.05);
+      if (i < n) w.tuft(u + w.long / n / 2, top - 9, 0.02, 0.085, i % 2 === 0 ? 0xe85a44 : 0xffc46a, FINISH.glow);
+    }
+    railing(w, w.a + 0.02, w.b - 0.02, z + 1, -0.03, 'timber', timber, false, 10);
+    if (!isFront(w)) windowRow(w, { a: w.a + 0.2, b: w.b - 0.2, every: 1.1, wide: 0.5, sill: 64, head: 76, look: { kind: 'grid', trim: timber, cloth: 'none' }, seed: seed + 1, floor: 48 });
+  }
+  hipRoof(g, r, top - 1, 15, jade, 0.34, timber);
+  // A second, smaller roof rides over a strip of windows.
+  const attic = grown(r, -0.78);
+  mass(g, attic, top + 4, top + 25, coat(0xd9b98a, 'planks'), undefined, ['top']);
+  for (const w of wallsOf(g, attic, c)) windowRow(w, { a: w.a + 0.04, b: w.b - 0.04, every: 0.36, wide: 0.28, sill: top + 15, head: top + 23, look: { kind: 'plain', trim: timber, head: 'none', cloth: 'none', lamps: 0.8 }, seed: seed + 6, floor: top });
+  hipRoof(g, attic, top + 25, 20, jade, 0.32, timber);
+  const mid = (r.y0 + r.y1) / 2;
+  for (const x of [(r.x0 + r.x1) / 2 - 0.12, (r.x0 + r.x1) / 2 + 0.12]) tuft(g, [x, mid, top + 47], 0.07, 0xd9a440);
+  for (const [x, y] of [[r.x0 - 0.28, r.y1 + 0.28], [r.x1 + 0.28, r.y1 + 0.28], [r.x1 + 0.28, r.y0 - 0.28]] as const) {
+    sheet(g, 0x4a3a34, [[x - 0.006, y, top - 10], [x + 0.006, y, top - 10], [x + 0.006, y, top - 1], [x - 0.006, y, top - 1]]);
+    tuft(g, [x, y, top - 13], 0.07, SHOP_TRIM[trade], FINISH.glow);
+  }
+  shopAwning(job, c);
+};
+
+// A corner house in ochre with a round turret, its slate cone the tallest thing in the lane.
+const turreted: Style = (job) => {
+  const { g, r, seed } = job;
+  const c = coat(0xd9a24e, 'stucco');
+  const stone = 0xf6ead0;
+  const roof = coat(0x545b6e, 'slates');
+  const top = UPSTAIRS + 34;
+  bodyOf(job, c, top);
+  const look: WindowLook = { kind: 'cross', trim: stone, head: 'gable', flowers: 0.7, cloths: [0xf7eeda, 0x9a4a5a] };
+  const wide = 0.74;
+  const [cx, cy] = [r.x1 - 0.5, r.y1 - 0.5];
+  for (const w of wallsOf(g, r, c)) {
+    windowRow(w, { a: w.a + 0.15, b: w.b - (w.side === 'south' || w.side === 'east' ? 1.2 : 0.15), every: 0.9, wide: 0.34, sill: UPSTAIRS + 8, head: UPSTAIRS + 26, look, seed, floor: UPSTAIRS });
+    if (!isFront(w)) windowRow(w, { a: w.a + 0.2, b: w.b - 0.4, every: 1.1, wide: 0.44, sill: 64, head: 76, look: { kind: 'grid', trim: stone, cloth: 'none' }, seed: seed + 1, floor: 48 });
+    w.box(w.a, w.b, UPSTAIRS - 1, UPSTAIRS + 1.4, 0.05, stone);
+    quoins(w, UPSTAIRS + 2, top - 5, stone, 5.4);
+  }
+  cornice(g, r, top, stone, 1.1);
+  const [w, d] = [r.x1 - r.x0, r.y1 - r.y0];
+  const rise = Math.min(w, d) * 0.5 * ROUND * 0.62;
+  chimney(g, r.x0 + 0.6, r.y0 + 0.7, top + 6, top + rise + 16, coat(0x9a5a48, 'brick'), 3, 0.34);
+  hipRoof(g, r, top, rise, roof, 0.14, stone);
+  dormer(new Wall(g, r, 'south', c), r.x0 + w * 0.36, top + 5, -0.2, 0.7, { kind: 'cross', trim: stone }, roof, seed, 0.36, 18);
+  dormer(new Wall(g, r, 'east', c), r.y0 + d * 0.36, top + 5, -0.2, 0.7, { kind: 'cross', trim: stone }, roof, seed + 1, 0.36, 18);
+  if (inRound(g)) for (const side of ['north', 'west'] as const) dormer(new Wall(g, r, side, c), side === 'north' ? r.x0 + w * 0.5 : r.y0 + d * 0.5, top + 5, -0.2, 0.7, { kind: 'cross', trim: stone }, roof, seed + 2, 0.36, 18);
+  // The turret grows out of the corner on a stepped corbel over the name board.
+  for (const [z, k] of [[UPSTAIRS - 1, 0.6], [UPSTAIRS + 2, 0.68]] as const) round(g, cx, cy, z, 3, wide * k, wide * (k + 0.1), stone);
+  const peak = top + 26;
+  round(g, cx, cy, UPSTAIRS + 5, peak - UPSTAIRS - 5, wide, wide, lit(c.color, 0.05));
+  for (const z of [UPSTAIRS + 5, top - 3, peak - 2]) round(g, cx, cy, z, 2.6, wide + 0.035, wide + 0.035, stone);
+  turretWindows(g, cx, cy, wide, UPSTAIRS + 11, 17, stone, seed, 10);
+  turretWindows(g, cx, cy, wide, top + 4, 15, stone, seed + 2, 10);
+  round(g, cx, cy, peak, 52, wide + 0.12, 0, roof.color);
+  round(g, cx, cy, peak + 50, 10, 0.03, 0.01, 0xd9a440);
+  shopAwning(job, c);
+};
+
+// A tiled hall under a barrel roof, its round end all coloured glass.
+const vaulted: Style = (job) => {
+  const { g, r, seed, trade } = job;
+  const c = coat(0x4f8b94, 'tiles');
+  const cream = 0xfaf0dc;
+  const iron = 0x36454a;
+  const wood = SHOP_TRIM[trade];
+  const top = UPSTAIRS + 12;
+  bodyOf(job, c, top);
+  const [mid, half, rise] = [(r.x0 + r.x1) / 2, (r.x1 - r.x0) / 2, 46];
+  for (const w of wallsOf(g, r, c)) {
+    w.box(w.a - 0.02, w.b + 0.02, UPSTAIRS - 1, UPSTAIRS + 1, 0.05, cream);
+    if (!isFront(w)) {
+      windowRow(w, { a: w.a + 0.2, b: w.b - 0.2, every: 0.95, wide: 0.66, sill: 64, head: 90, look: { kind: 'grid', trim: cream, cloth: 'none', head: 'arch' }, seed, floor: 48 });
+      for (let i = 0, n = Math.round(w.long / 0.25); i < n; i++) w.quad(w.a + ((i + 0.2) * w.long) / n, w.a + ((i + 0.8) * w.long) / n, 58.5, 61.5, i % 2 === 0 ? 0xe8b84a : cream, 0.01, { made: 'tiles' });
+    }
+    w.box(w.a - 0.03, w.b + 0.03, top - 3, top, 0.09, cream);
+  }
+  const arc = (k: number, n = 16): (readonly [number, number])[] => Array.from({ length: n + 1 }, (_, i) => [mid - Math.cos((i / n) * Math.PI) * half * k, top + Math.sin((i / n) * Math.PI) * rise * k] as const);
+  // The roof is laid in ribbed strips from one eave over to the other.
+  const outer = arc(1.03);
+  for (const [i, p] of outer.entries()) {
+    const q = outer[i + 1];
+    if (q === undefined) continue;
+    const over = Math.sin(((i + 0.5) / 16) * Math.PI);
+    const skylit = i === 6 || i === 9;
+    const tone = i < 8 ? lit(0x8fa3a6, 0.04 + over * 0.1) : shade(0x8fa3a6, 0.26 * (1 - over));
+    sheet(g, skylit ? 0xa9d0d4 : tone, [[p[0], r.y0 - 0.08, p[1]], [p[0], r.y1 + 0.08, p[1]], [q[0], r.y1 + 0.08, q[1]], [q[0], r.y0 - 0.08, q[1]]], skylit ? FINISH.glass : { made: 'seams' });
+  }
+  for (const w of wallsOf(g, r, c)) {
+    if (!isFront(w)) continue;
+    w.poly(arc(1), c.color, 0, { made: 'tiles' });
+    // A fan of glass, each leaf its own colour, round a rising sun.
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const at = (k: number, t: number): readonly [number, number] => [mid - Math.cos(t * Math.PI) * half * k, top + 3 + Math.sin(t * Math.PI) * rise * k];
+      const [a, b] = [(i + 0.08) / n, (i + 0.92) / n];
+      const color = of([0xf0b04a, 0xd9605a, 0x7fb8a0, 0x5f8fb8, 0xf6d88a], i + seed);
+      w.poly([at(0.36, a), at(0.36, b), at(0.84, b), at(0.84, (a + b) / 2), at(0.84, a)], color, 0.014, dice(seed, i) < 0.55 ? FINISH.glow : FINISH.glass);
+    }
+    w.poly([...arc(0.3, 10)].map(([u, z]) => [u, z + 3] as const), 0xffd98a, 0.016, FINISH.glow);
+    for (const k of [0.33, 0.86]) for (const [i, p] of arc(k + 0.03).entries()) {
+      const [q, a, b] = [arc(k + 0.03)[i + 1], arc(k)[i], arc(k)[i + 1]];
+      if (q !== undefined && a !== undefined && b !== undefined) w.poly([[p[0], p[1] + 3], [q[0], q[1] + 3], [b[0], b[1] + 3], [a[0], a[1] + 3]], iron, 0.03);
+    }
+    for (const [i, p] of arc(1.06).entries()) {
+      const [q, a, b] = [arc(1.06)[i + 1], arc(0.96)[i], arc(0.96)[i + 1]];
+      if (q !== undefined && a !== undefined && b !== undefined) w.poly([p, q, b, a], cream, 0.1);
+    }
+    for (const u of [w.a + 0.1, w.b - 0.1]) {
+      w.box(u - 0.12, u + 0.12, UPSTAIRS + 1, top + 14, 0.12, cream);
+      w.box(u - 0.09, u + 0.09, top + 14, top + 20, 0.09, wood);
+    }
+  }
+  for (const k of [0.3, 0.7]) round(g, mid, r.y0 + (r.y1 - r.y0) * k, top + rise, 9, 0.13, 0.18, iron);
+  shopAwning(job, c);
+};
+
 /** The ways shops are built, by name. */
 export const SHOP_STYLES = { crest, gabled: (job: ShopJob): void => {
+  if (job.nth === 2) {
+    turreted(job);
+    return;
+  }
   gabled(job);
   shopAwning(job, coat(0xffffff, 'paint'));
 }, atelier, palace, store } as const;

@@ -1,5 +1,23 @@
 # Changelog
 
+## 29 December 2026
+
+### New pictures for the menu and the Chronicle
+- The main menu opens on a detailed harbour town at golden hour, with tiled roofs, lit windows, a lighthouse and the
+  Beach Town ferry. The council now meets in a ruined marble colonnade.
+- Each of the twelve chapters has its own close-up picture in place of a drawn icon.
+- The Chronicle's eight illustrations are now full scenes that drift slowly as you read. They keep still if your device
+  asks for less motion.
+
+### Port Concord, made real
+- Seen from above, most of the city's buildings are now detailed pictures, with the rest to follow: brick, slate, clay tiles and glass, with rooms
+  behind the windows and shade under the eaves. Streets, paving, grass, sand, rivers and the sea have real surfaces too.
+- The Mint Hall and the hospital are rebuilt: the Mint has a columned porch and a dome over its vault, the hospital a
+  tiled tower, a roof garden and a helipad.
+- No more look-alikes. Eighteen homes, shops and offices that shared a shape with another now have one of their own,
+  among them a riad, a tea house, a round tower and an office with a clock over its corner.
+- Cars are seven different models, from a pickup with a roll bar to a van with a ladder, and the traffic has drivers.
+
 ## 25 December 2026
 
 ### See what others are already doing

@@ -1,13 +1,15 @@
-// The landmarks of Port Concord, built as closely as the homes and offices round them: City Hall's portico and its clock
+// The landmarks of Port Concord, built as closely as the homes and offices round them: the Mint's windowless hall, City Hall's portico and its clock
 // four minutes fast, the chapel's bell tower, the arcade's wheel on the pier, the fish hall's open bays, and the old stone
 // Gate Tower with the dead exchange's glass rising out of it. Seen from above the same calls paint the near two sides.
 import { TERMINALS, type CityBuilding } from '@byzantine-council/shared/city';
 import { lit, mix, shade } from '../game/palette.js';
 import type { Glimpse } from '../game/solid.js';
 import {
-  FINISH, ROUND, Wall, arched, awning, band, brackets, cornice, dice, gableRoof, grown, hipRoof, inRound, mass, parapet, quoins, round, sheet, tuft, wallLamp, wallsOf, windowAt,
+  FINISH, ROUND, Wall, arched, awning, band, brackets, cornice, dice, gableRoof, grown, hipRoof, inRound, mass, parapet, pilaster, quoins, round, sheet, tuft, wallLamp, wallsOf, windowAt,
   type Coat, type G, type Rect, type SideName, type WindowLook,
 } from './facadeKit.js';
+import { drawHospital, hospitalTop } from './streetArchitecture.js';
+import { HALL_PLINTH, drawVaultGate } from './vaultGateArt.js';
 import { glimpseOf } from './windowGlimpses.js';
 
 /** Everything a landmark's drawing needs: where it stands, and a way to hang its front door (and, in 3D, the back one). */
@@ -228,6 +230,164 @@ const cityHall: Style = ({ g, b, r, door }) => {
   }
   cityHallWing(g, b, east, 'west', look, upper);
 };
+
+// ---------- The Mint Hall ----------
+
+/** The Mint Hall in art pixels up and tiles in from the edge of its ground: a strongroom of dressed stone without a window. */
+export const MINT = {
+  wall: 130,
+  capital: 116,
+  beam: 134,
+  pediment: 46,
+  portico: { side: 0.4, front: 0.3, deep: 1.6, columnAt: 0.38, radius: 0.13 },
+  bays: 1.24,
+  drum: { radius: 1.72, top: 168 },
+  dome: { radius: 1.58, swell: 0.92 },
+  lantern: { radius: 0.3, high: 20 },
+  coin: 0.3,
+  stone: 0xe6dac2,
+  dressing: 0xfaf3e4,
+  copper: 0x5f9a86,
+  lead: 0x7c8790,
+  bronze: 0x7a5a34,
+  gilt: 0xe0b54a,
+} as const;
+
+// A blind niche with a bronze grille in it, a keystone over it and a coin in a wreath above.
+function mintNiche(w: Wall, u: number): void {
+  const M = MINT;
+  const [foot, spring, half] = [36, 72, 0.27];
+  const arch = half * ROUND * 0.9;
+  w.poly(arched(u - half - 0.07, u + half + 0.07, foot - 2, spring, arch + 3), M.dressing, 0.012);
+  w.poly(arched(u - half, u + half, foot, spring, arch), 0x4a4038, 0.018);
+  for (let i = -2; i <= 2; i++) w.box(u + i * 0.1 - 0.012, u + i * 0.1 + 0.012, foot, spring + arch * Math.cos(i * 0.5) * 0.9, 0.05, coat(M.bronze, 'metal'), { from: 0.03 });
+  for (const z of [foot + 12, foot + 25, spring]) w.box(u - half, u + half, z, z + 1.6, 0.056, coat(M.bronze, 'metal'), { from: 0.03 });
+  w.box(u - half - 0.12, u + half + 0.12, foot - 5, foot - 1.6, 0.11, M.dressing);
+  w.box(u - 0.06, u + 0.06, spring + arch - 3, spring + arch + 7, 0.075, M.dressing);
+  w.poly(disc(u, 101, 0.2, 16), M.dressing, 0.012);
+  w.poly(disc(u, 101, 0.155, 16), M.gilt, 0.02, FINISH.metal);
+  w.poly(disc(u, 101, 0.115, 16), shade(M.gilt, 0.16), 0.026, FINISH.metal);
+  w.poly([[u, 104.4], [u - 0.07, 101], [u, 97.6], [u + 0.07, 101]], lit(M.gilt, 0.3), 0.032, FINISH.metal);
+}
+
+// The porch over one of the doors: columns, a beam for the name, and a pediment with a great coin in it.
+function mintPortico(g: G, r: Rect, south: boolean): void {
+  const M = MINT;
+  const { side, front, deep, columnAt, radius } = M.portico;
+  const mid = (r.x0 + r.x1) / 2;
+  const from = (d: number): number => (south ? r.y1 - d : r.y0 + d);
+  for (const s of [-1, 1] as const) for (const d of [1.02, 1.72, 2.42, 3.12]) column(g, mid + s * d, from(columnAt), HALL_PLINTH.high, M.capital, radius, M.dressing);
+  const porch: Rect = { x0: r.x0 + side, x1: r.x1 - side, y0: Math.min(from(front), from(deep)), y1: Math.max(from(front), from(deep)) };
+  const c = coat(M.dressing, 'ashlar');
+  mass(g, porch, M.capital, M.beam, c, undefined, ['top']);
+  gableRoof(g, porch, M.beam, M.pediment, 'y', coat(M.lead, 'slates'), c, 0.09, M.dressing);
+  const w = new Wall(g, porch, south ? 'south' : 'north', c);
+  for (let u = w.a + 0.1; u < w.b; u += 0.2) w.box(u - 0.03, u + 0.03, M.beam - 1, M.beam + 1.6, 0.06, M.dressing);
+  const z = M.beam + M.pediment * 0.36;
+  w.poly(disc(mid, z, M.coin + 0.06, 20), shade(M.dressing, 0.14), 0.01);
+  w.poly(disc(mid, z, M.coin, 20), M.gilt, 0.016, FINISH.metal);
+  w.poly(disc(mid, z, M.coin * 0.78, 20), shade(M.gilt, 0.16), 0.022, FINISH.metal);
+  w.poly([[mid, z + 7], [mid - 0.13, z], [mid, z - 7], [mid + 0.13, z]], lit(M.gilt, 0.3), 0.028, FINISH.metal);
+  // Sprays of laurel either side of the coin, smaller toward the corners.
+  for (const s of [-1, 1] as const) for (let i = 0; i < 6; i++) {
+    const [u, h] = [mid + s * (0.55 + i * 0.24), 3.4 - i * 0.4];
+    const foot = M.beam + 5 + (i % 2);
+    w.poly([[u - s * 0.1, foot], [u + s * 0.06, foot + h * 0.4], [u + s * 0.14, foot + h * 2], [u - s * 0.02, foot + h * 1.5]], shade(M.dressing, 0.2), 0.012);
+  }
+}
+
+// The drum, the ribbed copper dome and the lantern with a gilt coin on top.
+function mintDome(g: G, cx: number, cy: number): void {
+  const M = MINT;
+  const { radius: wide, top } = M.drum;
+  round(g, cx, cy, M.wall, 8, wide + 0.12, wide + 0.12, shade(M.stone, 0.06));
+  round(g, cx, cy, M.wall + 8, top - M.wall - 12, wide - 0.08, wide - 0.08, M.stone);
+  const ring = 16;
+  const toward = (a: number): boolean => inRound(g) || Math.cos(a) + Math.sin(a) > -0.1;
+  for (let i = 0; i < ring; i++) {
+    const a = ((i + 0.5) / ring) * Math.PI * 2;
+    if (toward(a)) round(g, cx + Math.cos(a) * wide * 0.99, cy + Math.sin(a) * wide * 0.99, M.wall + 8, top - M.wall - 12, 0.075, 0.065, M.dressing);
+  }
+  round(g, cx, cy, top - 4, 4, wide + 0.06, wide + 0.14, M.dressing);
+  const { radius, swell } = M.dome;
+  const steps = 9;
+  const at = (i: number): readonly [number, number] => {
+    const a = (i / steps) * (Math.PI / 2) * 0.9;
+    return [Math.cos(a) * radius, top + Math.sin(a) * radius * ROUND * swell];
+  };
+  for (let i = 0; i < steps; i++) {
+    const [[r0, z0], [r1, z1]] = [at(i), at(i + 1)];
+    round(g, cx, cy, z0, z1 - z0, r0, r1, mix(M.copper, 0x9fd6c0, (i / steps) * 0.5));
+    for (let k = 0; k < ring; k++) {
+      const a = (k / ring) * Math.PI * 2;
+      if (!toward(a)) continue;
+      const spot = (q: number, z: number, turn: number): readonly [number, number, number] => [cx + Math.cos(a + turn) * (q + 0.035), cy + Math.sin(a + turn) * (q + 0.035), z];
+      sheet(g, lit(M.copper, 0.18), [spot(r0, z0, -0.022), spot(r0, z0, 0.022), spot(r1, z1, 0.022), spot(r1, z1, -0.022)]);
+    }
+  }
+  const crown = at(steps)[1];
+  const L = M.lantern;
+  round(g, cx, cy, crown - 2, 4, L.radius + 0.12, L.radius + 0.12, M.dressing);
+  round(g, cx, cy, crown + 2, L.high, L.radius * 0.7, L.radius * 0.7, 0x4a4250);
+  for (let i = 0; i < 8; i++) round(g, cx + Math.cos((i / 8) * Math.PI * 2) * L.radius, cy + Math.sin((i / 8) * Math.PI * 2) * L.radius, crown + 2, L.high, 0.04, 0.035, M.dressing);
+  round(g, cx, cy, crown + 2 + L.high, 3, L.radius + 0.1, L.radius + 0.1, M.dressing);
+  round(g, cx, cy, crown + 5 + L.high, 10, L.radius, 0.04, M.copper);
+  post(g, cx, cy, crown + 14 + L.high, crown + 20 + L.high, 0.02, M.gilt, 'metal');
+  const coin = (grow: number, color: number, out: number): void => {
+    for (const s of inRound(g) ? [-1, 1] : [1]) sheet(g, color, disc(cx, crown + 27 + L.high, grow, 18).map(([u, z]) => [u, cy + s * out, z] as const), FINISH.metal);
+  };
+  coin(0.2, M.gilt, 0.02);
+  coin(0.14, lit(M.gilt, 0.25), 0.03);
+}
+
+/** The Mint Hall: a windowless strongroom on a stepped plinth, niches with bronze grilles, a porch at either end and a copper dome. */
+const mintHall: Style = ({ g, r, door }) => {
+  const M = MINT;
+  const { inset, high } = HALL_PLINTH;
+  for (let i = 0; i < 3; i++) mass(g, grown(r, -0.07 * i), (i * high) / 3, ((i + 1) * high) / 3, coat(shade(M.stone, 0.12 - i * 0.03), 'ashlar'), lit(M.stone, 0.04), ['under']);
+  const body = grown(r, -inset);
+  const c = coat(M.stone, 'ashlar');
+  mass(g, body, high, M.wall, c, 0x9a9488);
+  band(g, body, high, high + 6, 0.05, shade(M.stone, 0.12), 'ashlar');
+  band(g, body, high + 14, high + 16, 0.04, M.dressing);
+  for (const w of wallsOf(g, body, c)) {
+    if (w.side === 'south' || w.side === 'north') continue;
+    const bays = Math.floor(w.long / M.bays / 2);
+    for (const s of [-1, 1] as const) {
+      const end = s < 0 ? w.a : w.b;
+      for (let i = 0; i < bays; i++) {
+        const u = end - s * (0.16 + (i + 0.5) * (M.bays - 0.12));
+        // The vault's gate stands in the middle of the east wall.
+        if (Math.abs(u - w.mid) > 1.85) mintNiche(w, u);
+      }
+      for (let i = 0; i < 3; i++) {
+        const u = end - s * (0.12 + i * (M.bays - 0.12));
+        if (Math.abs(u - w.mid) > 1.62) pilaster(w, u, 0.17, high + 16, M.wall - 12, 0.07, M.dressing);
+      }
+    }
+    if (w.side === 'west') for (const u of [w.mid - 0.8, w.mid, w.mid + 0.8]) mintNiche(w, u);
+    brackets(w, M.wall - 9, M.wall - 5, 0.1, 0.3, M.dressing);
+  }
+  cornice(g, body, M.wall + 2, M.dressing, 1.4);
+  const roof: Rect = { ...body, y0: r.y0 + M.portico.deep + 0.12, y1: r.y1 - M.portico.deep - 0.12 };
+  parapet(g, roof, M.wall + 2, 9, coat(M.dressing, 'ashlar'), lit(M.dressing, 0.04), 0x9a9488);
+  const [cx, cy] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+  mintDome(g, cx, cy);
+  // Urns along the parapet over the pilasters.
+  for (const x of [roof.x0 + 0.05, roof.x1 - 0.05]) for (const k of [0, 0.33, 0.67, 1]) {
+    const y = roof.y0 + 0.08 + (roof.y1 - roof.y0 - 0.16) * k;
+    mass(g, { x0: x - 0.09, x1: x + 0.09, y0: y - 0.09, y1: y + 0.09 }, M.wall + 11, M.wall + 15, coat(M.dressing, 'ashlar'));
+    round(g, x, y, M.wall + 15, 5, 0.035, 0.1, M.dressing);
+    round(g, x, y, M.wall + 20, 4, 0.1, 0.03, lit(M.dressing, 0.05));
+  }
+  // In 3D the gate is a piece of its own, since it opens.
+  if (!inRound(g)) drawVaultGate(g);
+  door();
+  if (inRound(g)) mintPortico(g, r, false);
+  mintPortico(g, r, true);
+};
+
+const mintTop = (): number => MINT.drum.top + MINT.dome.radius * ROUND * MINT.dome.swell + MINT.lantern.high + 36;
 
 // ---------- Harbour Chapel ----------
 
@@ -827,10 +987,12 @@ const gateTower: Style = ({ g, b, r }) => {
   flag(g, mid + 0.02, keep.y1 - 0.08, T.keep + 54, 0.8, 18, T.banner.field, T.banner.stripe);
 };
 
-const STYLES: Readonly<Partial<Record<CityBuilding['kind'], Style>>> = { cityHall, chapel, arcade, fishMarket: fishHall, gateTower };
+const STYLES: Readonly<Partial<Record<CityBuilding['kind'], Style>>> = { mintHall, hospital: drawHospital, cityHall, chapel, arcade, fishMarket: fishHall, gateTower };
 
 // How high over the ground each landmark's drawing reaches, in art pixels: a flag, a cross, a vane or a mast.
 const TOPS: Readonly<Partial<Record<CityBuilding['kind'], (b: CityBuilding) => number>>> = {
+  mintHall: mintTop,
+  hospital: hospitalTop,
   cityHall: () => CITY_HALL.clock.top + CITY_HALL.cupola.high + 8 + CITY_HALL.cupola.ring * ROUND * CITY_HALL.cupola.dome + CITY_HALL.flag.pole + 2,
   chapel: () => CHAPEL.tower.belfry + 4 + CHAPEL.tower.spire + 36,
   arcade: () => ARCADE.wheel.axle + ARCADE.wheel.radius * ROUND * 1.06,

@@ -2,7 +2,7 @@
 // and flats with gardens hung down them. The name plate over an office's door hangs on a plain band kept clear for it.
 import { lit, mix, shade } from '../game/palette.js';
 import {
-  FINISH, ROUND, Wall, aerial, airUnit, awning, balcony, band, brackets, cornice, dice, dormer, downpipe, grown, hipRoof, inRound, isFront, mansard, mass, parapet, parasol, pilaster, planter, quoins, railing, round, sheet, skylight, solarPanels,
+  FINISH, ROUND, Wall, aerial, airUnit, awning, balcony, band, brackets, cornice, dice, dormer, downpipe, grown, hipRoof, inRound, isFront, mansard, mass, parapet, parasol, pergola, pilaster, planter, quoins, railing, round, sheet, skylight, solarPanels,
   stairHut, tuft, vent, wallsOf, waterTank, windowAt, type Coat, type G, type Rect, type WindowLook,
 } from './facadeKit.js';
 
@@ -120,8 +120,55 @@ function plant(g: G, r: Rect, z: number, seed: number, c: Coat, what: readonly (
   if (what.includes('mast')) aerial(g, r.x0 + w * 0.5, r.y0 + d * 0.3, z, 46);
 }
 
-/** A stone bank: a rusticated foot, giant pilasters and a slate roof full of dormers. */
+// The bank's younger rival: warm sandstone with bowed corners of glass and copper domes, and a glazed hall in its roof.
+function turretBank(job: OfficeJob): void {
+  const { g, r, seed, high } = job;
+  const c = coat(0xc98f6c, 'ashlar');
+  const trim = 0xf0dcc0;
+  const copper = 0x5f9a88;
+  const top = PLATE + floorsTo(PLATE, high - 12).length * FLOOR + 4;
+  streetBase(job, coat(0xa8735a, 'ashlar'), 0x4a3630, trim);
+  mass(g, r, PLATE, top, c, undefined, ['top']);
+  for (const w of wallsOf(g, r, c)) {
+    const [a, b] = [w.a + 0.62, w.b - 0.62];
+    const n = Math.max(2, Math.round((b - a) / 1.15));
+    for (const [f, z] of floorsTo(PLATE, top - 3).entries()) {
+      for (let i = 0; i < n; i++) {
+        const u = a + ((i + 0.5) * (b - a)) / n;
+        for (const side of [-0.19, 0.19]) windowAt(w, u + side, 0.28, z + 7, z + 25, { kind: 'sash', trim, head: f % 2 === 0 ? 'arch' : 'lintel', cloths: [0xf4ead2, 0x8a4f44] }, seed + i, z);
+        if (f % 2 === 1) balcony(w, u - 0.42, u + 0.42, z + 1, 0.2, { rail: 'iron', color: 0x3a3330, floor: trim, seed: seed + i, door: false });
+      }
+      w.box(a, b, z - 1, z + 1, 0.04, trim);
+    }
+  }
+  cornice(g, r, top, trim, 1.3);
+  parapet(g, r, top, 9, coat(trim, 'ashlar'), lit(trim, 0.2), 0x8f8278);
+  const hall: Rect = { x0: r.x0 + 1.1, x1: r.x1 - 1.1, y0: r.y0 + 1.1, y1: r.y1 - 1.1 };
+  mass(g, hall, top, top + 12, coat(trim, 'ashlar'));
+  const panes = 5;
+  const [wide, deep] = [(hall.x1 - hall.x0 - 0.2) / panes, (hall.y1 - hall.y0 - 0.2) / 2];
+  for (let row = 0; row < 2; row++) {
+    for (let i = 0; i < panes; i++) {
+      const [x, y] = [hall.x0 + 0.1 + i * wide, hall.y0 + 0.1 + row * deep];
+      skylight(g, { x0: x + 0.03, x1: x + wide - 0.03, y0: y + 0.05, y1: y + deep - 0.05 }, top + 12);
+    }
+  }
+  for (const [x, y] of [[r.x0, r.y0], [r.x1, r.y0], [r.x0, r.y1], [r.x1, r.y1]] as const) {
+    const [cx, cy] = [x + (x === r.x0 ? 0.36 : -0.36), y + (y === r.y0 ? 0.36 : -0.36)];
+    round(g, cx, cy, PLATE, top - PLATE + 12, 0.43, 0.43, c.color);
+    round(g, cx, cy, top + 12, 3, 0.5, 0.5, trim);
+    round(g, cx, cy, top + 15, 9, 0.44, 0.36, copper);
+    round(g, cx, cy, top + 24, 9, 0.36, 0.08, copper);
+    round(g, cx, cy, top + 33, 12, 0.03, 0.01, 0xd9a440);
+  }
+}
+
+/** A stone bank: a rusticated foot, giant pilasters and a slate roof full of dormers; every second one has turrets. */
 const bank: Style = (job) => {
+  if (job.nth % 2 === 1) {
+    turretBank(job);
+    return;
+  }
   const { g, r, seed, nth, high } = job;
   const c = coat(of([0xe3d5b8, 0xcfc6b6, 0xe6cfb4], nth), 'ashlar');
   const trim = 0xfaf2e0;
@@ -162,8 +209,170 @@ const bank: Style = (job) => {
   for (const w of wallsOf(g, cap.top, c)) if (w.round || w.side === 'south') railing(w, w.a, w.b, cap.z, 0, 'iron', frame, false, 8);
 };
 
+// The brick loft's rival, its whole front cast in iron and painted sage: tier on tier of columns and round-headed glass.
+function ironFront(job: OfficeJob): void {
+  const { g, r, seed, high } = job;
+  const c = coat(0x9fb3a0, 'stucco');
+  const pale = 0xe6ead8;
+  const dark = 0x3f5550;
+  const tiers = floorsTo(PLATE, high - 8, 37);
+  const top = PLATE + tiers.length * 37 + 4;
+  streetBase(job, coat(0x7f9684, 'stucco'), dark, pale);
+  mass(g, r, PLATE, top, c, undefined, ['top']);
+  for (const w of wallsOf(g, r, c)) {
+    const n = Math.max(3, Math.round(w.long / 0.78));
+    const step = w.long / n;
+    for (const z of tiers) {
+      for (let i = 0; i < n; i++) windowAt(w, w.a + (i + 0.5) * step, step - 0.2, z + 4, z + 33, { kind: 'sash', trim: dark, head: 'arch', cloth: 'none', lamps: 0.45 }, seed + i, z);
+      for (let i = 0; i <= n; i++) {
+        const u = Math.min(w.b - 0.06, Math.max(w.a + 0.06, w.a + i * step));
+        w.box(u - 0.08, u + 0.08, z, z + 5, 0.12, pale);
+        const at = w.spot(u, 0, 0.055);
+        round(g, at[0], at[1], z + 5, 21, 0.05, 0.042, pale);
+        w.box(u - 0.075, u + 0.075, z + 26, z + 29, 0.12, lit(pale, 0.1));
+      }
+      w.box(w.a - 0.02, w.b + 0.02, z + 34, z + 37, 0.13, pale);
+      brackets(w, z + 31, z + 34, 0.1, 0.26, shade(pale, 0.08));
+    }
+    // A curved gable with an urn at each side crowns every front.
+    const [mid, half] = [w.mid, Math.min(1.3, w.long * 0.3)];
+    const bow = Array.from({ length: 11 }, (_, i): readonly [number, number] => [mid + Math.cos((i / 10) * Math.PI) * half, top + 5 + Math.sin((i / 10) * Math.PI) * 19]);
+    w.poly(bow, c.color, 0.02);
+    if (w.round) w.poly(bow, shade(c.color, 0.2), -0.12);
+    for (const [i, p] of bow.entries()) {
+      const q = bow[i + 1];
+      if (q !== undefined) sheet(g, pale, [w.spot(p[0], p[1], 0.07), w.spot(q[0], q[1], 0.07), w.spot(q[0], q[1], -0.12), w.spot(p[0], p[1], -0.12)]);
+    }
+    w.poly(bow.map(([u, z]) => [mid + (u - mid) * 0.5, top + 7 + (z - top - 5) * 0.55] as const), 0xc9a35a, 0.03, FINISH.metal);
+  }
+  cornice(g, r, top, pale, 1.5);
+  parapet(g, r, top, 5, c, pale, 0x7d8280);
+  // Painters rent the glazed studio on the roof.
+  const [w, d] = [r.x1 - r.x0, r.y1 - r.y0];
+  const studio: Rect = { x0: r.x0 + w * 0.16, x1: r.x1 - w * 0.34, y0: r.y0 + d * 0.16, y1: r.y0 + d * 0.62 };
+  mass(g, studio, top, top + 22, coat(pale, 'planks'), undefined, ['top']);
+  for (const f of wallsOf(g, studio, coat(pale, 'planks'))) ribbon(f, f.a + 0.1, f.b - 0.1, top + 4, top + 20, { frame: dark, every: 0.36, seed: seed + 7, floor: top });
+  hipRoof(g, studio, top + 22, 13, coat(0x4f6a68, 'seams'), 0.24, pale);
+  for (const [x, y] of [[r.x1 - 0.45, r.y0 + 0.5], [r.x1 - 0.45, r.y0 + 1.5]] as const) {
+    round(g, x, y, top, 7, 0.13, 0.18, 0xb3603f);
+    tuft(g, [x, y, top + 13], 0.24, 0x5d8a52);
+  }
+  planter(g, { x0: r.x0 + 0.35, x1: r.x1 - 0.35, y0: r.y1 - 0.55, y1: r.y1 - 0.28 }, top, seed);
+  airUnit(g, r.x1 - w * 0.28, r.y0 + d * 0.62, top, 0.46);
+}
+
+// The spire's neighbour in white and oxblood glazed brick, a clock tower over its corner.
+function clockOffice(job: OfficeJob): void {
+  const { g, r, seed, high } = job;
+  const c = coat(0x9a4f48, 'brick');
+  const pale = 0xf2e8d2;
+  const copper = coat(0x5f9c88, 'seams');
+  const iron = 0x2f3f3c;
+  const floors = floorsTo(PLATE + 3, high - 14);
+  const top = PLATE + 3 + floors.length * FLOOR + 5;
+  streetBase(job, coat(0xd9cdb6, 'ashlar'), iron, pale);
+  mass(g, r, PLATE, top, c, undefined, ['top']);
+  for (const w of wallsOf(g, r, c)) {
+    const n = Math.max(2, Math.round((w.long - 0.2) / 1.05));
+    const step = (w.long - 0.2) / n;
+    for (const [f, z] of floors.entries()) {
+      const last = f === floors.length - 1;
+      for (let i = 0; i < n; i++) {
+        const u = w.a + 0.1 + (i + 0.5) * step;
+        if (last) windowAt(w, u, step * 0.66, z + 3, z + FLOOR - 3, { kind: 'grid', trim: pale, head: 'arch', cloth: 'none', lamps: 0.5 }, seed + i, z);
+        else for (const s of [-1, 1]) windowAt(w, u + s * step * 0.2, step * 0.3, z + 7, z + 25, { kind: 'sash', trim: pale, head: 'keystone' }, seed + i + f * 9, z);
+      }
+      for (const k of [0, 2]) w.box(w.a, w.b, z - 1 - k * 1.6, z + 0.4 - k * 1.6, 0.03 + k * 0.004, pale);
+    }
+    for (let i = 0; i <= n; i++) pilaster(w, Math.min(w.b - 0.1, Math.max(w.a + 0.1, w.a + 0.1 + i * step)), 0.16, PLATE + 3, top - 3, 0.07, i % 2 === 0 ? pale : lit(c.color, 0.1));
+  }
+  cornice(g, r, top, pale, 1.3);
+  const cap = mansard(g, r, top, 24, copper, 0.42);
+  for (const w of wallsOf(g, r, c)) for (let i = 0, n = Math.max(2, Math.round(w.long / 1.3)); i < n; i++) dormer(w, w.a + ((i + 0.5) * w.long) / n, top + 3, -0.05, 0.4, { kind: 'cross', trim: pale }, copper, seed + i, 0.36, 15);
+  solarPanels(g, cap.top.x0 + 0.35, cap.top.y0 + 0.4, cap.z, Math.max(2, Math.floor((cap.top.x1 - cap.top.x0 - 1.9) / 0.42)), 2);
+  // The clock tower stands on the corner that faces the streets.
+  const tower: Rect = { x0: r.x1 - 1.3, x1: r.x1 + 0.06, y0: r.y1 - 1.3, y1: r.y1 + 0.06 };
+  const [cx, cy] = [(tower.x0 + tower.x1) / 2, (tower.y0 + tower.y1) / 2];
+  const peak = top + 62;
+  mass(g, tower, top - 4, peak, c, undefined, ['top']);
+  band(g, tower, top + 25, top + 28, 0.06, pale);
+  for (const w of wallsOf(g, tower, c)) {
+    quoins(w, top + 1, peak - 4, pale, 6);
+    windowAt(w, w.mid, 0.5, top + 5, top + 23, { kind: 'cross', trim: pale, head: 'none' }, seed + 40, top);
+    const face = (k: number): (readonly [number, number])[] => Array.from({ length: 22 }, (_, i) => [w.mid + Math.cos((i / 22) * Math.PI * 2) * k, top + 44 + Math.sin((i / 22) * Math.PI * 2) * k * ROUND] as const);
+    w.poly(face(0.46), 0xc9a35a, 0.03, FINISH.metal);
+    w.poly(face(0.4), 0xfff2cf, 0.036, FINISH.glow);
+    for (let i = 0; i < 12; i++) {
+      const [a, long] = [(i / 12) * Math.PI * 2, i % 3 === 0 ? 0.09 : 0.05];
+      const at = (k: number, s: number): readonly [number, number] => [w.mid + Math.cos(a) * k - Math.sin(a) * s, top + 44 + (Math.sin(a) * k + Math.cos(a) * s) * ROUND];
+      w.poly([at(0.36 - long, -0.012), at(0.36, -0.012), at(0.36, 0.012), at(0.36 - long, 0.012)], iron, 0.042);
+    }
+    // Ten past ten, as clocks in shop windows have it.
+    for (const [turn, long] of [[0.83, 0.22], [0.17, 0.3]] as const) {
+      const a = turn * Math.PI;
+      const at = (k: number, s: number): readonly [number, number] => [w.mid + Math.cos(a) * k - Math.sin(a) * s, top + 44 + (Math.sin(a) * k + Math.cos(a) * s) * ROUND];
+      w.poly([at(-0.05, -0.018), at(long, -0.01), at(long, 0.01), at(-0.05, 0.018)], iron, 0.046);
+    }
+  }
+  cornice(g, tower, peak, pale);
+  const bell = grown(tower, -0.24);
+  mass(g, bell, peak, peak + 4, coat(pale, 'ashlar'));
+  for (const [x, y] of [[bell.x0, bell.y0], [bell.x1, bell.y0], [bell.x0, bell.y1], [bell.x1, bell.y1]] as const) mass(g, { x0: x - 0.07, x1: x + 0.07, y0: y - 0.07, y1: y + 0.07 }, peak + 4, peak + 22, coat(pale, 'ashlar'));
+  round(g, cx, cy, peak + 8, 9, 0.22, 0.12, 0xc9a35a);
+  hipRoof(g, bell, peak + 22, 34, copper, 0.16, pale);
+  round(g, cx, cy, peak + 54, 14, 0.025, 0.01, 0xc9a35a);
+}
+
+// The spire's tallest cousin: a round tower of glass with a fin of light, its floors ringed in white.
+function drumTower(job: OfficeJob): void {
+  const { g, r, seed, high } = job;
+  const c = coat(0xdfe3e2, 'concrete');
+  const white = 0xf6f5ef;
+  const steel = 0x6f8792;
+  streetBase(job, c, 0x37424a, 0xc9a35a);
+  const [cx, cy] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+  const wide = Math.min(r.x1 - r.x0, r.y1 - r.y0) / 2 - 0.12;
+  parapet(g, r, PLATE, 5, c, white, 0xb7bab6);
+  for (const [i, [x, y]] of ([[r.x0, r.y0], [r.x1, r.y0], [r.x0, r.y1], [r.x1, r.y1]] as const).entries()) for (let k = 0; k < 4; k++) tuft(g, [x + (x < cx ? 1 : -1) * (0.28 + (k % 2) * 0.26), y + (y < cy ? 1 : -1) * (0.28 + (k > 1 ? 0.22 : 0)), PLATE + 9 + ((i + k) % 3) * 2], 0.17, mix(0x4f7d4f, 0x8aad62, dice(seed, i, k)));
+  // A drum of floors `n` high, glass between white rings; returns how high it ends.
+  const drum = (z: number, n: number, radius: number): number => {
+    const rise = 24;
+    const panes = Math.round(radius * 11);
+    for (let f = 0; f < n; f++) {
+      const low = z + f * rise;
+      round(g, cx, cy, low, 6, radius, radius, white);
+      round(g, cx, cy, low + 6, rise - 6, radius - 0.09, radius - 0.09, steel);
+      for (let i = 0; i < panes; i++) {
+        const [a, b] = [(i / panes) * Math.PI * 2, ((i + 0.86) / panes) * Math.PI * 2];
+        const mid = (a + b) / 2;
+        if (!inRound(g) && Math.cos(mid) + Math.sin(mid) < 0.1) continue;
+        const at = (t: number, h: number): readonly [number, number, number] => [cx + Math.cos(t) * (radius - 0.078), cy + Math.sin(t) * (radius - 0.078), h];
+        const on = dice(seed, f, i) < 0.2;
+        sheet(g, on ? LAMP : mix(0x8fbccb, 0xc6dde2, dice(seed, f, i, 4)), [at(a, low + 6.5), at(b, low + 6.5), at(b, low + rise - 0.5), at(a, low + rise - 0.5)], on ? FINISH.glow : FINISH.glass);
+      }
+    }
+    round(g, cx, cy, z + n * rise, 5, radius + 0.05, radius + 0.05, white);
+    return z + n * rise + 5;
+  };
+  const total = Math.max(5, Math.round((high - PLATE - 10) / 24));
+  const first = drum(PLATE + 1, Math.ceil(total * 0.62), wide);
+  // The ledge where the tower narrows is planted all the way round.
+  for (let i = 0; i < 30; i++) tuft(g, [cx + Math.cos((i / 30) * Math.PI * 2) * (wide - 0.2), cy + Math.sin((i / 30) * Math.PI * 2) * (wide - 0.2), first + 4 + (i % 3) * 2], 0.14, mix(0x4f7d4f, 0x8aad62, dice(seed, i)));
+  const second = drum(first, total - Math.ceil(total * 0.62), wide - 0.46);
+  round(g, cx, cy, second, 3, wide - 0.7, wide - 0.7, 0x8f979a);
+  round(g, cx, cy, second + 3, 14, 0.7, 0.7, steel);
+  // The fin rises out of the roof like a sail.
+  mass(g, { x0: cx - 0.07, x1: cx + 0.07, y0: cy - 0.9, y1: cy + 0.9 }, second + 3, second + 46, coat(white, 'concrete'));
+  mass(g, { x0: cx + 0.07, x1: cx + 0.1, y0: cy - 0.7, y1: cy + 0.7 }, second + 24, second + 40, { color: 0xffd98a, made: 'glow' });
+  aerial(g, cx, cy - 0.6, second + 46, 34);
+}
+
 /** A brick loft with windows wider than its piers, tanks and bold lettering bands of stone. */
 const loft: Style = (job) => {
+  if (job.nth % 2 === 1) {
+    ironFront(job);
+    return;
+  }
   const { g, r, seed, nth, high } = job;
   const c = coat(of([0xa2604a, 0x8a6a58, 0xb98a5e], nth), 'brick');
   const stone = 0xe2d3b6;
@@ -203,6 +412,12 @@ const loft: Style = (job) => {
 
 /** Pale ribs running up past stepped shoulders to a lit crown. */
 const spire: Style = (job) => {
+  const other = job.nth % 3;
+  if (other > 0) {
+    if (other === 1) clockOffice(job);
+    else drumTower(job);
+    return;
+  }
   const { g, r, seed, nth, high } = job;
   const c = coat(of([0xe9dcc4, 0xcfae8e, 0xc9ccc8, 0xb7c4c2], nth), 'ashlar');
   const metal = of([0xc9a35a, 0x6fa08c, 0xb88a5a, 0x8fa8b0], nth);
@@ -346,8 +561,40 @@ function flag(g: G, x: number, y: number, z: number, color: number): void {
   }
 }
 
-/** Raw concrete in deep frames, its upper floors pushed out over the lower. */
+// White concrete in long level bands with a brick stair tower standing up through them, and a garden on the roof.
+function bandedConcrete(job: OfficeJob): void {
+  const { g, r, seed, high } = job;
+  const c = coat(0xe4ded2, 'concrete');
+  const dark = 0x2f4a52;
+  const top = PLATE + floorsTo(PLATE, high).length * FLOOR + 2;
+  streetBase(job, coat(0x9a5f4a, 'brick'), dark, c.color);
+  const body = grown(r, -0.16);
+  mass(g, body, PLATE, top, coat(0xb9b2a6, 'concrete'), undefined, ['top']);
+  for (const w of wallsOf(g, body, c)) {
+    for (const z of floorsTo(PLATE, top)) ribbon(w, w.a + 0.1, w.b - 0.1, z + 8, z + 25, { frame: dark, every: 0.62, seed, floor: z });
+  }
+  for (const z of floorsTo(PLATE, top)) band(g, body, z - 1, z + 5, 0.16, c.color, 'concrete');
+  for (const w of wallsOf(g, body, c)) {
+    for (const [f, z] of floorsTo(PLATE, top).entries()) {
+      const at = w.a + 0.5 + dice(seed, f, w.side.length) * (w.long - 1.6);
+      w.box(at, at + 0.7, z + 5, z + 9, 0.15, 0x9a6a48, { from: 0.05 });
+      for (let i = 0; i < 6; i++) w.tuft(at + 0.06 + i * 0.116, z + 11, 0.1, 0.07, mix(0x4f7d4f, 0x8aad62, dice(seed, f, i)));
+    }
+  }
+  parapet(g, r, top, 6, c, lit(c.color, 0.2), 0x9aa08a);
+  mass(g, { x0: r.x0 + 0.3, x1: r.x0 + 1.4, y0: r.y0 + 0.3, y1: r.y0 + 1.9 }, top, top + 34, coat(0x9a5f4a, 'brick'), 0x8a857c);
+  pergola(g, { x0: r.x1 - 2.2, x1: r.x1 - 0.6, y0: r.y0 + 0.6, y1: r.y0 + 1.9 }, top, 0x8f6448);
+  planter(g, { x0: r.x0 + 0.4, x1: r.x0 + 0.75, y0: r.y0 + 2.3, y1: r.y1 - 0.4 }, top, seed);
+  skylight(g, { x0: r.x0 + 1.3, x1: r.x0 + 2.4, y0: r.y1 - 1.5, y1: r.y1 - 0.8 }, top);
+  planter(g, { x0: r.x1 - 2, x1: r.x1 - 0.4, y0: r.y1 - 0.7, y1: r.y1 - 0.35 }, top, seed + 1);
+}
+
+/** Raw concrete in deep frames, its upper floors pushed out over the lower; every second one is white and banded. */
 const concrete: Style = (job) => {
+  if (job.nth % 2 === 1) {
+    bandedConcrete(job);
+    return;
+  }
   const { g, r, seed, nth, high } = job;
   const c = coat(of([0xb3aea6, 0xc4a78e, 0x9fa9a6], nth), 'concrete');
   const dark = 0x3b4148;

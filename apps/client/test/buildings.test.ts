@@ -19,9 +19,11 @@ const STYLED = CITY_BUILDINGS.filter((b) => styleOf(b) !== null);
 const OVERHANG = 0.62;
 const MOST_TRIANGLES = 16_000;
 const LANDMARK_TRIANGLES = 12_000;
-const ALL_LANDMARK_TRIANGLES = 30_000;
+const ALL_LANDMARK_TRIANGLES = 42_000;
 const LANDMARKS = CITY_BUILDINGS.filter(hasLandmarkStyle);
 const MADE_OF: Readonly<Partial<Record<CityBuilding['kind'], readonly Material[]>>> = {
+  hospital: ['stucco', 'tiles', 'planks', 'shop', 'glow'],
+  mintHall: ['ashlar', 'slates', 'metal'],
   cityHall: ['ashlar', 'slates', 'room', 'glow'],
   chapel: ['ashlar', 'slates', 'glow'],
   arcade: ['boards', 'shop', 'glow'],
@@ -81,10 +83,8 @@ describe('how the city is built', () => {
   it('keeps every piece over its own ground, but for small overhangs, and out of the earth', () => {
     for (const b of STYLED) {
       const { c0, r0, c1, r1 } = b.box;
-      for (const [x, y, z] of shapesOf(b).flatMap(pointsOf)) {
-        expect(x > c0 - OVERHANG && x < c1 + 1 + OVERHANG && y > r0 - OVERHANG && y < r1 + 1 + OVERHANG, `${name(b)} at ${[x, y, z].map((v) => v.toFixed(2)).join()}`).toBe(true);
-        expect(z, name(b)).toBeGreaterThan(-0.02);
-      }
+      const astray = shapesOf(b).flatMap(pointsOf).filter(([x, y, z]) => !(x > c0 - OVERHANG && x < c1 + 1 + OVERHANG && y > r0 - OVERHANG && y < r1 + 1 + OVERHANG && z > -0.02));
+      expect(astray, name(b)).toEqual([]);
     }
   });
 
@@ -119,7 +119,7 @@ describe('how the city is built', () => {
 
 describe('the landmarks', () => {
   it('builds each of them in a style of its own', () => {
-    expect(LANDMARKS.map((b) => b.kind).sort()).toEqual(['arcade', 'chapel', 'cityHall', 'fishMarket', 'gateTower']);
+    expect(LANDMARKS.map((b) => b.kind).sort()).toEqual(['arcade', 'chapel', 'cityHall', 'fishMarket', 'gateTower', 'hospital', 'mintHall']);
     for (const b of LANDMARKS) {
       const made = new Set(shapesOf(b).flatMap((s) => (s.kind === 'rod' || s.finish === undefined ? [] : [s.finish.made])));
       for (const want of MADE_OF[b.kind] ?? []) expect(made.has(want), `${b.kind} ${want}`).toBe(true);

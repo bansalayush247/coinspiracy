@@ -22,13 +22,16 @@ export interface Job {
   readonly plate: readonly [number, number] | null;
 }
 
-type Style = (job: Job) => void;
+/** Draws one home in its own way. */
+export type Style = (job: Job) => void;
 
-const of = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length] as T;
-const coat = (color: number, made: Coat['made']): Coat => ({ color, made });
+/** One of a list, going round it as often as needed. */
+export const of = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length] as T;
+/** A wall's colour and what it is made of. */
+export const coat = (color: number, made: Coat['made']): Coat => ({ color, made });
 
-// How high a storey is, in art pixels.
-const STOREY = 34;
+/** How high a storey is, in art pixels. */
+export const STOREY = 34;
 
 // Half the width a front door and its frame take, in tiles.
 const DOORWAY = 0.46;
@@ -36,8 +39,8 @@ const DOORWAY = 0.46;
 // Whether something this wide on the ground floor of a front would cover the door or the plate beside it.
 const byDoor = ({ doorAt, plate }: Job, half: number, room = 0.62) => (u: number): boolean => Math.abs(u - doorAt) < room + half || (plate !== null && u + half > plate[0] - 0.06 && u - half < plate[1] + 0.06);
 
-// Windows on one floor of every wall, clear of the door on the ground.
-function floorOfWindows(job: Job, r: Rect, c: Coat, z: number, look: WindowLook, { every = 0.95, wide = 0.34, sill = 10, head = 27, sides = true }: { readonly every?: number; readonly wide?: number; readonly sill?: number; readonly head?: number; readonly sides?: boolean } = {}): void {
+/** Windows on one floor of every wall, clear of the door on the ground. */
+export function floorOfWindows(job: Job, r: Rect, c: Coat, z: number, look: WindowLook, { every = 0.95, wide = 0.34, sill = 10, head = 27, sides = true }: { readonly every?: number; readonly wide?: number; readonly sill?: number; readonly head?: number; readonly sides?: boolean } = {}): void {
   for (const w of wallsOf(job.g, r, c)) {
     if (!sides && !isFront(w)) continue;
     const row = (a: number, b: number): void => { windowRow(w, { a, b, every, wide, sill: z + sill, head: z + head, look, seed: job.seed, floor: z }); };
@@ -51,8 +54,8 @@ function floorOfWindows(job: Job, r: Rect, c: Coat, z: number, look: WindowLook,
   }
 }
 
-// Posts, a head and a step round the front door, and a lamp beside it.
-function doorway(job: Job, r: Rect, c: Coat, trim: number, lamp = true): void {
+/** Posts, a head and a step round the front door, and a lamp beside it. */
+export function doorway(job: Job, r: Rect, c: Coat, trim: number, lamp = true): void {
   for (const w of wallsOf(job.g, r, c)) {
     if (!isFront(w)) continue;
     const half = job.doorHalf + 0.04;
@@ -63,8 +66,8 @@ function doorway(job: Job, r: Rect, c: Coat, trim: number, lamp = true): void {
   }
 }
 
-// A flat hood over the front door on two brackets.
-function hood(job: Job, r: Rect, c: Coat, z: number, half: number, out: number, color: number): void {
+/** A flat hood over the front door on two brackets. */
+export function hood(job: Job, r: Rect, c: Coat, z: number, half: number, out: number, color: number): void {
   for (const w of wallsOf(job.g, r, c)) {
     if (!isFront(w)) continue;
     for (const s of [-1, 1]) w.box(job.doorAt + s * (half - 0.05) - 0.03, job.doorAt + s * (half - 0.05) + 0.03, z - 6, z, out * 0.6, shade(color, 0.1), { hidden: ['top'] });
@@ -73,8 +76,8 @@ function hood(job: Job, r: Rect, c: Coat, z: number, half: number, out: number, 
   }
 }
 
-// Shrubs along the foot of the fronts, low enough to leave the name plate clear.
-function beds(job: Job, r: Rect, c: Coat): void {
+/** Shrubs along the foot of the fronts, low enough to leave the name plate clear. */
+export function beds(job: Job, r: Rect, c: Coat): void {
   const from = job.plate?.[0] ?? job.doorAt + 0.62;
   for (const w of wallsOf(job.g, r, c)) {
     if (!isFront(w)) continue;
@@ -92,8 +95,8 @@ function beds(job: Job, r: Rect, c: Coat): void {
   }
 }
 
-// Leaves climbing a wall from the ground.
-function creeper(w: Wall, u: number, high: number, spread: number, seed: number, leaf: number, bloom?: number): void {
+/** Leaves climbing a wall from the ground. */
+export function creeper(w: Wall, u: number, high: number, spread: number, seed: number, leaf: number, bloom?: number): void {
   const n = w.round ? 34 : 13;
   for (let i = 0; i < n; i++) {
     const k = i / n;
@@ -305,9 +308,8 @@ const victorian: Style = (job) => {
   beds(job, r, wall);
 };
 
-// Tall panes set round a turret, the ones that can be seen from above or all of them.
-function turretWindows(g: G, x: number, y: number, r: number, z: number, high: number, trim: number, seed: number): void {
-  const n = 8;
+/** Tall panes set round a turret, the ones that can be seen from above or all of them. */
+export function turretWindows(g: G, x: number, y: number, r: number, z: number, high: number, trim: number, seed: number, n = 8): void {
   for (let i = 0; i < n; i++) {
     const a = ((i + 0.5) / n) * Math.PI * 2 - Math.PI / 4;
     const [c, s] = [Math.cos(a), Math.sin(a)];
@@ -445,7 +447,8 @@ const manor: Style = (job) => {
 
 // ---------- Low Tide ----------
 
-const FIRST = 56;
+/** How high the upper floor of a small house is, in art pixels. */
+export const FIRST = 56;
 
 /** Render, long shutters and an iron gallery right across the front. */
 const gallery: Style = (job) => {

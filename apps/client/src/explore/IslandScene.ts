@@ -20,6 +20,7 @@ import {
   ISLAND_PIER,
   ISLAND_THEMES,
   drawIslandBuilding,
+  drawIslandCables,
   drawIslandCourt,
   drawIslandGround,
   drawIslandLandmark,
@@ -44,6 +45,7 @@ import {
   type IslandProgress,
   type PreviewIslandId,
 } from './islandObjectives.js';
+import { BUILDING_PIECE, dropIslandPictures, groundImage, pieceImage, propImage, withIslandPictures, type IslandPictures } from './islandPictures.js';
 import { IslandSea } from './islandSea.js';
 import { findSparkle, islandFinds } from './findJournal.js';
 import { FIND_REACH, type IslandFind } from './islandFinds.js';
@@ -57,6 +59,8 @@ export interface IslandDirectionSource {
 
 const { center: CENTER, spawn: SPAWN } = PREVIEW_ISLAND;
 const BASE_ZOOM = 0.72;
+const BUILDING_DEPTH = 9.5;
+const SEA_BACK_DEPTH = -5;
 const MARKER_RING = 66;
 const MARKER_LIFT = 56;
 const INK = 0x2b1b3a;
@@ -90,7 +94,8 @@ export class IslandScene extends Phaser.Scene {
   #body!: Phaser.GameObjects.Graphics;
   #entities!: Phaser.GameObjects.Layer;
   #beyond!: Phaser.GameObjects.Layer;
-  #building!: Phaser.GameObjects.Graphics;
+  // What fades while the guardian is behind it: the drawing, or its picture and the cables.
+  #building: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Image)[] = [];
   #physics!: PhysicsFx;
   #effects!: Effects;
   #position: { x: number; y: number } = { x: SPAWN.x, y: SPAWN.y };
@@ -146,29 +151,50 @@ export class IslandScene extends Phaser.Scene {
     drawSeaGlow(this.add.graphics().setDepth(-11), theme);
     this.#sea = new IslandSea(this, this.#island, this.#reduced);
     drawShallows(this.add.graphics().setDepth(-9), theme);
-    const seaBack = this.add.graphics().setDepth(-5);
-    drawIslandGround(this.add.graphics().setDepth(0), this.#island);
+    dropIslandPictures(this, this.#island);
+    const ground = this.add.graphics().setDepth(0);
+    drawIslandGround(ground, this.#island);
     const heart = this.add.graphics().setDepth(9);
     drawIslandCourt(heart, this.#island);
     drawIslandLandmark(heart, this.#island);
     this.#beyond = this.add.layer().setDepth(9.2);
-    this.#building = this.add.graphics().setDepth(9.5);
-    drawIslandBuilding(this.#building, this.#island);
+    const building = this.add.graphics().setDepth(BUILDING_DEPTH);
+    drawIslandBuilding(building, this.#island);
+    this.#building = [building];
     this.#markers = this.add.graphics().setDepth(14);
     this.#find = this.add.graphics().setDepth(15);
     this.#entities = this.add.layer().setDepth(20);
     this.#arrows = this.add.graphics().setDepth(40);
-    for (const prop of islandProps(this.#island)) {
+    const drawn: { readonly g: Phaser.GameObjects.Graphics; readonly image: (pictures: IslandPictures) => Phaser.GameObjects.Image | null; readonly layer: Phaser.GameObjects.Layer | null }[] = [];
+    for (const [i, prop] of islandProps(this.#island).entries()) {
       if (seaBehind(prop)) {
-        drawIslandProp(seaBack, prop);
+        const g = this.add.graphics().setDepth(SEA_BACK_DEPTH);
+        drawIslandProp(g, prop);
+        drawn.push({ g, image: (pictures) => propImage(this, pictures, prop.kind, i, 0), layer: null });
         continue;
       }
-      for (const piece of propPieces(prop)) {
+      for (const [k, piece] of propPieces(prop).entries()) {
         const g = this.add.graphics().setDepth(isoDepth(piece.x, piece.y));
         piece.draw(g);
-        (!inSea(prop) && beyondBuilding(this.#island, piece) ? this.#beyond : this.#entities).add(g);
+        const layer = !inSea(prop) && beyondBuilding(this.#island, piece) ? this.#beyond : this.#entities;
+        layer.add(g);
+        drawn.push({ g, image: (pictures) => propImage(this, pictures, prop.kind, i, k), layer });
       }
     }
+    withIslandPictures(this, this.#island, () => ground.active, (pictures) => {
+      this.add.existing(groundImage(this, pictures).setDepth(ground.depth));
+      ground.destroy();
+      heart.destroy();
+      for (const { g, image, layer } of drawn) {
+        const picture = image(pictures)?.setDepth(g.depth);
+        if (picture !== undefined) (layer ?? this.children).add(picture);
+        g.destroy();
+      }
+      const front = pieceImage(this, pictures, BUILDING_PIECE)?.setDepth(BUILDING_DEPTH).setAlpha(building.alpha);
+      building.clear().setDepth(BUILDING_DEPTH + 0.1);
+      drawIslandCables(building, this.#island);
+      if (front !== undefined) this.#building = [this.add.existing(front), building];
+    });
     drawDock(this, this.#entities, { at: ISLAND_JETTY.at, ship: ISLAND_JETTY.ship, sign: ISLAND_JETTY.sign, pier: ISLAND_PIER }, isoDepth, this.#reduced);
     const sky = this.add.layer().setDepth(200);
     makeFxTextures(this);
@@ -406,8 +432,9 @@ export class IslandScene extends Phaser.Scene {
   #placeAvatar(time: number, moving: boolean): void {
     const behind = behindBuilding(this.#island, this.#position);
     const alpha = behind ? 0.5 : 1;
-    const eased = this.#reduced ? alpha : this.#building.alpha + (alpha - this.#building.alpha) * 0.18;
-    this.#building.setAlpha(Math.abs(alpha - eased) < 0.01 ? alpha : eased);
+    const now = this.#building[0]?.alpha ?? 1;
+    const eased = this.#reduced ? alpha : now + (alpha - now) * 0.18;
+    for (const part of this.#building) part.setAlpha(Math.abs(alpha - eased) < 0.01 ? alpha : eased);
     const layer = beyondBuilding(this.#island, this.#position) ? this.#beyond : this.#entities;
     if (this.#avatar.displayList !== layer) layer.add(this.#avatar);
     const at = p(this.#position.x, this.#position.y);

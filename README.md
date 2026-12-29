@@ -42,6 +42,7 @@ Milestones 1–7 are done and M8 has begun:
 | `apps/client` | Phaser 4 isometric client with a DOM menu and HUD, built with Vite |
 | `e2e/smoke.ts`, `e2e/offline.ts`, `e2e/beach.ts` | End-to-end tests in headless Brave: a full match, the offline app, Beach Town |
 | `apps/site` | Astro landing page and Codex |
+| `tools/blender/` | Scripts that build and render the game's pictures in Blender 5.3: menu, Chronicle, city, cars, rooms and islands |
 | `deploy/` | nginx, systemd, env template and backups (see `docs/deploy.md`) |
 
 ## Commands
@@ -56,6 +57,29 @@ npm run offline    # the installed app works offline and updates safely
 npm run beach      # Beach Town: walk, buy with notes, take a courier job
 npm run build      # shared, client and server to dist/ (needs VITE_SERVER_URL, see below)
 ```
+
+### Render the pictures
+
+The menu and Chronicle pictures in `apps/client/src/art` come from the scenes in `tools/blender`. After changing a scene,
+render it again and commit the new pictures. Name the pictures to render, or give no names for all of them; `--draft`
+is a quick look and `--out` writes somewhere else.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/render.py -- council storm
+```
+
+Buildings are rendered from the same 3D shapes the street view uses, so first write those out, then render them. Do this
+again whenever a building's drawing changes, or the city shows the old picture over the new drawing. Give building numbers
+at the end to do only a few.
+
+```sh
+npx tsx --conditions=source --import ./tools/blender/noPhaser.ts tools/blender/export.ts /tmp/shapes 35
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/city.py -- /tmp/shapes apps/client/src/art/city 35
+```
+
+Trees and lamps (`greens.py`), ground (`ground.py`), cars (`cars.py`), rooms (`rooms.ts`, then `rooms.py`) and explorer
+islands (`islands.ts`, then `islands.py`) each say at the top of the file how to run them. Only one Blender renders at a
+time; any others wait their turn.
 
 ### Play locally
 

@@ -7,6 +7,7 @@ import { P, fan, prism } from '../beach/beachArt.js';
 import { jitter, rng } from '../game/groundPaint.js';
 import { ART_SCALE, TILE_H, TILE_W } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
+import { solidOf } from '../game/solid.js';
 
 type G = Phaser.GameObjects.Graphics;
 type Side = 'n' | 'w';
@@ -176,6 +177,11 @@ function strokeRing(g: G, pts: readonly Pt[], width: number, col: number, alpha 
 
 // A standing cylinder or cone, shaded strip by strip from the lit west side to the shaded east side.
 function tube(g: G, x: number, y: number, r0: number, r1: number, z0: number, h: number, col: number, top: number | null = lit(col, 0.3), strips = 8, flutes = false): void {
+  const solid = solidOf(g);
+  if (solid !== null) {
+    solid.drum(x, y, z0, h, r0, r1, col, top);
+    return;
+  }
   const base = P(x, y, z0);
   const lift = h * S;
   for (let i = 0; i < strips; i++) {

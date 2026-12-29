@@ -408,7 +408,7 @@ async function main(): Promise<void> {
       build: { outDir: 'dist-e2e' },
       preview: { host: '127.0.0.1', port: WEB_PORT, strictPort: true },
     });
-    browser = await chromium.launch({ executablePath: BRAVE, headless: true, chromiumSandbox: true, timeout: 30_000 });
+    browser = await chromium.launch({ executablePath: BRAVE, headless: true, chromiumSandbox: true, timeout: 30_000, args: ['--mute-audio', '--disable-speech-api'] });
     await mkdir(shots, { recursive: true });
 
     step('alice creates a private room');

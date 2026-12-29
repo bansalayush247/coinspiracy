@@ -12,6 +12,8 @@ export interface ShellAsset {
   readonly type: 'asset';
   readonly fileName: string;
   readonly source: string | Uint8Array;
+  // Where it came from, from the client's folder.
+  readonly originalFileNames?: readonly string[];
 }
 
 export type ShellFile = ShellChunk | ShellAsset;
@@ -19,7 +21,7 @@ export type ShellFile = ShellChunk | ShellAsset;
 export interface AppShell {
   // Entry chunks the page loads directly.
   readonly entries: readonly string[];
-  // Everything the page needs at start-up: entries, static imports, their CSS and assets.
+  // Everything the page needs at start-up: entries, static imports, their CSS and assets, but for the world's pictures.
   readonly files: readonly string[];
   // Every content-hashed file the build emitted under the assets directory.
   readonly hashed: readonly string[];
@@ -31,6 +33,14 @@ const HASHED_NAME = /-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/;
 export function isHashedFileName(fileName: string, assetsDir: string): boolean {
   const prefix = `${assetsDir}/`;
   return fileName.startsWith(prefix) && !fileName.slice(prefix.length).includes('/') && HASHED_NAME.test(fileName);
+}
+
+// Pictures of the world, which is only played online: each is fetched when it first comes into view, over the drawing that
+// stands in for it, and kept from then on. Those of the menu and the Chronicle are shown offline too.
+const FETCHED_LATER = /(^|\/)src\/art\/(?!menu\/|chronicle\/)/;
+
+function isFetchedLater(file: ShellFile | undefined): boolean {
+  return file?.type === 'asset' && file.originalFileNames !== undefined && file.originalFileNames.length > 0 && file.originalFileNames.every((name) => FETCHED_LATER.test(name));
 }
 
 function byName(a: string, b: string): number {
@@ -51,7 +61,7 @@ export function shellFromBundle(bundle: Readonly<Record<string, ShellFile>>, ass
     if (file.type !== 'chunk') continue;
     queue.push(...file.imports);
     for (const css of file.viteMetadata?.importedCss ?? []) files.add(css);
-    for (const asset of file.viteMetadata?.importedAssets ?? []) files.add(asset);
+    for (const asset of file.viteMetadata?.importedAssets ?? []) if (!isFetchedLater(bundle[asset])) files.add(asset);
   }
   const hashed = Object.keys(bundle).filter((name) => isHashedFileName(name, assetsDir));
   return { entries: entries.sort(byName), files: [...files].sort(byName), hashed: hashed.sort(byName) };

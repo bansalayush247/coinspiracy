@@ -32,7 +32,8 @@ import { outdoorAct, roomAct, type BoughtWith } from '../deeds/roomActs.js';
 import { COIN_TEXTURE, type Backdrop } from '../deeds/stage.js';
 import { MissionView } from './missionView.js';
 import { makeSign } from './signArt.js';
-import { CAR_COLORS, drawModernCar, styleForColor } from './carArt.js';
+import { CAR_COLORS, styleForColor } from './carArt.js';
+import { makeCar, type CarPicture } from './carPictures.js';
 import { CarPredictor, type DriveInput, type NumberedDrive } from './carPrediction.js';
 import { Traffic } from './traffic.js';
 import { drawFerryDock } from '../ferry/ferryDock.js';
@@ -46,7 +47,9 @@ import { drawBreakwaterRocks, drawQuays } from './quayArt.js';
 import { tipOwns, tipPieces } from './gullmoorArt.js';
 import { drawShoreRocks, drawTipVerge } from './gullmoorGround.js';
 import { TipLife } from './gullmoorLife.js';
-import { CITY_SEA, buildingFront, cityOverview, drawBuilding, drawCityTree, drawContainer, drawEntranceMarker, drawFlowerBed, drawStreetLamp, drawStreetMarkings, drawVaultMark, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
+import { CITY_SEA, buildingFront, cityOverview, drawContainer, drawEntranceMarker, drawFlowerBed, drawStreetMarkings, drawVaultMark, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
+import { loadGroundSheets } from './groundSheets.js';
+import { dropPictures, showBuilding, showGreenery, showLamp } from './cityPictures.js';
 import { landmarkTop } from './landmarkStyles.js';
 import { PILE_FACE, PILE_SPOTS, pileOf } from './coinPile.js';
 import { isCityBridgeRailExcluded, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
@@ -135,7 +138,8 @@ interface Avatar {
 }
 
 interface DrivenCar {
-  readonly g: Phaser.GameObjects.Graphics;
+  readonly g: CarPicture['g'];
+  readonly turn: CarPicture['turn'];
   // Where the server last put the car, for walking into it the way the server does.
   readonly body: { x: number; y: number; heading: number; speed: number };
   readonly buffer: InterpBuffer;
@@ -157,7 +161,7 @@ interface Pile {
 
 // A prop's screen bounds, for skipping it while it is off camera.
 interface Box {
-  readonly g: Phaser.GameObjects.Graphics;
+  readonly g: Phaser.GameObjects.Graphics | Phaser.GameObjects.Container;
   readonly left: number;
   readonly right: number;
   readonly top: number;
@@ -315,6 +319,9 @@ export class CityScene extends Phaser.Scene {
     this.#ocean = addOcean(this, 'city-ocean', CITY_SEA);
     cityOverview(this);
     this.#ground = this.add.layer().setDepth(0);
+    void loadGroundSheets().then((came) => {
+      if (came && this.sys.isActive()) this.#repaintGround();
+    });
     this.#entities = this.add.layer().setDepth(10);
     this.#names = this.add.layer().setDepth(20);
     makeFxTextures(this);
@@ -472,12 +479,11 @@ export class CityScene extends Phaser.Scene {
 
   addCar(id: string, car: CityCar): void {
     if (this.#cars.has(id)) return;
-    const g = new Phaser.GameObjects.Graphics(this);
-    this.#entities.add(g);
     const color = CAR_COLORS[car.color % CAR_COLORS.length] ?? 0xd9534f;
-    const entry: DrivenCar = { g, body: { x: car.x, y: car.y, heading: car.heading, speed: car.speed }, buffer: new InterpBuffer(), pos: { x: car.x, y: car.y }, heading: car.heading, target: car.heading, drawn: car.heading, color, driver: car.driver };
+    const { g, turn } = makeCar(this, color, car.heading, car.driver !== '');
+    this.#entities.add(g);
+    const entry: DrivenCar = { g, turn, body: { x: car.x, y: car.y, heading: car.heading, speed: car.speed }, buffer: new InterpBuffer(), pos: { x: car.x, y: car.y }, heading: car.heading, target: car.heading, drawn: car.heading, color, driver: car.driver };
     entry.buffer.push(performance.now(), car.x, car.y);
-    drawModernCar(g, car.heading, color, car.driver !== '');
     this.#cars.set(id, entry);
   }
 
@@ -493,7 +499,7 @@ export class CityScene extends Phaser.Scene {
     if (car.driver !== '' && car.driver === this.#myId) this.#carDirty = true;
     if (c.driver !== car.driver) {
       c.driver = car.driver;
-      drawModernCar(c.g, c.heading, c.color, car.driver !== '');
+      c.turn(c.heading, car.driver !== '');
     }
   }
 
@@ -623,7 +629,7 @@ export class CityScene extends Phaser.Scene {
       }
       if (Math.abs(wrapAngle(c.heading - c.drawn)) > (predicted ? CAR_REDRAW_MINE : CAR_REDRAW_OTHERS)) {
         c.drawn = c.heading;
-        drawModernCar(c.g, c.heading, c.color, c.driver !== '');
+        c.turn(c.heading, c.driver !== '');
       }
       const s = worldToScreen(c.pos.x, c.pos.y);
       c.g.setPosition(s.x, s.y).setDepth(sortDepth(c.pos.x, c.pos.y));
@@ -1210,9 +1216,9 @@ export class CityScene extends Phaser.Scene {
     for (const b of CITY_BUILDINGS) {
       if (Math.floor(b.box.c1 / CHUNK) !== cx || Math.floor(b.box.r1 / CHUNK) !== cy || b.kind === 'gatehouse') continue;
       const depth = buildingFront(b.box) * (TILE_H / 2);
-      const g = add(depth, (gr) => {
-        drawBuilding(gr, b);
-      });
+      const g = showBuilding(this, b).setDepth(depth);
+      this.#entities.add(g);
+      props.push(g);
       const { c0, r0, c1, r1 } = b.box;
       const back = worldToScreen(c0, r0);
       const around: Box = { g, left: worldToScreen(c0, r1 + 1).x, right: worldToScreen(c1 + 1, r0).x, top: back.y - Math.max(b.height + ROOF_ROOM, landmarkTop(b) ?? 0) * ART_SCALE, bottom: worldToScreen(c1 + 1, r1 + 1).y };
@@ -1236,20 +1242,21 @@ export class CityScene extends Phaser.Scene {
         const depth = sortDepth(c + 0.5, r + 0.5);
         const seed = c * 31 + r * 17;
         const foot = worldToScreen(c + 0.5, r + 0.5);
-        const prop = (g: Phaser.GameObjects.Graphics, half: number, height: number): void => {
+        const stand = (g: Phaser.GameObjects.Container): Phaser.GameObjects.Container => {
+          this.#entities.add(g.setPosition(foot.x, foot.y).setDepth(depth));
+          props.push(g);
+          return g;
+        };
+        const prop = (g: Box['g'], half: number, height: number): void => {
           const wall: Wall = { g, depth, faded: 0.3, left: foot.x - half * ART_SCALE, right: foot.x + half * ART_SCALE, top: foot.y - height * ART_SCALE, bottom: foot.y + (TILE_H / 2) };
           walls.push(wall);
           boxes.push(wall);
           this.#walls.add(wall);
         };
         if (t === 'T') {
-          prop(add(depth, (g) => {
-            drawCityTree(g, c, r);
-          }, foot.x, foot.y), 65, 122);
+          prop(stand(showGreenery(this, c, r)), 65, 122);
         } else if (t === 'L') {
-          const g = add(depth, (gr) => {
-            drawStreetLamp(gr, c, r);
-          });
+          const g = stand(showLamp(this));
           boxes.push({ g, left: foot.x - 12 * ART_SCALE, right: foot.x + 40 * ART_SCALE, top: foot.y - 140 * ART_SCALE, bottom: foot.y + 8 * ART_SCALE });
         } else if (t === 'C') {
           prop(add(depth, (g) => {
@@ -1317,12 +1324,23 @@ export class CityScene extends Phaser.Scene {
     this.#chunks.set(key, { ground, walls, key: painted.key, props, boxes });
   }
 
+  // Paints the ground of every block here again, once its texture has arrived.
+  #repaintGround(): void {
+    for (const [at, chunk] of this.#chunks) {
+      const [cx = 0, cy = 0] = at.split(',').map(Number);
+      this.textures.remove(chunk.key);
+      const painted = paintChunk(this, cx, cy);
+      chunk.ground.setTexture(painted.key).setScale(1 / painted.scale);
+    }
+  }
+
   #unload(key: string): void {
     const chunk = this.#chunks.get(key);
     if (chunk === undefined) return;
     chunk.ground.destroy();
     for (const w of chunk.walls) this.#walls.delete(w);
     for (const p of chunk.props) p.destroy();
+    dropPictures(this, key);
     if (this.textures.exists(chunk.key)) this.textures.remove(chunk.key);
     this.#chunks.delete(key);
   }

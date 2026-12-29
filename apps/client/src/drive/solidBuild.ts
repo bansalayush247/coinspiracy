@@ -60,7 +60,8 @@ const isGlass = (c: number): boolean => (c & 255) > ((c >> 16) & 255) + 10 && ((
 
 const isLight = (c: number): boolean => ((c >> 16) & 255) > 244 && ((c >> 8) & 255) > 165 && ((c >> 16) & 255) - (c & 255) > 80;
 
-interface Laid {
+/** A flat shape with its place over the ones it was painted on. */
+export interface Laid {
   readonly patch: Patch;
   readonly order: number;
   readonly n: V3;
@@ -117,8 +118,8 @@ function squares({ lo, hi }: Laid, axis: 0 | 1 | 2, shelf: number): number[] {
   return keys;
 }
 
-// Gives every flat shape its place over the ones it was painted on, and its colour once faint paint is mixed in.
-function* layPaint(patches: readonly Patch[]): Generator<undefined, Laid[]> {
+/** Gives every flat shape its place over the ones it was painted on, and its colour once faint paint is mixed in. */
+export function* layPaint(patches: readonly Patch[]): Generator<undefined, Laid[]> {
   const laid: Laid[] = [];
   const shelves = new Map<number, Laid[]>();
   for (const patch of patches) {

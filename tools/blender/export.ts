@@ -1,0 +1,19 @@
+// Writes the city's buildings, as the street view stands them up, to files that tools/blender/city.py renders:
+//   npx tsx --conditions=source --import ./tools/blender/noPhaser.ts tools/blender/export.ts FOLDER [seed ...]
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CITY_BUILDINGS, type CityBuilding } from '@byzantine-council/shared/city';
+import { drawVaultGate } from '../../apps/client/src/city/vaultGateArt.js';
+import { buildingShapes } from '../../apps/client/src/drive/cityMesh.js';
+import { SolidPen, type Shape } from '../../apps/client/src/drive/solidPen.js';
+import { solidsOf } from './solids.js';
+
+const [folder, ...seeds] = process.argv.slice(2);
+if (folder === undefined) throw new Error('usage: export.ts FOLDER [seed ...]');
+mkdirSync(folder, { recursive: true });
+const wanted = (b: CityBuilding): boolean => b.kind !== 'gatehouse' && (seeds.length === 0 || seeds.includes(String(b.seed)));
+// The street view keeps the vault's gate apart, because it opens; the city's picture shows it shut.
+const extras = (b: CityBuilding): readonly Shape[] => (b.kind === 'mintHall' ? new SolidPen().draw(drawVaultGate).shapes : []);
+for (const b of CITY_BUILDINGS.filter(wanted)) {
+  writeFileSync(join(folder, `${String(b.seed)}.json`), JSON.stringify({ seed: b.seed, kind: b.kind, box: b.box, shapes: solidsOf([...buildingShapes(b), ...extras(b)]) }));
+}

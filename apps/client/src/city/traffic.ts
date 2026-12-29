@@ -5,7 +5,8 @@ import type { Vec2 } from '@byzantine-council/shared';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_LANES, COLLISION_TUNING, SHIP_ROUTES, boxesOverlap, greenFor, lanePoint, type CarPose, type GroundBox, type Lane, type ShipRoute } from '@byzantine-council/shared/city';
 import type { CarSeen, ShipSeen } from '../drive/around.js';
 import { ART_SCALE, worldToScreen } from '../game/iso.js';
-import { CAR_PAINTS, carHalfLength, carHalfWidth, drawModernCar, type CarStyle } from './carArt.js';
+import { CAR_PAINTS, carHalfLength, carHalfWidth, type CarStyle } from './carArt.js';
+import { makeCar, type CarPicture } from './carPictures.js';
 import { SHIP_HULLS, drawShip, type ShipHeading } from './shipArt.js';
 import { drawWake } from './shipWake.js';
 import { WAKE, extendPath, wakePoints } from './wakePath.js';
@@ -23,7 +24,8 @@ const YIELD = COLLISION_TUNING.traffic;
 const TRAFFIC_STYLES: readonly CarStyle[] = ['sedan', 'hatch', 'suv', 'sedan', 'van', 'taxi', 'pickup', 'hatch', 'bus', 'suv', 'sedan', 'van'];
 
 interface Car {
-  readonly g: Phaser.GameObjects.Graphics;
+  readonly g: CarPicture['g'];
+  readonly turn: CarPicture['turn'];
   lane: Lane;
   s: number;
   v: number;
@@ -161,10 +163,9 @@ export class Traffic {
   }
 
   #addCar(lane: Lane, s: number, color: number, style: CarStyle, len: number, hw: number): void {
-    const g = new Phaser.GameObjects.Graphics(this.scene);
+    const { g, turn } = makeCar(this.scene, color, laneHeading(lane), true, style);
     this.layer.add(g);
-    drawModernCar(g, laneHeading(lane), color, false, style);
-    const car: Car = { g, lane, s, v: CAR_SPEED, color, style, len, hw, shown: 1 };
+    const car: Car = { g, turn, lane, s, v: CAR_SPEED, color, style, len, hw, shown: 1 };
     this.#cars.push(car);
     const list = this.#byLane.get(lane) ?? [];
     list.push(car);
@@ -232,7 +233,7 @@ export class Traffic {
     const list = this.#byLane.get(car.lane) ?? [];
     list.push(car);
     this.#byLane.set(car.lane, list);
-    drawModernCar(car.g, laneHeading(car.lane), car.color, false, car.style);
+    car.turn(laneHeading(car.lane), true);
   }
 
   #sail(ship: Ship, dt: number): void {

@@ -1,10 +1,14 @@
 // Which way each home, shop and office of the city is built, so that nothing looks like the house next door.
 import { CITY_BUILDINGS, frontDoorBySeed, shopTradeOf, type CityBuilding, type DistrictId } from '@byzantine-council/shared/city';
 import { dice, type G, type Rect } from './facadeKit.js';
-import { HOME_STYLES, type HomeStyle } from './homeStyles.js';
+import { HOME_STYLES as FIRST_HOMES } from './homeStyles.js';
+import { LATER_HOMES, MORE_HOME_STYLES } from './moreHomeStyles.js';
 import { OFFICE_STYLES, type OfficeStyle } from './officeStyles.js';
 import { SHOP_STYLES, type ShopStyle } from './shopStyles.js';
 import { glimpseOf } from './windowGlimpses.js';
+
+const HOME_STYLES = { ...FIRST_HOMES, ...MORE_HOME_STYLES } as const;
+type HomeStyle = keyof typeof HOME_STYLES;
 
 /** The name of one way of building. */
 export type BuildingStyle = HomeStyle | ShopStyle | OfficeStyle;
@@ -38,6 +42,8 @@ function choicesFor({ kind, district }: CityBuilding): readonly BuildingStyle[] 
 
 const apart = (a: CityBuilding, b: CityBuilding): number => Math.hypot(a.box.c0 + a.box.c1 - b.box.c0 - b.box.c1, a.box.r0 + a.box.r1 - b.box.r0 - b.box.r1) / 2;
 
+const later: Readonly<Partial<Record<BuildingStyle, readonly HomeStyle[]>>> = LATER_HOMES;
+
 let chosen: ReadonlyMap<number, Styled> | null = null;
 
 // Goes round the city once, giving every building the style that is rarest and farthest from another like it.
@@ -55,7 +61,8 @@ function choose(): ReadonlyMap<number, Styled> {
       if (score < least) [best, least] = [style, score];
     }
     if (best === undefined) continue;
-    styled.set(b.seed, { style: best, nth: placed.filter((p) => p.style === best).length });
+    const nth = placed.filter((p) => p.style === best).length;
+    styled.set(b.seed, { style: later[best]?.[nth - 1] ?? best, nth });
     placed.push({ b, style: best });
   }
   return styled;

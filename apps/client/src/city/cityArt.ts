@@ -1,6 +1,7 @@
 // Port Concord art: the ground painted one chunk at a time, buildings by kind and district, and street props.
 // Everything is drawn from the shared map, so the city looks the same on every screen.
 import Phaser from 'phaser';
+import { layGroundSheets, type GroundSheet } from './groundSheets.js';
 import { ARRIVAL_UMBRELLA, CHUNK, CITY_BUILDINGS, CITY_MAP, ROAD_COLS, ROAD_ROWS, districtAt, doorBySeed, frontDoorBySeed, shopTradeOf, type CityBuilding, type DistrictId, type ShopTrade } from '@byzantine-council/shared/city';
 import { tileAt, type Box, type Vec2 } from '@byzantine-council/shared';
 import { P, drawBeachRock, drawPalm, drawPalmShadow, drawUmbrella, fan, prism } from '../beach/beachArt.js';
@@ -22,8 +23,7 @@ import {
 } from '../game/shorePaint.js';
 import { drawSalvageShed } from './scrapyardArt.js';
 import { drawStyled } from './buildingStyles.js';
-import { CITY_HALL, column, drawLandmark } from './landmarkStyles.js';
-import { drawHospital } from './streetArchitecture.js';
+import { CITY_HALL, drawLandmark } from './landmarkStyles.js';
 import { CITY_SAND, CITY_WET_SAND, SHALLOWS_BEACHES, citySandAt, isShallowsBeach, shallowsShoreDistance } from './cityBeach.js';
 import { dockFloorAt, dockGroundColor, paintDockGround } from './docksGround.js';
 import { drawGatehouse } from './gatehouseArt.js';
@@ -32,7 +32,6 @@ import { coastEdge, coastTileCorners, coastTileOutline, coastWater as isWater, t
 import { drawLighthouse } from './lighthouseArt.js';
 import { dockEdgeAt } from './quayArt.js';
 import { drawMarketStall } from './stallArt.js';
-import { HALL_PLINTH, drawVaultGate } from './vaultGateArt.js';
 import { drawDockWarehouse } from './warehouseArt.js';
 import {
   FERRY_LANDING,
@@ -98,7 +97,7 @@ export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: 
   // Generous margin round the chunk's own diamond so the +/-0.5 overlap ring never hits the bitmap edge.
   const pad = TILE_H + 8;
   const b = { x: inner.x - pad, y: inner.y - pad, w: inner.w + 2 * pad, h: inner.h + 2 * pad };
-  const scale = quality.current === 'low' ? 0.3 : 0.5;
+  const scale = quality.current === 'low' ? 0.3 : 0.75;
   if (scene.textures.exists(key)) return { key, x: b.x, y: b.y, scale };
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(b.w * scale);
@@ -127,7 +126,11 @@ export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, 
   ctx.beginPath();
   ctx.rect(c0 - 0.5, r0 - 0.5, size + 1, size + 1);
   ctx.clip();
-  if (sea !== null) seaUnderWater(ctx, sea, c0, r0, size);
+  if (sea !== null) {
+    seaUnderWater(ctx, sea, c0, r0, size);
+    // The ripples go down before the land, so banks and beaches cut them off cleanly.
+    layGroundSheets(ctx, c0 - 1, r0 - 1, size + 2, (c, r) => (seaUnder(c, r) ? 'water' : null));
+  }
   for (let r = r0 - 1; r <= r0 + size; r++) {
     for (let c = c0 - 1; c <= c0 + size; c++) if (((tipGroundAt(c, r) !== 'floor' && !dockFloorAt(c, r)) || isWater(at(c, r))) && !(plan && wavesAt(c, r))) paintTile(ctx, c, r, plan);
   }
@@ -146,6 +149,10 @@ export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, 
   paintHarborTimber(ctx, c0 - 1, r0 - 1, size + 2);
   paintBridgesPass(ctx, c0, r0, size);
   paintTipDetail(ctx, c0, r0, size);
+  if (!plan) {
+    layGroundSheets(ctx, c0 - 1, r0 - 1, size + 2, sheetAt);
+    layShallowsSand(ctx, c0 - 1, r0 - 1, size + 2);
+  }
   if (!plan && quality.current !== 'low') {
     ctx.save();
     ctx.beginPath();
@@ -155,6 +162,28 @@ export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, 
     ctx.restore();
   }
   ctx.restore();
+}
+
+// The Shallows' beaches follow their own curved shores, not the tiles.
+function layShallowsSand(ctx: Ctx, c0: number, r0: number, size: number): void {
+  const shores = new Path2D();
+  for (const beach of SHALLOWS_BEACHES) shores.addPath(outlinePath(beach.shore));
+  ctx.save();
+  ctx.clip(shores);
+  layGroundSheets(ctx, c0, r0, size, (c, r) => (sheetAt(c, r) === null ? 'sand' : null));
+  ctx.restore();
+}
+
+// What a tile is laid with; null for water, whose ripples lie under the land, and for the seafront's deck, whose boards follow its curve.
+function sheetAt(c: number, r: number): GroundSheet | null {
+  if (isSeafrontDeck(c, r) || (isShallowsBeach(c, r) && at(c, r) !== '=')) return null;
+  const t = surfaceAt(c, r);
+  if (isWater(t)) return null;
+  if (citySandAt(c, r, t)) return 'sand';
+  if (t === '=') return 'planks';
+  if (t === ':') return 'asphalt';
+  if (parkGround(t, c, r)) return 'turf';
+  return tipGroundAt(c, r) === 'floor' || t === 'd' || dockFloorAt(c, r) ? 'concrete' : 'paving';
 }
 
 // Shadows stop inside the ring of neighbouring tiles a chunk paints, where its ground is solid, so a shadow's cut
@@ -269,13 +298,16 @@ export function seaLayer(): HTMLCanvasElement {
   return canvas;
 }
 
+// True where the sea is painted, to be covered by whatever land curves over it.
+const seaUnder = (c: number, r: number): boolean => isWater(surfaceAt(c, r)) || seafrontColumn(c)?.deck === r || isShallowsBeach(c, r) || (c === 40 && r >= 90 && r <= 96);
+
 // The sea under the chunk's water tiles and its ring's, plus under curved Shallows edges so rounded corners stay crisp.
 function seaUnderWater(ctx: Ctx, sea: HTMLCanvasElement, c0: number, r0: number, size: number): void {
   ctx.save();
   ctx.beginPath();
   for (let r = r0 - 1; r <= r0 + size; r++) {
     for (let c = c0 - 1; c <= c0 + size; c++) {
-      if (isWater(surfaceAt(c, r)) || seafrontColumn(c)?.deck === r || isShallowsBeach(c, r) || (c === 40 && r >= 90 && r <= 96)) {
+      if (seaUnder(c, r)) {
         ctx.rect(c - 0.01, r - 0.01, 1.02, 1.02);
       }
     }
@@ -999,11 +1031,6 @@ export const buildingFront = (b: Box): number => b.c1 + 1 + b.r1 + 1;
 
 type Entrance = NonNullable<ReturnType<typeof doorBySeed>>;
 
-// How far under the Mint's roof line its columns stop: at the foot of the name on its frieze.
-const MINT_COLUMNS_UNDER = 74;
-// The mint's dome is drawn this many tiles wide for each unit of its radius.
-const DOME_TILES = 0.9 * Math.SQRT1_2;
-
 interface DoorStyle {
   readonly half: number;
   readonly height: number;
@@ -1150,52 +1177,6 @@ export function drawBuilding(g: G, b: CityBuilding): void {
   };
   if (drawLandmark({ g, b, r: { x0, y0, x1, y1 }, door })) return;
   switch (b.kind) {
-    case 'mintHall': {
-      // A stone hall with a colonnade, steps and a green copper dome.
-      const { inset, high } = HALL_PLINTH;
-      prism(g, x0, y0, x1, y1, 0, high, 0xc8bca8, 0xddd0bc);
-      prism(g, x0 + inset, y0 + inset, x1 - inset, y1 - inset, high, b.height - 60, 0xeadfcc);
-      // In 3D whatever is on one wall is put on the one opposite too, and there is only one gate, so the car view adds it.
-      if (solidOf(g) === null) drawVaultGate(g);
-      const cx = (x0 + x1) / 2;
-      drawFacadeDoor(g, b);
-      for (let x = x0 + 0.7; x < x1 - 0.5; x += 0.6) {
-        if (Math.abs(x - cx) > 0.83) column(g, x, y1 - 0.38, high, b.height - MINT_COLUMNS_UNDER, 0.08, 0xfff8ee);
-      }
-      const cy = (y0 + y1) / 2;
-      const rise = (t: number): number => b.height - 46 + 70 * Math.sin((t * Math.PI) / 2);
-      const reach = (t: number): number => Math.cos((t * Math.PI) / 2) * 1.8;
-      for (let i = 0; i <= 10; i++) {
-        const t = i / 10;
-        const copper = mix(0x4f8a78, 0x9fd6c0, t * 0.7);
-        const solid = solidOf(g);
-        if (solid !== null) {
-          if (i < 10) solid.drum(cx, cy, rise(t), rise(t + 0.1) - rise(t), reach(t) * DOME_TILES, reach(t + 0.1) * DOME_TILES, copper, null);
-          continue;
-        }
-        const at = P(cx, cy, rise(t));
-        g.fillStyle(copper, 1);
-        g.fillEllipse(at.x, at.y, reach(t) * TILE_W * 0.9, reach(t) * TILE_H * 0.9);
-      }
-      // The pediment stands in front of everything, with a low roof running back from it to the dome.
-      const gable = (y: number): ReturnType<typeof P>[] => [P(x0 + 0.4, y, b.height - 56), P(x1 - 0.4, y, b.height - 56), P(cx, y, b.height - 10)];
-      const slope = (x: number, color: number): void => {
-        fan(g, color, [P(x, y1 - 0.26, b.height - 56), P(cx, y1 - 0.26, b.height - 9), P(cx, y1 - 1.6, b.height - 9), P(x, y1 - 1.6, b.height - 56)]);
-      };
-      fan(g, shade(0xd9cbb6, 0.3), gable(y1 - 1.6));
-      slope(x0 + 0.3, lit(0xb9a58c, 0.1));
-      slope(x1 - 0.3, shade(0xb9a58c, 0.22));
-      fan(g, shade(0xd9cbb6, 0.1), gable(y1 - 0.3));
-      for (const [u, z0, v, z1] of [[x0 + 0.36, b.height - 56, cx, b.height - 8], [cx, b.height - 8, x1 - 0.36, b.height - 56]] as const) {
-        fan(g, 0xf3e9d8, [P(u, y1 - 0.28, z0), P(v, y1 - 0.28, z1), P(v, y1 - 0.28, z1 - 6), P(u, y1 - 0.28, z0 - 6)]);
-      }
-      fan(g, 0xf3e9d8, [P(x0 + 0.36, y1 - 0.28, b.height - 62), P(x1 - 0.36, y1 - 0.28, b.height - 62), P(x1 - 0.36, y1 - 0.28, b.height - 56), P(x0 + 0.36, y1 - 0.28, b.height - 56)]);
-      return;
-    }
-    case 'hospital':
-      drawHospital(g, b, { x0, y0, x1, y1 });
-      drawFacadeDoor(g, b);
-      return;
     case 'temple':
       drawTemple(g, x0, y0, x1, y1);
       return;

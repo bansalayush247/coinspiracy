@@ -22,7 +22,7 @@ async function main(): Promise<void> {
   let browser: Browser | undefined;
   try {
     web = await buildAndServe(3941);
-    browser = await chromium.launch({ executablePath: BRAVE, headless: true, chromiumSandbox: true, timeout: 30_000 });
+    browser = await chromium.launch({ executablePath: BRAVE, headless: true, chromiumSandbox: true, timeout: 30_000, args: ['--mute-audio', '--disable-speech-api'] });
     const context = await browser.newContext({ locale: 'en-US' });
     const page = await context.newPage();
     const errors: string[] = [];

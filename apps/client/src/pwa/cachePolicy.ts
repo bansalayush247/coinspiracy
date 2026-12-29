@@ -4,7 +4,7 @@ import type { SwConfig } from './swConfig.js';
 export const CACHE_PREFIX = 'bc-';
 // Bump when the cache layout changes, so a new worker never reads an old layout.
 const LAYOUT = 'v1';
-export const MAX_RUNTIME_ENTRIES = 128;
+export const MAX_RUNTIME_ENTRIES = 1024;
 export const NAVIGATION_TIMEOUT_MS = 4000;
 
 export function shellCacheName(version: string): string {
