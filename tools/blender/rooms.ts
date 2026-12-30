@@ -6,18 +6,15 @@ import type Phaser from 'phaser';
 import { BUILDING_DOORS, layoutFor, shopIn, type Furniture, type RoomKind, type RoomLayout } from '@byzantine-council/shared/city';
 import { drawPiece, drawRoomShell, roomBackdrop, type PieceState } from '../../apps/client/src/city/interiorArt.js';
 import { statesOf } from '../../apps/client/src/city/pieceStates.js';
-import { SolidPen, normalOf, type Patch, type Shape } from '../../apps/client/src/drive/solidPen.js';
+import { normalOf, type Shape } from '../../apps/client/src/drive/solidPen.js';
 import type { V3 } from '../../apps/client/src/drive/types.js';
-import { TALL } from '../../apps/client/src/game/iso.js';
 import { COLORS, lit } from '../../apps/client/src/game/palette.js';
-import { solidsOf } from './solids.js';
+import { RoundPen, solidsOf } from './solids.js';
 
 type G = Phaser.GameObjects.Graphics;
 // People are drawn by the game itself.
 const NOT_FURNITURE = new Set(['keeper', 'host']);
 
-// How many sides a round thing gets, so that its rim looks round up close.
-const ROUND_SIDES = 40;
 // Painted light fainter than this is left out: lamps and screens light the pictures themselves.
 const FAINT = 0.2;
 // Floors lose their thin painted grain too, as the wood they are laid in has its own.
@@ -29,28 +26,10 @@ const PANE_ALPHA = 0.5;
 const WALL_SHADE = 0.24;
 const EAST_SHADE = 0.38;
 
-// Hanging bells are drawn at rest, so the turn they swing by is always nothing, and round things get more sides.
-class RoomPen extends SolidPen {
+// Hanging bells are drawn at rest, so the turn they swing by is always nothing.
+class RoomPen extends RoundPen {
   rotateCanvas(): this {
     return this;
-  }
-
-  override drum(x: number, y: number, z0: number, height: number, foot: number, head: number, color: number, top: number | null): void {
-    const before = this.shapes.length;
-    super.drum(x, y, z0, height, foot, head, color, top);
-    const made = this.shapes.splice(before) as Patch[];
-    const lid = top !== null && head > 1e-4 ? made.pop() : undefined;
-    const at = (i: number, r: number, z: number): V3 => {
-      const a = (i / ROUND_SIDES) * Math.PI * 2;
-      return [x + Math.cos(a) * r, y + Math.sin(a) * r, z / TALL];
-    };
-    for (let i = 0; i < ROUND_SIDES; i++) {
-      const like = made[Math.floor((i / ROUND_SIDES) * made.length)];
-      if (like === undefined) continue;
-      const feet = [at(i, foot, z0), at(i + 1, foot, z0)];
-      this.shapes.push({ ...like, pts: head < 1e-4 ? [...feet, at(0, 0, z0 + height)] : [...feet, at(i + 1, head, z0 + height), at(i, head, z0 + height)] });
-    }
-    if (lid !== undefined) this.shapes.push({ ...lid, pts: Array.from({ length: ROUND_SIDES }, (_, i) => at(i, head, z0 + height)) });
   }
 }
 
@@ -89,6 +68,29 @@ const evened = (shapes: readonly Shape[]): Shape[] =>
 const without = (shapes: readonly Shape[], dark: number): Shape[] => shapes.filter((s) => s.color !== dark);
 const laid = (pen: RoomPen, dark: number, faint = FAINT): object[] => solidsOf(evened(floored(clean(without(pen.shapes, dark), faint))));
 
+interface Solid {
+  readonly kind: string;
+  readonly pts?: readonly V3[];
+}
+
+// How far off its wall a board must stand to need an end, and how far the things on a wall reach at most.
+const [PROUD, REACH] = [0.045, 0.5];
+// Sills and shelves are drawn face and top only; their near end is added, or one would look into them.
+function ended(solids: readonly Solid[]): Solid[] {
+  return solids.flatMap((s) => {
+    const pts = s.kind === 'face' && s.pts?.length === 4 ? s.pts : [];
+    for (const [off, along] of [[1, 0], [0, 1]] as const) {
+      const out = pts.map((p) => p[off] - 1);
+      if (out.length === 0 || Math.max(...out) - Math.min(...out) > 1e-3 || Math.min(...out) < PROUD || Math.max(...out) > REACH) continue;
+      const [end, low, high] = [Math.max(...pts.map((p) => p[along])), Math.min(...pts.map((p) => p[2])), Math.max(...pts.map((p) => p[2]))];
+      const at = (depth: number, z: number): V3 => (off === 1 ? [end, 1 + depth, z] : [1 + depth, end, z]);
+      const proud = out[0] ?? 0;
+      return [s, { ...s, pts: [at(proud, low), at(0, low), at(0, high), at(proud, high)] }];
+    }
+    return [s];
+  });
+}
+
 function shell(layout: RoomLayout, kind: RoomKind, seed: number): Record<'floor' | 'walls' | 'front', object[]> {
   const [floor, walls, front] = [new RoomPen(), new RoomPen(), new RoomPen()];
   const dark = roomBackdrop(layout, kind);
@@ -97,7 +99,7 @@ function shell(layout: RoomLayout, kind: RoomKind, seed: number): Record<'floor'
   floor.draw((g) => { drawRoomShell(g, spare(), spare(), layout, kind, seed); });
   walls.draw((g) => { drawRoomShell(spare(), g, spare(), layout, kind, seed); });
   front.draw((g) => { drawRoomShell(spare(), spare(), g, layout, kind, seed); });
-  return { floor: laid(floor, dark, GRAIN), walls: laid(walls, dark), front: solidsOf(clean(without(front.shapes, dark))) };
+  return { floor: laid(floor, dark, GRAIN), walls: ended(laid(walls, dark) as Solid[]), front: solidsOf(clean(without(front.shapes, dark))) };
 }
 
 const [folder, ...seeds] = process.argv.slice(2);

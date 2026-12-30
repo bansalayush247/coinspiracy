@@ -1,6 +1,6 @@
 // The timing of one wave on the beach: a quick run up the sand, then a slower slide back.
 
-/** Wave timing and reach, in seconds and tiles. */
+/** Wave timing and reach, in seconds and tiles, and the flecks of foam to each step along the shore. */
 export const SURF = {
   period: 6.4,
   uprush: 0.3,
@@ -8,6 +8,7 @@ export const SURF = {
   reachSwing: 0.2,
   sweep: 0.05,
   breakerFrom: 1.25,
+  flecks: 7,
   frameMs: 33,
 } as const;
 

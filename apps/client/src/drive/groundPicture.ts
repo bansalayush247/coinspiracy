@@ -2,20 +2,18 @@
 // flat things drawn on top of it, its kerbs, then every shadow. All measured in tiles, whatever the context's scale.
 import { CHUNK, CITY_WIDTH, tipPartAt } from '@byzantine-council/shared/city';
 import { drawStreetMarkings, paintCityGround, paintOverview, paintShadows, parkGround } from '../city/cityArt.js';
-import { CITY_SAND } from '../city/cityBeach.js';
 import { coastCorner, coastTileOutline } from '../city/cityCoast.js';
-import { inlandSandOpacity, seafrontColumn, seafrontRoadCurbRow } from '../city/citySeafront.js';
+import { inlandSandOpacity } from '../city/citySeafront.js';
 import { drawDecks } from '../city/deckArt.js';
-import { drawDockMarkings, drawDockPaint } from '../city/docksGround.js';
+import { drawDockMarkings, paintDocks } from '../city/docksGround.js';
 import { dockEdgeAt, drawQuays } from '../city/quayArt.js';
 import type { G } from '../city/scrapShapes.js';
-import { hex, rng, type Ctx } from '../game/groundPaint.js';
-import { paintBeachSandDetails } from '../game/shorePaint.js';
+import { hex, type Ctx } from '../game/groundPaint.js';
 import { isWet, levelAt, slopesAt, tileAt } from './groundLevels.js';
 import { PlanPen } from './planPen.js';
 
 // What the city view draws flat on one chunk's ground, in the order it lies on each other.
-const FLAT_LAYERS: readonly ((g: G, cx: number, cy: number) => unknown)[] = [drawStreetMarkings, drawDecks, drawQuays, drawDockMarkings, drawDockPaint];
+const FLAT_LAYERS: readonly ((g: G, cx: number, cy: number) => unknown)[] = [drawStreetMarkings, drawDecks, drawQuays, drawDockMarkings];
 // The flat layers of this many chunks are kept, enough for a car at the meeting of four.
 const CHUNKS_KEPT = 12;
 
@@ -91,28 +89,15 @@ function copings(ctx: Ctx, c0: number, r0: number, size: number): void {
   }
 }
 
-// Where a road ends at the beach its asphalt is painted on a little past the last kerb. From a car that shows, so sand
-// covers it as far as the beach's own.
-function roadEnds(ctx: Ctx, c0: number, r0: number, size: number): void {
-  for (let c = c0; c < c0 + size; c++) {
-    const [end, inner] = [seafrontRoadCurbRow(c), seafrontColumn(c)?.inner];
-    if (end === undefined || inner === undefined || end < r0 - 2 || end > r0 + size) continue;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(c - 0.015, end + 0.02);
-    ctx.lineTo(c + 1.015, end + 0.02);
-    for (const { x, y } of [...inner].reverse()) ctx.lineTo(x + (x - c - 0.5) * 0.03, Math.max(end + 0.02, y + 0.1));
-    ctx.clip();
-    ctx.fillStyle = hex(CITY_SAND);
-    ctx.fillRect(c - 0.1, end, 1.2, 3);
-    for (let r = end; r < end + 2; r++) paintBeachSandDetails(ctx, c, r, rng(c * 811 + r * 977));
-    ctx.restore();
-  }
-}
-
 /** Paints the city's ground from above, keeping the flat drawings of the chunks around the car. */
 export class GroundPainter {
   readonly #flat = new Map<number, PlanPen>();
+  readonly #shadows: boolean;
+
+  /** `shadows` says whether buildings' shadows are painted too, for a view that throws none of its own. */
+  constructor(shadows: boolean) {
+    this.#shadows = shadows;
+  }
 
   /** Paints `size` by `size` tiles from `c0`, `r0` and nothing beyond them, with the water left clear. */
   paint(ctx: Ctx, c0: number, r0: number, size: number): void {
@@ -121,7 +106,7 @@ export class GroundPainter {
     ctx.rect(c0, r0, size, size);
     ctx.clip();
     ctx.clearRect(c0, r0, size, size);
-    paintCityGround(ctx, c0, r0, size, true);
+    paintCityGround(ctx, c0, r0, size, 'plan');
     this.#details(ctx, c0, r0, size);
     ctx.restore();
   }
@@ -142,15 +127,15 @@ export class GroundPainter {
     const chunk = (tile: number): number => Math.max(0, Math.min(CITY_WIDTH / CHUNK - 1, Math.floor(tile / CHUNK)));
     for (let cy = chunk(r0 - 1); cy <= chunk(r0 + size); cy++) for (let cx = chunk(c0 - 1); cx <= chunk(c0 + size); cx++) this.#layers(cx, cy).paint(ctx, c0, r0, size);
     kerbs(ctx, c0 - 1, r0 - 1, size + 2, KERBSTONES);
-    roadEnds(ctx, c0, r0, size);
     copings(ctx, c0, r0, size);
-    paintShadows(ctx, c0, r0, size);
+    if (this.#shadows) paintShadows(ctx, c0, r0, size);
   }
 
   #layers(cx: number, cy: number): PlanPen {
     const key = cy * CITY_WIDTH + cx;
     const held = this.#flat.get(key) ?? new PlanPen((g) => {
       for (const draw of FLAT_LAYERS) draw(g, cx, cy);
+      paintDocks(g, cx, cy, this.#shadows);
     });
     // Put back last, so the one gone unused the longest comes first.
     this.#flat.delete(key);

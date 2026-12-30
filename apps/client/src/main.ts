@@ -410,7 +410,8 @@ class Controller {
     const noteBox = el('nature-note', HTMLParagraphElement);
     let noteTimer = 0;
     const showNote = (note: NatureNote): void => {
-      if (noted.has(note)) return;
+      // Shown once only, so one that comes up behind the ferry waits for another time.
+      if (this.#sailing || noted.has(note)) return;
       noted.add(note);
       const text = NATURE_NOTES[note];
       const colon = text.indexOf(':');
@@ -905,6 +906,7 @@ class Controller {
       this.scene.scene.stop(FERRY_SCENE_KEY);
       delete document.documentElement.dataset['ferry'];
       this.#sailing = false;
+      this.#city?.ashore();
     };
     const stranded = (): void => {
       if (!this.scene.scene.isSleeping() || this.#city?.active === true || this.#beach?.active === true || this.#islandId !== null) return;

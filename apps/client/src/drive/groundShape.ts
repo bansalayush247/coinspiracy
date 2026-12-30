@@ -1,13 +1,13 @@
 // The ground's shape for the view out of a car: level tiles with rounded quays, sloping sand, and a face wherever one side
 // of an edge stands higher than the other, such as a kerb, a quay wall, a bridge's side or the moor's rocky bank.
 import type { Vec2 } from '@byzantine-council/shared';
-import { CITY_MAP, tipPartAt } from '@byzantine-council/shared/city';
+import { CITY_MAP, dockDeckAt, tipPartAt } from '@byzantine-council/shared/city';
 import { coastCorner, coastCurve, coastTileCorners, coastTileOutline } from '../city/cityCoast.js';
 import { FERRY_LANDING } from '../city/citySeafront.js';
 import { rng } from '../game/groundPaint.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { SLOPE_CELLS, isDeck, isMole, isRoadBridge, isWet, levelAt, sandHeight, slopesAt } from './groundLevels.js';
-import { MeshWriter, packColor, type Layer } from './mesh.js';
+import { MeshWriter, alongWay, packColor, packHouse, packMaterial, packWall, packWay, type Layer, type MATERIALS } from './mesh.js';
 import { SEA_LEVEL, type MeshData } from './types.js';
 
 /** The vertex colour of a face that shows the ground's picture as it is. */
@@ -23,6 +23,8 @@ const BANK = 0.55;
 const STONE = { kerb: 0xcbc3b7, cope: 0xbdb5b0, wall: 0xa0989a, moss: 0x59624e, bridge: 0xb3a998, sand: 0xc9a674, earth: 0x8a6d4c, rock: 0x7d7b7c } as const;
 const TIMBER = { light: 0xa9744c, dark: 0x6f4730 } as const;
 const UNDER_DECK = 0x173447;
+// Weed grows on a quay up to this far over the water.
+const WEED = 0.13;
 
 type Side = 'n' | 'e' | 's' | 'w';
 const SIDES: readonly (readonly [side: Side, dc: number, dr: number])[] = [['n', 0, -1], ['e', 1, 0], ['s', 0, 1], ['w', -1, 0]];
@@ -48,6 +50,28 @@ export function edgeStops(x: number, y: number, vertical: boolean): readonly num
     if (at > 0 && at < 1) stops.add(at);
   }
   return [...stops].sort((a, b) => a - b);
+}
+
+/** Which way a stretch of a rounded wall faces, and how far its courses are moved along to take over from the one before. */
+interface Lies {
+  readonly way: number;
+  readonly moved: number;
+}
+
+// How the courses run round a bent line, stretch by stretch, from where they lie on the straight wall it starts at; null for a straight one.
+function coursesRound(line: readonly Vec2[]): readonly Lies[] | null {
+  const steps = line.slice(1).map((b, i) => ({ x: b.x - (line[i]?.x ?? 0), y: b.y - (line[i]?.y ?? 0) }));
+  const [first, last, start] = [steps[0], steps.at(-1), line[0]];
+  if (first === undefined || last === undefined || start === undefined || Math.abs(first.x * last.y - first.y * last.x) < 1e-6) return null;
+  let run = Math.abs(first.x) > Math.abs(first.y) ? -start.x : start.y;
+  return steps.map(({ x, y }, i) => {
+    const way = packWay(y, -x);
+    const [ax, ay] = alongWay(way);
+    const from = line[i] ?? start;
+    const moved = run - (from.x * ax + from.y * ay);
+    run += Math.hypot(x, y);
+    return { way, moved };
+  });
 }
 
 const heightAt = (c: number, r: number, x: number, y: number): number => (slopesAt(c, r) ? sandHeight(x, y) : levelAt(c, r) ?? SEA_LEVEL);
@@ -178,7 +202,7 @@ class Shaper {
   #kerb(a: Vec2, b: Vec2, za: number, zb: number, foot: number, n: Vec2, stone: number): void {
     const [face, low] = [facing(stone, n), dull(facing(stone, n), 0.36)];
     const lip = 0.014;
-    this.#quad([[a.x, a.y, za - lip], [b.x, b.y, zb - lip], [b.x, b.y, foot - FOOT], [a.x, a.y, foot - FOOT]], [face, face, low, low]);
+    this.#quad([[a.x, a.y, za - lip], [b.x, b.y, zb - lip], [b.x, b.y, foot - FOOT], [a.x, a.y, foot - FOOT]], [face, face, low, low], stone === STONE.kerb ? 'stone' : undefined, za);
     const worn = mix(stone, 0xffffff, 0.3);
     this.#quad([[a.x, a.y, za], [b.x, b.y, zb], [b.x, b.y, zb - lip], [a.x, a.y, za - lip]], [worn, worn, worn, worn]);
     if (stone !== STONE.kerb) return;
@@ -190,7 +214,7 @@ class Shaper {
     const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const [ux, uy] = [(b.x - a.x) / long, (b.y - a.y) / long];
     const [x, y] = [a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k];
-    this.#quad([[x, y, top], [x + ux * width, y + uy * width, top], [x + ux * width, y + uy * width, foot], [x, y, foot]], [color, color, color, color], 'fine', 0.003);
+    this.#quad([[x, y, top], [x + ux * width, y + uy * width, top], [x + ux * width, y + uy * width, foot], [x, y, foot]], [color, color, color, color], undefined, top, 'fine', 0.003);
   }
 
   // The face of a tile along the water's edge, built the way that kind of shore is.
@@ -198,6 +222,7 @@ class Shaper {
     const part = tipPartAt(c, r);
     const deck = isDeck(c, r) && !isMole(c, r);
     const seed = rng(c * 977 + r * 331 + Math.round(((line[0]?.x ?? 0) + (line[0]?.y ?? 0)) * 8));
+    const round = coursesRound(line);
     for (let i = 1; i < line.length; i++) {
       const [a, b] = [line[i - 1], line[i]];
       if (a === undefined || b === undefined) continue;
@@ -210,39 +235,27 @@ class Shaper {
       if (deck) this.#deckSide(a, b, za, n, isRoadBridge(c, r));
       else if (slopesAt(c, r)) this.#sandBank(a, b, za, zb, n);
       else if (part !== null && part !== 'gate') this.#bank(a, b, za, n, seed);
-      else this.#quay(a, b, za, n, seed);
+      else this.#quay(a, b, za, n, dockDeckAt(c, r) === 'mole' ? 'concrete' : 'ashlar', round?.[i - 1]);
     }
   }
 
-  // A quay: a light coping over three courses of stone, green where the tide leaves it wet.
-  #quay(a: Vec2, b: Vec2, top: number, n: Vec2, rand: () => number): void {
+  // A quay: a light coping over a wall of stone or concrete, green where the tide leaves it wet.
+  #quay(a: Vec2, b: Vec2, top: number, n: Vec2, made: 'ashlar' | 'concrete', lies?: Lies): void {
     const [cope, wall] = [facing(STONE.cope, n), facing(STONE.wall, n)];
-    const joint = dull(wall, 0.4);
-    this.#quad([[a.x, a.y, top - 0.06], [b.x, b.y, top - 0.06], [b.x, b.y, SEA_FLOOR], [a.x, a.y, SEA_FLOOR]], [joint, joint, dull(joint, 0.4), dull(joint, 0.4)]);
-    this.#quad([[a.x, a.y, top], [b.x, b.y, top], [b.x, b.y, top - 0.06], [a.x, a.y, top - 0.06]], [lit(cope, 0.24), lit(cope, 0.24), dull(cope, 0.1), dull(cope, 0.1)]);
-    const long = Math.hypot(b.x - a.x, b.y - a.y);
-    const stones = Math.max(1, Math.round(long / 0.34));
-    const course = (top - 0.07 - SEA_LEVEL) / 3;
-    for (let j = 0; j < 3; j++) {
-      const high = top - 0.07 - j * course;
-      const slip = j % 2 === 0 ? 0 : 0.5;
-      for (let i = -slip; i < stones; i++) {
-        const [k0, k1] = [Math.max(0, i / stones) + 0.008 / long, Math.min(1, (i + 1) / stones) - 0.008 / long];
-        if (k1 <= k0) continue;
-        const tint = rand() * 0.16 - 0.08;
-        const tone = mix(tint > 0 ? lit(wall, tint) : dull(wall, -tint), STONE.moss, j === 2 ? 0.55 : j === 1 ? 0.14 : 0);
-        const [p, q] = [k0, k1].map((k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k })) as [Vec2, Vec2];
-        const [light, dark] = [lit(tone, 0.08), dull(tone, 0.12)];
-        this.#quad([[p.x, p.y, high - 0.008], [q.x, q.y, high - 0.008], [q.x, q.y, high - course + 0.004], [p.x, p.y, high - course + 0.004]], [light, light, dark, dark], 'fine', 0.003);
-      }
-    }
+    const weed = mix(wall, STONE.moss, 0.75);
+    this.#quad([[a.x, a.y, top], [b.x, b.y, top], [b.x, b.y, top - 0.06], [a.x, a.y, top - 0.06]], [lit(cope, 0.24), lit(cope, 0.24), cope, cope], 'stone', top, 'solid', 0, lies);
+    const bands = [[top - 0.06, wall], [SEA_LEVEL + WEED, wall], [SEA_LEVEL + 0.02, weed], [SEA_FLOOR, dull(weed, 0.55)]] as const;
+    bands.slice(1).forEach(([low, under], i) => {
+      const [high, over] = bands[i] ?? bands[0];
+      this.#quad([[a.x, a.y, high], [b.x, b.y, high], [b.x, b.y, low], [a.x, a.y, low]], [over, over, under, under], made, top, 'solid', 0, lies);
+    });
   }
 
   // The edge of a deck: a beam under the boards of a pier, or a stone bridge's shallow arch from pier to pier.
   #deckSide(a: Vec2, b: Vec2, top: number, n: Vec2, road: boolean): void {
     if (!road) {
       const [light, dark] = [facing(TIMBER.light, n), facing(TIMBER.dark, n)];
-      this.#quad([[a.x, a.y, top], [b.x, b.y, top], [b.x, b.y, top - 0.03], [a.x, a.y, top - 0.03]], [lit(light, 0.12), lit(light, 0.12), light, light]);
+      this.#quad([[a.x, a.y, top], [b.x, b.y, top], [b.x, b.y, top - 0.03], [a.x, a.y, top - 0.03]], [lit(light, 0.12), lit(light, 0.12), light, light], 'planks', top);
       this.#quad([[a.x, a.y, top - 0.03], [b.x, b.y, top - 0.03], [b.x, b.y, top - 0.1], [a.x, a.y, top - 0.1]], [dark, dark, shade(dark, 0.35), shade(dark, 0.35)]);
       return;
     }
@@ -255,10 +268,10 @@ class Shaper {
       const [k0, k1] = [i / steps, (i + 1) / steps];
       const at = (k: number, z: number): readonly [number, number, number] => [a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, z];
       const [d0, d1] = [low(k0), low(k1)].map((z) => dull(stone, 0.1 + Math.min(0.4, -z * 1.2))) as [number, number];
-      this.#quad([at(k0, top - 0.035), at(k1, top - 0.035), at(k1, low(k1)), at(k0, low(k0))], [stone, stone, d1, d0]);
+      this.#quad([at(k0, top - 0.035), at(k1, top - 0.035), at(k1, low(k1)), at(k0, low(k0))], [stone, stone, d1, d0], 'ashlar', top);
     }
     const cope = lit(stone, 0.22);
-    this.#quad([[a.x, a.y, top], [b.x, b.y, top], [b.x, b.y, top - 0.035], [a.x, a.y, top - 0.035]], [cope, cope, stone, stone]);
+    this.#quad([[a.x, a.y, top], [b.x, b.y, top], [b.x, b.y, top - 0.035], [a.x, a.y, top - 0.035]], [cope, cope, stone, stone], 'stone', top);
   }
 
   // Where the sand ends at the river instead of running into it: a low bank, wet at its foot.
@@ -292,8 +305,13 @@ class Shaper {
     });
   }
 
-  #quad(pts: readonly (readonly [number, number, number])[], colors: readonly number[], layer: Layer = 'solid', toward = 0): void {
-    const ids = pts.map(([x, y, z], i) => this.out.vertex(x, y, z, 0, 0, toward, plain(colors[i] ?? 0), 0));
+  // A plain face, or one of some material whose wall reaches up to `top`.
+  #quad(pts: readonly (readonly [number, number, number])[], colors: readonly number[], made?: keyof typeof MATERIALS, top = 0, layer: Layer = 'solid', toward = 0, lies?: Lies): void {
+    const [[ax, ay], [bx, by]] = [pts[0] ?? [0, 0], pts[1] ?? [0, 0]];
+    const { way, moved } = lies ?? { way: packWall(ay - by, bx - ax), moved: 0 };
+    const traits = made === undefined ? 0 : packMaterial(made, 0, 0, way);
+    const at = made === undefined ? 0 : packHouse(0, moved);
+    const ids = pts.map(([x, y, z], i) => this.out.vertex(x, y, z, at, made === undefined ? 0 : top, toward, plain(colors[i] ?? 0), traits));
     this.out.triangle(ids[0] ?? 0, ids[1] ?? 0, ids[2] ?? 0, layer);
     this.out.triangle(ids[0] ?? 0, ids[2] ?? 0, ids[3] ?? 0, layer);
   }

@@ -33,6 +33,7 @@ export class StreetView {
   };
   #view: DriveView | null = null;
   #wanted = false;
+  #held = false;
   #shown: SeenFrom = null;
   #closing = 0;
   #last = 0;
@@ -66,6 +67,12 @@ export class StreetView {
     this.scene.onFrame = this.#frame;
     if (this.#view === null) void this.#load();
     else this.#fit();
+  }
+
+  /** Keeps the view closed, though it gets ready, while something else fills the screen, such as the ferry's crossing. */
+  set held(on: boolean) {
+    if (this.#held && !on) this.#since = performance.now();
+    this.#held = on;
   }
 
   /** The way somebody on foot looks while they are seen over their shoulder, in world radians; null otherwise. */
@@ -162,7 +169,8 @@ export class StreetView {
     }
     const heading = driving?.heading ?? this.#camera.heading;
     if (this.#shown === null) {
-      if (!view.prepare({ ...around, heading }) && now - this.#since < OPEN_WITHIN_MS) return;
+      const ready = view.prepare({ ...around, heading });
+      if (this.#held || (!ready && now - this.#since < OPEN_WITHIN_MS)) return;
       this.scene.hidden = true;
     }
     this.#show(driving === null ? 'foot' : 'car');

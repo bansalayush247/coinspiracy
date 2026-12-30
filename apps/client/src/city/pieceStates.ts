@@ -1,7 +1,7 @@
 // The states of furniture that are rendered as pictures of their own, besides how each piece stands when nobody is at it:
 // tools/blender/rooms.ts renders these, and a room shows whichever is nearest to what a deed asks for.
 import type { Piece } from '@byzantine-council/shared/city';
-import type { PieceState } from './interiorArt.js';
+import { VESSELS, type PieceState } from './interiorArt.js';
 
 /** A state with a picture, and the end of that picture's name. */
 export interface NamedState {
@@ -18,7 +18,8 @@ const glowing = (levels: readonly number[]): readonly NamedState[] => levels.map
 const STATES: Readonly<Partial<Record<Piece, readonly NamedState[]>>> = {
   wardrobe: ajar(),
   vaultDoor: [...[1, 2, 3, 4].map((i) => ({ name: `turn${String(i)}`, state: { open: 0, turn: (WHEEL * i) / 4 } })), ...ajar(WHEEL)],
-  kitchen: [{ name: 'cleared', state: { cleared: true } }],
+  // The hob while something off it is being cooked with.
+  kitchen: VESSELS.map((taken) => ({ name: `no-${taken}`, state: { taken } })),
   // Switched off, then one level of glow for each hue the screen flickers through.
   tv: glowing([0, 0.9, 0.98, 1.12, 1.26]),
   cabinet: glowing([0, 0.35, 0.65, 1]),
@@ -28,7 +29,7 @@ const STATES: Readonly<Partial<Record<Piece, readonly NamedState[]>>> = {
 /** The states of a kind of furniture that have pictures; none for one that is only ever seen at rest. */
 export const statesOf = (piece: Piece): readonly NamedState[] => STATES[piece] ?? [];
 
-const amounts = ({ open = 0, turn = 0, swing = 0, pull = 0, lit = 0, cleared = false, glow = 0 }: PieceState): readonly number[] => [open, turn / WHEEL, swing, pull, lit, cleared ? 1 : 0, glow];
+const amounts = ({ open = 0, turn = 0, swing = 0, pull = 0, lit = 0, taken, glow = 0 }: PieceState): readonly number[] => [open, turn / WHEEL, swing, pull, lit, ...VESSELS.map((v) => (v === taken ? 1 : 0)), glow];
 const apart = (a: PieceState, b: PieceState): number => {
   const other = amounts(b);
   return amounts(a).reduce((sum, v, i) => sum + Math.abs(v - (other[i] ?? 0)), 0);

@@ -1,27 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { WAKE, extendPath, wakeLength, wakePoints } from '../src/city/wakePath.js';
+import { WAKE, extendPath, wakeLength, wakeMarks } from '../src/city/wakePath.js';
 
-describe('wakePoints', () => {
-  it('starts at the stern and runs back to the end of the wake', () => {
-    const path = [{ x: 10, y: 5 }, { x: 0, y: 5 }];
-    const pts = wakePoints(path, 2);
-    expect(pts[0]?.x).toBeCloseTo(9, 6);
-    expect(pts[0]?.behind).toBeCloseTo(0, 6);
-    const last = pts.at(-1);
-    expect(last?.behind).toBeLessThanOrEqual(wakeLength(2) + 1e-9);
-    expect(last?.x).toBeCloseTo(9 - (last?.behind ?? 0), 6);
-    for (const p of pts) expect([p.dx, p.dy]).toEqual([-1, 0]);
+const GAP = 0.25;
+
+describe('wakeMarks', () => {
+  it('runs from the stern back to the end of the wake, evenly spaced', () => {
+    const marks = wakeMarks([{ x: 10, y: 5 }, { x: 0, y: 5 }], 2, GAP);
+    expect(marks.length).toBeGreaterThan(4);
+    for (const [i, m] of marks.entries()) {
+      expect(m.behind).toBeGreaterThanOrEqual(0);
+      expect(m.behind).toBeLessThanOrEqual(wakeLength(2));
+      expect(m.x).toBeCloseTo(9 - m.behind, 6);
+      expect([m.dx, m.dy]).toEqual([-1, 0]);
+      const before = marks[i - 1];
+      if (before !== undefined) expect(m.behind - before.behind).toBeCloseTo(GAP, 6);
+    }
   });
 
-  it('follows a turn in the path', () => {
-    const path = [{ x: 0, y: 0 }, { x: 0, y: -1.2 }, { x: -3, y: -1.2 }];
-    const pts = wakePoints(path, 1);
-    expect(pts.some((p) => p.dx === 0 && p.dy === -1)).toBe(true);
-    expect(pts.some((p) => p.dx === -1 && p.dy === 0)).toBe(true);
+  it('keeps every mark where it is while the ship sails on', () => {
+    const early = wakeMarks([{ x: 10, y: 5 }, { x: 0, y: 5 }], 2, GAP);
+    const later = wakeMarks([{ x: 10.6, y: 5 }, { x: 10, y: 5 }, { x: 0, y: 5 }], 2, GAP);
+    let shared = 0;
+    for (const m of early) {
+      const same = later.find((o) => o.id === m.id);
+      if (same === undefined) continue;
+      shared++;
+      expect(same.x).toBeCloseTo(m.x, 6);
+      expect(same.behind).toBeCloseTo(m.behind + 0.6, 6);
+    }
+    expect(shared).toBeGreaterThan(3);
+  });
+
+  it('reaches under the hull when asked to', () => {
+    const marks = wakeMarks([{ x: 10, y: 5 }, { x: 0, y: 5 }], 2, GAP, 0.5);
+    expect(marks[0]?.behind).toBeLessThan(0);
+    expect(marks[0]?.behind).toBeGreaterThanOrEqual(-0.5);
+  });
+
+  it('follows a turn in the path, marks in order all the way', () => {
+    const marks = wakeMarks([{ x: 0, y: 0 }, { x: 0, y: -1.2 }, { x: -3, y: -1.2 }], 1, GAP);
+    expect(marks.some((m) => m.dx === 0 && m.dy === -1)).toBe(true);
+    expect(marks.some((m) => m.dx === -1 && m.dy === 0)).toBe(true);
+    expect(marks.map((m) => m.behind)).toEqual(marks.map((m) => m.behind).sort((a, b) => a - b));
   });
 
   it('is empty until the ship has sailed past its own stern', () => {
-    expect(wakePoints([{ x: 0, y: 0 }, { x: 0.3, y: 0 }], 2)).toEqual([]);
+    expect(wakeMarks([{ x: 0, y: 0 }, { x: 0.3, y: 0 }], 2, GAP)).toEqual([]);
   });
 });
 

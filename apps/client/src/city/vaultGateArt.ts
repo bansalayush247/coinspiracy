@@ -4,7 +4,7 @@ import { MINT_HALL, VAULT_GATE } from '@byzantine-council/shared/city';
 import { ART_SCALE, TALL } from '../game/iso.js';
 import { P, fan, prism } from '../game/isoShapes.js';
 import { lit, mix, shade } from '../game/palette.js';
-import { solidOf } from '../game/solid.js';
+import { outOf, solidOf } from '../game/solid.js';
 import { toned, type G, type Pt, type V3 } from './scrapShapes.js';
 import { letters, lettersAspect } from './strokeFont.js';
 
@@ -112,7 +112,7 @@ export function vaultLanterns(): readonly { readonly x: number; readonly y: numb
 // A granite pier beside the door, in courses, with a lantern on it: the near one has the coin slot, the far one the keypad.
 function jamb(g: G, side: -1 | 1): void {
   const [u0, u1] = side > 0 ? [HALF.plate, HALF.jamb] : [-HALF.jamb, -HALF.plate];
-  jut(g, u0, u1, FOOT, LINTEL.from, OUT.jamb, STONE);
+  outOf('stone', () => { jut(g, u0, u1, FOOT, LINTEL.from, OUT.jamb, STONE); });
   const face = OUT.jamb + 0.004;
   for (let z = FOOT + 15; z < LINTEL.from - 4; z += 15) quad(g, dim(shade(STONE, 0.4)), u0, u1, z - 0.5, z + 0.5, face);
   quad(g, dim(lit(STONE, 0.3)), u0, u0 + 0.025, FOOT, LINTEL.from, face, 0.7);
@@ -145,7 +145,7 @@ function lantern(g: G, u: number, z: number): void {
 
 // The lintel with the gate's name on it in gold between two coins, under a cornice.
 function lintel(g: G): void {
-  jut(g, -HALF.lintel, HALF.lintel, LINTEL.from, LINTEL.to, OUT.lintel, STONE);
+  outOf('stone', () => { jut(g, -HALF.lintel, HALF.lintel, LINTEL.from, LINTEL.to, OUT.lintel, STONE); });
   quad(g, dim(shade(STONE, 0.35)), -HALF.lintel, HALF.lintel, LINTEL.from, LINTEL.from + 1.6, OUT.lintel + 0.004);
   const face = OUT.lintel + 0.006;
   const [z0, z1] = [LINTEL.from + 2.6, LINTEL.to - 1.4];
@@ -160,7 +160,7 @@ function lintel(g: G): void {
     coin(0.145, dim(GOLD));
     coin(0.095, 0xd79a3a);
   }
-  jut(g, -HALF.cornice, HALF.cornice, LINTEL.to, LINTEL.to + 4, OUT.cornice, lit(STONE, 0.16));
+  outOf('stone', () => { jut(g, -HALF.cornice, HALF.cornice, LINTEL.to, LINTEL.to + 4, OUT.cornice, lit(STONE, 0.16)); });
 }
 
 // Two steel knuckles the door turns on.
@@ -287,7 +287,7 @@ function apron(g: G): void {
   };
   top(WALL + OUT.jamb, EDGE - 0.02, 0.98, FOOT + 0.15, 0x7d828e);
   for (let y = -0.9; y < 0.92; y += 0.15) fan(g, 0xaab0ba, [P(WALL + 0.27, MID + y, FOOT + 0.2), P(WALL + 0.33, MID + y - 0.05, FOOT + 0.2), P(EDGE - 0.1, MID + y + 0.02, FOOT + 0.2), P(EDGE - 0.12, MID + y + 0.05, FOOT + 0.2)], 0.7);
-  prism(g, EDGE, MID - 0.8, EDGE + 0.19, MID + 0.8, 0, FOOT / 2, 0xc8bca8, 0xe6dac6);
+  outOf('stone', () => { prism(g, EDGE, MID - 0.8, EDGE + 0.19, MID + 0.8, 0, FOOT / 2, 0xc8bca8, 0xe6dac6); });
 }
 
 // A bronze plaque on the plinth under the hall's front that points round the corner, clear of the street lamp before it.

@@ -4,6 +4,7 @@ The shapes come from tools/blender/solids.ts, in tiles; one picture pixel is one
 """
 import math
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -21,6 +22,8 @@ RIGHT = Vector((1, 1, 0)).normalized()
 # Where the afternoon sun stands: west and a little south, so south walls glow, east walls lie in shade.
 SUN = Vector((-0.62, -0.60, 0.62)).normalized()
 LEAFY = 0.05
+# Faces that meet at less than this many degrees belong to one round surface.
+ROUND_ANGLE = 28
 
 
 class Made:
@@ -302,6 +305,25 @@ class Batch:
         return part
 
 
+def join_round(part):
+    """Joins a part's faces where they meet, so round things shade round and boxes keep their edges."""
+    mesh = part.data
+    order = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("vertex_index", order)
+    paint = np.empty(len(mesh.vertices) * 4, dtype=np.float32)
+    mesh.color_attributes["paint"].data.foreach_get("color", paint)
+    mesh.color_attributes.remove(mesh.color_attributes["paint"])
+    # Joined corners keep the colours of their own faces.
+    mesh.color_attributes.new("paint", "FLOAT_COLOR", "CORNER").data.foreach_set("color", paint.reshape(-1, 4)[order].ravel())
+    work = bmesh.new()
+    work.from_mesh(mesh)
+    bmesh.ops.remove_doubles(work, verts=work.verts, dist=2e-5)
+    work.to_mesh(mesh)
+    work.free()
+    mesh.shade_smooth()
+    mesh.set_sharp_from_angle(angle=math.radians(ROUND_ANGLE))
+
+
 def world(p):
     return (p[0], -p[1], p[2])
 
@@ -356,8 +378,8 @@ def foliage(batch, rng, at, size, color):
         batch.add([tuple(spot), tuple(spot + way * s + side * s * 0.5), tuple(spot + way * s * 2), tuple(spot + way * s - side * s * 0.5)], (*(c * tone for c in paint[:3]), 1.0))
 
 
-def raise_shapes(shapes, seed):
-    """Stands the shapes up and returns every corner, for framing."""
+def raise_shapes(shapes, seed, rounded=False):
+    """Stands the shapes up and returns every corner, for framing; `rounded` shades drums and the like as round."""
     rng = np.random.default_rng(seed)
     batches, corners = {}, []
 
@@ -383,6 +405,9 @@ def raise_shapes(shapes, seed):
             for i in range(8):
                 p, q = ring[i], ring[(i + 1) % 8]
                 batch("paint", False).add([tuple(a + p), tuple(a + q), tuple(b + q), tuple(b + p)], kit.linear(color))
+            if rounded:
+                batch("paint", False).add([tuple(a + p) for p in reversed(ring)], kit.linear(color))
+                batch("paint", False).add([tuple(b + p) for p in ring], kit.linear(color))
             corners += [tuple(a), tuple(b)]
         else:
             reach = max(math.hypot(*p) for p in shape["pts"])
@@ -397,7 +422,9 @@ def raise_shapes(shapes, seed):
             batch(made, False).add(pts, kit.linear(color))
             corners += pts
     for key, group in batches.items():
-        group.build(leaf_material() if key[0] == "leaf" else material(*key))
+        part = group.build(leaf_material() if key[0] == "leaf" else material(*key))
+        if rounded and key[0] != "leaf":
+            join_round(part)
     return np.asarray(corners)
 
 

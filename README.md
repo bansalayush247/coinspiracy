@@ -42,7 +42,7 @@ Milestones 1–7 are done and M8 has begun:
 | `apps/client` | Phaser 4 isometric client with a DOM menu and HUD, built with Vite |
 | `e2e/smoke.ts`, `e2e/offline.ts`, `e2e/beach.ts` | End-to-end tests in headless Brave: a full match, the offline app, Beach Town |
 | `apps/site` | Astro landing page and Codex |
-| `tools/blender/` | Scripts that build and render the game's pictures in Blender 5.3: menu, Chronicle, city, cars, rooms and islands |
+| `tools/blender/` | Scripts that build the game's pictures and 3D models in Blender 5.3: menu, Chronicle, city, cars, rooms, islands and the street view |
 | `deploy/` | nginx, systemd, env template and backups (see `docs/deploy.md`) |
 
 ## Commands
@@ -77,9 +77,21 @@ npx tsx --conditions=source --import ./tools/blender/noPhaser.ts tools/blender/e
 blender --background --factory-startup --python-exit-code 1 --python tools/blender/city.py -- /tmp/shapes apps/client/src/art/city 35
 ```
 
-Trees and lamps (`greens.py`), ground (`ground.py`), cars (`cars.py`), rooms (`rooms.ts`, then `rooms.py`) and explorer
-islands (`islands.ts`, then `islands.py`) each say at the top of the file how to run them. Only one Blender renders at a
-time; any others wait their turn.
+Trees, lamps and flower beds (`greens.py`), the leaves and bark the street view grows its trees from (`foliage.py`), the
+brick, stone, wood and ground it lays over walls, roofs and streets (`surfaces.py`), ground (`ground.py`), bridges
+(`bridges.py`), cars (`cars.py`), ships (`ships.py`), ferry piers (`docks.py`), foam and smoke (`foam.ts`, then
+`foam.py`), rooms (`rooms.ts`, then `rooms.py`), explorer islands (`islands.ts`, then `islands.py`) and Beach Town
+(`beach.py`) each say at the top of the file how to run them. Only one Blender renders at a time; any others wait their
+turn.
+
+The street view draws 3D models from `apps/client/src/art/sculpts`: people (`people.py`), what they wear and carry
+(`worn.py`), faces, hair, hats and glasses (`heads.py`), cars (`streetCars.py`), ships (`streetShips.py`) and lamps
+(`streetLamps.py`). They have no colours of their own; the game gives them theirs. Its clouds (`clouds.py`), and the rooms
+and people behind its windows (`townsfolk.ts`, then `behindGlass.py`), are pictures. Give names to make only a few:
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/heads.py -- hat-straw eyes-
+```
 
 ### Play locally
 

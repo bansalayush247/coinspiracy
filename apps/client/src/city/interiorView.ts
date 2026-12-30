@@ -9,11 +9,11 @@ import type { RoomSet } from '../deeds/roomActs.js';
 import type { Counter } from '../deeds/shopActs.js';
 import { drawClayLamp } from '../deeds/goods.js';
 import { burning } from '../deeds/homeActs.js';
-import type { Spot3 } from '../deeds/stage.js';
+import type { Cutout, Spot3 } from '../deeds/stage.js';
 import { NO_WEAR } from '../game/guardianArt.js';
 import { ART_SCALE, TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { TOPS, drawPiece, drawRoomShell, lookAtPiece, onPiece, pieceFront, pieceOutline, type PieceState } from './interiorArt.js';
-import { Pictured, movedPictures, piecePicture, shellPicture } from './roomPictures.js';
+import { Pictured, liftedPicture, liftedPictures, movedPictures, piecePicture, shellPicture, type Lifted } from './roomPictures.js';
 
 const SPOT_GOLD = 0xffd36b;
 
@@ -150,7 +150,7 @@ export class InteriorView implements RoomSet {
       const shown = pictured(g, layer);
       this.#pieces.set(f, shown);
       shown.show(piecePicture(seed, layout, f));
-      shown.prepare(movedPictures(seed, layout, f));
+      shown.prepare([...movedPictures(seed, layout, f), ...liftedPictures(seed, layout, f)]);
       if (flat) continue;
       const outline = pieceOutline(f, kind);
       if (outline !== null) this.#outlines.push({ f, shown, outline: outline.map((p) => ({ x: p.x + at.x, y: p.y + at.y })) });
@@ -283,6 +283,15 @@ export class InteriorView implements RoomSet {
     shown.g.clear();
     drawPiece(shown.g, f, this.layout, this.kind, this.seed, state);
     shown.show(piecePicture(this.seed, this.layout, f, state));
+  }
+
+  /** The picture of something taken up off a piece, and where it stands in the world's pixels; null until it has arrived. */
+  lifted(f: Furniture, what: Lifted): Cutout | null {
+    const shown = this.#pieces.get(f);
+    const picture = liftedPicture(this.seed, this.layout, f, what);
+    if (shown === undefined || picture === null || !shown.g.scene.textures.exists(picture.key)) return null;
+    const { x, y, w, h } = picture.place;
+    return { key: picture.key, x: shown.g.x + x, y: shown.g.y + y, w, h };
   }
 
   /** The counter people are served at here, with the places on it that things are put; null in a room without one. */

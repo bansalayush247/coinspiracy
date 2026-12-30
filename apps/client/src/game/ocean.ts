@@ -1,9 +1,22 @@
 import type Phaser from 'phaser';
 import { hex, rng } from './groundPaint.js';
+import { mapScreenBounds } from './iso.js';
 import { mix, shade, lit } from './palette.js';
+import { laySeaRipples } from './seaRipples.js';
 
-/** Continues the sea past the map with gentle diagonal wave swells so the boundary stays invisible. */
-export function addOcean(scene: Phaser.Scene, key: string, color: number): Phaser.GameObjects.TileSprite {
+const OCEAN_DEPTH = -20;
+// How far past the map a camera can see, in world pixels, on a wide screen zoomed all the way out.
+const OUT_TO_SEA = 7000;
+
+/**
+ * Continues the sea past the map with gentle diagonal wave swells so the boundary stays invisible. `rippled`
+ * is a map whose own sea wears the rendered ripples: they run on past its edges.
+ */
+export function addOcean(scene: Phaser.Scene, key: string, color: number, rippled?: { readonly width: number; readonly height: number }): Phaser.GameObjects.TileSprite {
+  if (rippled !== undefined) {
+    const { x, y, width, height } = mapScreenBounds(rippled.width, rippled.height);
+    laySeaRipples(scene, { x: x - OUT_TO_SEA, y: y - OUT_TO_SEA, w: width + OUT_TO_SEA * 2, h: height + OUT_TO_SEA * 2 }, OCEAN_DEPTH + 1);
+  }
   scene.cameras.main.setBackgroundColor(color);
   if (!scene.textures.exists(key)) {
     const size = 384;
@@ -37,9 +50,11 @@ export function addOcean(scene: Phaser.Scene, key: string, color: number): Phase
     }
     ctx.putImageData(img, 0, 0);
 
+    // Real ripples need no drawn ones between them.
+    const strokes = rippled === undefined ? 68 : 0;
     const rand = rng(671);
     ctx.lineCap = 'round';
-    for (let i = 0; i < 68; i++) {
+    for (let i = 0; i < strokes; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const width = 14 + rand() * 34;
@@ -66,7 +81,7 @@ export function addOcean(scene: Phaser.Scene, key: string, color: number): Phase
     }
     scene.textures.addCanvas(key, canvas);
   }
-  return scene.add.tileSprite(0, 0, 1, 1, key).setOrigin(0).setDepth(-20);
+  return scene.add.tileSprite(0, 0, 1, 1, key).setOrigin(0).setDepth(OCEAN_DEPTH);
 }
 
 export function fitOcean(ocean: Phaser.GameObjects.TileSprite, camera: Phaser.Cameras.Scene2D.Camera): void {

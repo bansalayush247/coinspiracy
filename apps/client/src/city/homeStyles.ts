@@ -36,8 +36,8 @@ export const STOREY = 34;
 // Half the width a front door and its frame take, in tiles.
 const DOORWAY = 0.46;
 
-// Whether something this wide on the ground floor of a front would cover the door or the plate beside it.
-const byDoor = ({ doorAt, plate }: Job, half: number, room = 0.62) => (u: number): boolean => Math.abs(u - doorAt) < room + half || (plate !== null && u + half > plate[0] - 0.06 && u - half < plate[1] + 0.06);
+/** Whether something this wide on the ground floor of a front would cover the door or the plate beside it. */
+export const byDoor = ({ doorAt, plate }: Job, half: number, room = 0.62) => (u: number): boolean => Math.abs(u - doorAt) < room + half || (plate !== null && u + half > plate[0] - 0.06 && u - half < plate[1] + 0.06);
 
 /** Windows on one floor of every wall, clear of the door on the ground. */
 export function floorOfWindows(job: Job, r: Rect, c: Coat, z: number, look: WindowLook, { every = 0.95, wide = 0.34, sill = 10, head = 27, sides = true }: { readonly every?: number; readonly wide?: number; readonly sill?: number; readonly head?: number; readonly sides?: boolean } = {}): void {

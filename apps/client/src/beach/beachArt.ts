@@ -1,31 +1,23 @@
-// Beach Town art: organic sandy coves, realistic coastal swash, luminous turquoise shallows,
-// weathered timber piers, lush arched palms, coastal granite boulders and canvas umbrellas.
+// What stands in Beach Town, drawn: its stalls, landmarks, hut, palms, rocks, umbrellas and torches, until their pictures
+// come (see beachPictures.ts), and the painted ground of maps that are all sand and sea.
 import Phaser from 'phaser';
 import { tileAt, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
-import { SHOPS, colorNumber, getItem, isBeachShop, type BeachShopId } from '@byzantine-council/shared/economy';
-import { FERRY_TUNING } from '@byzantine-council/shared/city';
-import { BEACH_LANDMARKS, BEACH_MAP, HOME_HUT, SHOP_BOOTHS } from '@byzantine-council/shared/hub';
-import { addBridgePropsForTile, paintBridgeDeck, paintBridgeWaterShadow } from '../game/bridgeArt.js';
-import { bridgeKindAt } from '../game/bridgeKind.js';
+import { colorNumber, getItem, type BeachShopId } from '@byzantine-council/shared/economy';
+import { BEACH_LANDMARKS, HOME_HUT } from '@byzantine-council/shared/hub';
 import { hex, jitter, paintCliffs, paintPlanks, rng, softPatch, type Ctx } from '../game/groundPaint.js';
 import { ART_SCALE, TILE_H, TILE_W, mapScreenBounds } from '../game/iso.js';
 import { P, fan, prism } from '../game/isoShapes.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
-import { NO_WEAR, type Wear } from '../game/guardianArt.js';
-import type { Swaying } from '../game/mapArt.js';
 import {
   BEACH_SAND,
   BEACH_WET_SAND,
   coastalCaustic,
   coastalWaterColor,
   paintBeachSandDetails,
-  paintCoastalSwash,
   paintCoastalWaterTile,
-  seabedRipple,
 } from '../game/shorePaint.js';
 
-export const BEACH_GROUND = 'beach-ground';
 const PAD_TOP = 40;
 const PAD_BOTTOM = 260;
 export { BEACH_SEA } from '../game/shorePaint.js';
@@ -46,14 +38,10 @@ export interface ShoreStyle {
   readonly key: string;
 }
 
-export function paintBeach(
-  scene: Phaser.Scene,
-  map: CitadelMap = BEACH_MAP,
-  style: ShoreStyle = BEACH_STYLE,
-): { key: string; x: number; y: number; scale: number } {
-  const margin = style === BEACH_STYLE ? 5 : 0;
-  const bounds = mapScreenBounds(map.width + margin * 2, map.height + margin * 2);
-  const y = -PAD_TOP - margin * TILE_H;
+/** Paints the ground of a map of sand and sea, and says where its picture goes. */
+export function paintBeach(scene: Phaser.Scene, map: CitadelMap, style: ShoreStyle): { key: string; x: number; y: number; scale: number } {
+  const bounds = mapScreenBounds(map.width, map.height);
+  const y = -PAD_TOP;
   const w = bounds.width;
   const h = bounds.height + PAD_TOP + PAD_BOTTOM;
   const scale = Math.min(quality.current === 'low' ? 0.5 : 1, 4096 / Math.max(w, h));
@@ -65,7 +53,7 @@ export function paintBeach(
   const ox = -bounds.x;
   const at = (c: number, r: number): string => tileAt(map, c, r);
   ctx.setTransform(scale, 0, 0, scale, ox * scale, -y * scale);
-  if (margin === 0) paintCliffs(ctx, map, at);
+  paintCliffs(ctx, map, at);
   ctx.setTransform(
     (TILE_W / 2) * scale,
     (TILE_H / 2) * scale,
@@ -74,9 +62,8 @@ export function paintBeach(
     ox * scale,
     -y * scale,
   );
-  if (margin > 0) paintBeachLagoon(ctx, map, margin);
-  else paintSandAndSea(ctx, map, at, style.deep, style.smooth === true, margin);
-  paintBeachShadows(ctx, map, at, style.heights, margin > 0);
+  paintSandAndSea(ctx, map, at, style.deep, style.smooth === true);
+  paintBeachShadows(ctx, map, at, style.heights);
   if (scene.textures.exists(style.key)) scene.textures.remove(style.key);
   scene.textures.addCanvas(style.key, canvas);
   return { key: style.key, x: bounds.x, y, scale };
@@ -203,141 +190,21 @@ function smoothLoop(raw: readonly Vec2[], at: (c: number, r: number) => string):
   return out;
 }
 
-// Smooth Beach Town lagoon: optical shallow-to-deep sea, organic curved beaches, lacy surf, and weathered piers.
-function paintBeachLagoon(ctx: Ctx, map: CitadelMap, margin: number): void {
-  const at = (c: number, r: number): string => beachTile(c, r);
-  // 1. Continuous sea colour field sampled once per tile over the map + margin, then drawn smoothly.
-  const seaCanvas = document.createElement('canvas');
-  seaCanvas.width = map.width + margin * 2;
-  seaCanvas.height = map.height + margin * 2;
-  const sctx = seaCanvas.getContext('2d');
-  if (sctx === null) throw new Error('no 2d canvas');
-  for (let j = 0; j < seaCanvas.height; j++) {
-    const y = j - margin + 0.5;
-    for (let i = 0; i < seaCanvas.width; i++) {
-      const x = i - margin + 0.5;
-      const d = beachDistance(x, y);
-      const ripple = seabedRipple(x, y);
-      const depth = Math.max(0, Math.min(1, (d - 0.15 + ripple * 0.45) / 5.2));
-      const shallow = Math.max(0, Math.min(1, 1 - (d - 0.1 + ripple * 0.35) / 3.4));
-      sctx.fillStyle = hex(coastalWaterColor(depth, shallow, coastalCaustic(x, y)));
-      sctx.fillRect(i, j, 1, 1);
-    }
-  }
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(seaCanvas, -margin, -margin, seaCanvas.width, seaCanvas.height);
-  ctx.restore();
-
-  // Wave swells & sun glints over open water.
-  for (let r = -margin; r < map.height + margin; r++) {
-    for (let c = -margin; c < map.width + margin; c++) {
-      if (at(c, r) !== '~') continue;
-      const shallow = Math.max(0, 1 - beachDistance(c + 0.5, r + 0.5) / 3.2);
-      paintCoastalWaterTile(ctx, c, r, rng(c * 811 + r * 977), shallow);
-    }
-  }
-
-  // 2. Organic curved beach islands clipped cleanly to smooth outlines.
-  const outlines = extractBeachOutlines(map, at);
-  ctx.save();
-  const beachMask = new Path2D();
-  for (const poly of outlines) {
-    const p0 = poly[0];
-    if (!p0) continue;
-    beachMask.moveTo(p0.x, p0.y);
-    for (const pt of poly.slice(1)) beachMask.lineTo(pt.x, pt.y);
-    beachMask.closePath();
-  }
-  ctx.clip(beachMask);
-  for (let r = 0; r < map.height; r++) {
-    for (let c = 0; c < map.width; c++) {
-      const t = at(c, r);
-      if (t === '~' || t === '#' || t === '=') continue;
-      const rand = rng(c * 811 + r * 977);
-      const base = t === ',' ? 0x99b86b : t === 'd' ? 0xd9c2a4 : BEACH_SAND;
-      ctx.fillStyle = hex(jitter(base, rand, 0.03));
-      ctx.fillRect(c - 0.02, r - 0.02, 1.04, 1.04);
-      if (t === 'd') {
-        ctx.strokeStyle = 'rgba(120,88,70,0.2)';
-        ctx.lineWidth = 0.018;
-        for (let i = 0; i < 3; i++) {
-          for (let j = 0; j < 3; j++) ctx.strokeRect(c + i / 3, r + j / 3, 1 / 3, 1 / 3);
-        }
-        continue;
-      }
-      if (t === ',') {
-        for (let i = 0; i < 20; i++) {
-          ctx.fillStyle = rand() > 0.5 ? 'rgba(65,105,48,0.26)' : 'rgba(215,235,170,0.22)';
-          ctx.fillRect(c + rand(), r + rand(), 0.015, 0.04);
-        }
-        continue;
-      }
-      paintBeachSandDetails(ctx, c, r, rand);
-    }
-  }
-  // Soft coastal grass patches around palms & gardens.
-  for (let r = 0; r < map.height; r++) {
-    for (let c = 0; c < map.width; c++) {
-      if (at(c, r) === 'T') softPatch(ctx, c + 0.5, r + 0.5, 1.25, 0x94b75c, 0.36);
-    }
-  }
-  ctx.restore();
-
-  // 3. Layered wet-sand swash, tide wrack, and lacy scalloped foam around each island.
-  const nearPier = (x: number, y: number): boolean => {
-    for (const dy of [-0.55, 0.55]) {
-      for (const dx of [-0.55, 0.55]) {
-        if (at(Math.floor(x + dx), Math.floor(y + dy)) === '=') return true;
-      }
-    }
-    return false;
-  };
-  for (const poly of outlines) {
-    paintCoastalSwash(ctx, poly, { closed: true, skipAt: nearPier });
-  }
-
-  // 4. Bridge water shadows and weathered timber piers on top of the shoreline.
-  for (let r = 0; r < map.height; r++) {
-    for (let c = 0; c < map.width; c++) {
-      if (at(c, r) === '=') paintBridgeWaterShadow(ctx, map, c, r);
-    }
-  }
-  for (let r = 0; r < map.height; r++) {
-    for (let c = 0; c < map.width; c++) {
-      if (at(c, r) === '=') {
-        paintBridgeDeck(
-          ctx,
-          map,
-          c,
-          r,
-          rng(c * 811 + r * 977),
-          'timber',
-          BEACH_SAND,
-          (t) => t === '.' || t === ',' || t === 'd',
-        );
-      }
-    }
-  }
-}
-
 function paintSandAndSea(
   ctx: Ctx,
   map: CitadelMap,
   at: (c: number, r: number) => string,
   deep: (c: number, r: number) => number,
   smooth: boolean,
-  margin: number,
 ): void {
-  for (let r = -margin; r < map.height + margin; r++) {
-    for (let c = -margin; c < map.width + margin; c++) {
+  for (let r = 0; r < map.height; r++) {
+    for (let c = 0; c < map.width; c++) {
       const t = at(c, r);
       if (t === '#') continue;
       const rand = rng(c * 811 + r * 977);
       if (t === '~') {
         const clamp = (v: number): number => Math.min(1, Math.max(0, v));
-        if (margin === 0 && smooth) {
+        if (smooth) {
           for (let j = 0; j < 4; j++) {
             for (let i = 0; i < 4; i++) {
               const sx = c + (i + 0.5) / 4;
@@ -347,7 +214,7 @@ function paintSandAndSea(
               ctx.fillRect(c + i / 4 - 0.01, r + j / 4 - 0.01, 0.27, 0.27);
             }
           }
-        } else if (margin === 0) {
+        } else {
           const d = clamp(deep(c, r));
           const g = ctx.createLinearGradient(c, r, c, r + 1);
           g.addColorStop(0, hex(coastalWaterColor(d, 1 - d)));
@@ -389,67 +256,29 @@ function paintSandAndSea(
     for (let r = 0; r < map.height; r++) {
       if (at(c, r) !== '~') continue;
       const shore = (x: number, y: number): boolean => !['~', '=', '#'].includes(at(x, y));
-      for (const [dc, dr] of [
-        [0, -1],
-        [0, 1],
-        [-1, 0],
-        [1, 0],
-      ] as const) {
-        if (!shore(c + dc, r + dr) || (margin === 0 && dr !== -1)) continue;
-        ctx.save();
-        ctx.translate(c + 0.5, r + 0.5);
-        ctx.rotate(Math.atan2(dc, -dr));
-        ctx.beginPath();
-        ctx.moveTo(-0.5, -0.4);
-        ctx.bezierCurveTo(-0.2, -0.28, 0.1, -0.52, 0.5, -0.4);
-        ctx.stroke();
-        ctx.restore();
-      }
+      if (!shore(c, r - 1)) continue;
+      ctx.save();
+      ctx.translate(c + 0.5, r + 0.5);
+      ctx.beginPath();
+      ctx.moveTo(-0.5, -0.4);
+      ctx.bezierCurveTo(-0.2, -0.28, 0.1, -0.52, 0.5, -0.4);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 }
-
-function beachTile(c: number, r: number): string {
-  const t = tileAt(BEACH_MAP, c, r);
-  return t === '#' ? '~' : t;
-}
-
-function beachDistance(x: number, y: number): number {
-  let best = 6;
-  const c0 = Math.floor(x);
-  const r0 = Math.floor(y);
-  for (let r = r0 - 5; r <= r0 + 5; r++) {
-    for (let c = c0 - 5; c <= c0 + 5; c++) {
-      const t = beachTile(c, r);
-      if (t === '~' || t === '=') continue;
-      const dx = Math.max(c - x, 0, x - (c + 1));
-      const dy = Math.max(r - y, 0, y - (r + 1));
-      best = Math.min(best, Math.hypot(dx, dy));
-    }
-  }
-  return best;
-}
-
-function beachDepth(c: number, r: number): number {
-  return Math.max(0, (beachDistance(c + 0.5, r + 0.5) - 0.5) / 3);
-}
-
-const BEACH_STYLE: ShoreStyle = { deep: beachDepth, heights: { H: 96, T: 130, U: 70, R: 26 }, key: BEACH_GROUND };
 
 function paintBeachShadows(
   ctx: Ctx,
   map: CitadelMap,
   at: (c: number, r: number) => string,
   heights: Readonly<Record<string, number>>,
-  skipLowProps = false,
 ): void {
   ctx.save();
   ctx.fillStyle = 'rgba(56,36,72,0.16)';
   for (let r = 0; r < map.height; r++) {
     for (let c = 0; c < map.width; c++) {
       const t = at(c, r);
-      // Rocks & umbrellas paint their own grounded cast shadows inside their prop graphics.
-      if (skipLowProps && (t === 'R' || t === 'U')) continue;
       const h = heights[t];
       if (h === undefined) continue;
       const len = (h / 64) * 0.7;
@@ -463,140 +292,8 @@ function paintBeachShadows(
   ctx.restore();
 }
 
-// Booths, palms, umbrellas and rocks, each its own Graphics so guardians sort between them.
-const KEEPER_HATS = ['hat:straw', '', 'hat:bucket', 'hat:cap', '', 'hat:straw', ''];
-
-/** A stall on the boardwalk: who keeps it, where they stand, and where things are put down on its counter. */
-export interface Stall {
-  readonly shop: BeachShopId;
-  readonly keeper: { readonly seat: number; readonly wear: Wear };
-  readonly at: Vec2;
-  /** The way out from behind the counter, round the stall's open side. */
-  readonly out: readonly Vec2[];
-  readonly keeperDepth: number;
-  readonly counter: Vec2 & { readonly z: number };
-  readonly depth: number;
-}
-
-export interface BeachProps {
-  readonly swaying: Swaying[];
-  readonly stalls: readonly Stall[];
-  // The pennants on the player's own hut, redrawn as their collection grows.
-  readonly hutDecor: Phaser.GameObjects.Graphics;
-}
-
-export function createBeachProps(
-  scene: Phaser.Scene,
-  layer: Phaser.GameObjects.Layer,
-  labels: Phaser.GameObjects.Layer,
-  map: CitadelMap = BEACH_MAP,
-): BeachProps {
-  const swaying: Swaying[] = [];
-  const stalls: Stall[] = [];
-  const add = (depthSum: number, draw: (g: G) => void): void => {
-    const g = new Phaser.GameObjects.Graphics(scene);
-    draw(g);
-    g.setDepth(depthSum * (TILE_H / 2));
-    layer.add(g);
-  };
-  SHOPS.flatMap((shop) => (isBeachShop(shop.id) ? [{ ...shop, id: shop.id }] : [])).forEach((shop, i) => {
-    const b = SHOP_BOOTHS[shop.id];
-    const color = colorNumber(shop.color);
-    add(b.col + b.row + 2, (g) => {
-      drawBoothBack(g, b.col, b.row, color);
-    });
-    // Behind the counter and under the awning, but in front of the stall's back wall; whoever is served stands before both.
-    stalls.push({
-      shop: shop.id,
-      keeper: { seat: i + 3, wear: { ...NO_WEAR, hat: KEEPER_HATS[i % KEEPER_HATS.length] ?? '' } },
-      at: { x: b.col + 0.58, y: b.row + 1.12 },
-      out: [{ x: b.col - 0.35, y: b.row + 1.15 }, { x: b.col - 0.35, y: b.row + 2.2 }],
-      keeperDepth: (b.col + b.row + 2.05) * (TILE_H / 2),
-      counter: { x: b.col + 1, y: b.row + 1.68, z: 40 },
-      depth: (b.col + b.row + 2.2) * (TILE_H / 2),
-    });
-    add(b.col + b.row + 2.2, (g) => {
-      drawBoothFront(g, b.col, b.row, color, shop.id);
-    });
-    const sign = P(b.col + 1, b.row + 2, 112);
-    labels.add(
-      scene.add
-        .text(sign.x, sign.y, shop.name, { fontFamily: 'Georgia, serif', fontSize: '22px', fontStyle: '700', color: '#fff6e6', stroke: '#5a3a30', strokeThickness: 5 })
-        .setOrigin(0.5, 1),
-    );
-  });
-  const { col: hc, row: hr } = HOME_HUT;
-  add(hc + hr + 3, (g) => {
-    drawHut(g, hc, hr);
-  });
-  const hutDecor = new Phaser.GameObjects.Graphics(scene).setDepth((hc + hr + 4) * (TILE_H / 2));
-  layer.add(hutDecor);
-  const hutSign = P(hc + 1, hr + 2, 128);
-  labels.add(
-    scene.add
-      .text(hutSign.x, hutSign.y, 'Your hut', { fontFamily: 'Georgia, serif', fontSize: '22px', fontStyle: '700', color: '#fff6e6', stroke: '#5a3a30', strokeThickness: 5 })
-      .setOrigin(0.5, 1),
-  );
-  for (const site of BEACH_LANDMARKS) {
-    add(site.col + site.row + site.width + site.depth, (g) => {
-      drawBeachLandmark(g, site);
-    });
-    const sign = P(site.col + site.width / 2, site.row + site.depth, site.id === 'tideglass' ? 174 : 102);
-    labels.add(
-      scene.add
-        .text(sign.x, sign.y, LANDMARK_NAMES[site.id], {
-          fontFamily: 'Georgia, serif',
-          fontSize: '22px',
-          fontStyle: '700',
-          color: '#fff6e6',
-          stroke: '#344e4a',
-          strokeThickness: 5,
-        })
-        .setOrigin(0.5, 1),
-    );
-  }
-  const beachFerry = FERRY_TUNING.stops.beach;
-  const skipFerrySide = (c: number, r: number, side: 'n' | 's' | 'w' | 'e'): boolean =>
-    c >= 12 && c <= 16 && r >= 18 && r <= 21 && (side === 'e' || (r === 21 && side === 's') || Math.hypot(c + 0.5 - beachFerry.at.x, r + 0.5 - beachFerry.at.y) < 1.8);
-
-  for (let r = 0; r < map.height; r++) {
-    for (let c = 0; c < map.width; c++) {
-      const t = tileAt(map, c, r);
-      if (t === 'T') {
-        const foot = P(c + 0.5, r + 0.5);
-        const g = new Phaser.GameObjects.Graphics(scene);
-        drawPalm(g, c * 13 + r * 7);
-        g.setPosition(foot.x, foot.y).setDepth((c + r + 1) * (TILE_H / 2));
-        layer.add(g);
-        swaying.push({ g, phase: (c * 0.7 + r) % 6.28, amount: 1.6 });
-      } else if (t === 'U') {
-        add(c + r + 1, (g) => {
-          drawUmbrella(g, c, r, (c + r) % 2 === 0 ? 0xff7f6a : 0x3fa7b5);
-        });
-      } else if (t === 'L') {
-        add(c + r + 1, (g) => {
-          drawTorch(g, c, r);
-        });
-      } else if (t === 'R') {
-        add(c + r + 1, (g) => {
-          drawBeachRock(g, c, r);
-        });
-      } else if (t === '=' && map === BEACH_MAP && bridgeKindAt(map, c, r) === 'timber') {
-        addBridgePropsForTile(scene, layer, map, c, r, skipFerrySide);
-      }
-    }
-  }
-  return { swaying, stalls, hutDecor };
-}
-
 type BeachLandmark = (typeof BEACH_LANDMARKS)[number];
-const LANDMARK_NAMES: Record<BeachLandmark['id'], string> = {
-  gardens: 'Palm Gardens',
-  promenade: 'East Promenade',
-  tideglass: 'Tideglass Point',
-};
-
-export function drawBeachLandmark(g: G, { id, col: c, row: r, width }: BeachLandmark): void {
+export function drawBeachLandmark(g: G, { id, col: c, row: r, width }: Pick<BeachLandmark, 'id' | 'width'> & { readonly col: number; readonly row: number }): void {
   const timber = 0xa77756;
   const cream = 0xf4dfbd;
   prism(g, c, r, c + width, r + 2, 0, 9, timber, 0xe2ba89);
@@ -689,7 +386,8 @@ export function drawHutDecor(g: G, owned: readonly string[]): void {
   });
 }
 
-export function drawTorch(g: G, c: number, r: number): void {
+/** A torch on a bamboo pole; its flame is left out where a live one burns in it. */
+export function drawTorch(g: G, c: number, r: number, flame = true): void {
   const foot = P(c + 0.5, r + 0.5);
   const top = P(c + 0.5, r + 0.5, 60);
   g.lineStyle(3 * ART_SCALE, 0x9a6a3e, 1);
@@ -701,6 +399,7 @@ export function drawTorch(g: G, c: number, r: number): void {
   }
   g.fillStyle(0x7a4e3e, 1);
   g.fillTriangle(top.x - 6 * ART_SCALE, top.y, top.x + 6 * ART_SCALE, top.y, top.x, top.y + 8 * ART_SCALE);
+  if (!flame) return;
   g.fillStyle(0xffa24a, 1);
   g.fillTriangle(top.x - 4 * ART_SCALE, top.y, top.x + 4 * ART_SCALE, top.y, top.x, top.y - 14 * ART_SCALE);
   g.fillStyle(0xffe08a, 1);
@@ -725,12 +424,14 @@ export function drawBoat(g: G, sail: number): void {
   g.fillRect(-10 * s, 11 * s, 20 * s, 2 * s);
 }
 
-function drawBoothBack(g: G, c: number, r: number, color: number): void {
+/** The floor and back wall of a drawn stall. */
+export function drawBoothBack(g: G, c: number, r: number, color: number): void {
   prism(g, c + 0.1, r + 0.1, c + 1.9, r + 1.9, 0, 10, 0xd9b48a, 0xe8c9a0);
   prism(g, c + 0.15, r + 0.15, c + 1.85, r + 0.35, 10, 70, mix(color, 0xffffff, 0.55));
 }
 
-function drawBoothFront(g: G, c: number, r: number, color: number, shop: BeachShopId): void {
+/** The counter, posts and awning of a drawn stall, which stand before its keeper. */
+export function drawBoothFront(g: G, c: number, r: number, color: number, shop: BeachShopId): void {
   const wood = 0xb8784e;
   prism(g, c + 0.2, r + 1.45, c + 1.8, r + 1.85, 10, 30, wood, 0xd69a68);
   for (const [x, y] of [

@@ -4,6 +4,8 @@ import type { Box } from '@byzantine-council/shared';
 import { P } from '../game/isoShapes.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, shade } from '../game/palette.js';
+import { outOf } from '../game/solid.js';
+import { inRound } from './facadeKit.js';
 import { TALL, at, drum, fill, rod, slab, toned, type G, type Pt, type V3 } from './scrapShapes.js';
 
 const S = ART_SCALE;
@@ -33,9 +35,12 @@ export function drawLighthouse(g: G, { c0, r0, c1, r1 }: Box): void {
     fill(g, toned(color, [Math.sin(mid), Math.cos(mid), 0]), [skin(turn0, z0, out), skin(turn1, z0, out), skin(turn1, z1, out), skin(turn0, z1, out)].map((p) => at(...p)));
   };
   fill(g, 0x24183c, [at(x - 0.2, y + 1.34), at(x + 0.9, y + 1.06), at(x + 4.4, y + 1.36), at(x + 4.4, y + 0.5), at(x + 1.1, y - 0.8)], 0.18);
-  drum(g, x, y, 0, 1.4, 0.16, shade(GRANITE, 0.08), GRANITE);
-  drum(g, x, y, 0.16, 1.2, 0.18, GRANITE, lit(GRANITE, 0.1));
-  for (let i = 0; i < 14; i++) {
+  const round = inRound(g);
+  outOf('stone', () => {
+    drum(g, x, y, 0, 1.4, 0.16, shade(GRANITE, 0.08), GRANITE);
+    drum(g, x, y, 0.16, 1.2, 0.18, GRANITE, lit(GRANITE, 0.1));
+  });
+  for (let i = 0; i < 14 && !round; i++) {
     const a = Math.PI * (0.02 + i / 14) - Math.PI / 4;
     for (const [r, z0, z1] of [[1.405, 0.01, 0.15], [1.205, 0.17, 0.33]] as const) {
       const [p, q] = [at(x + Math.cos(a) * r, y + Math.sin(a) * r, z0), at(x + Math.cos(a) * r, y + Math.sin(a) * r, z1)];
@@ -45,10 +50,10 @@ export function drawLighthouse(g: G, { c0, r0, c1, r1 }: Box): void {
   }
   for (let i = 0; i < bands; i++) {
     const [z0, z1] = [plinth + (shaft * i) / bands, plinth + (shaft * (i + 1)) / bands];
-    drum(g, x, y, z0, radiusAt(z0), z1 - z0, i % 2 === 0 ? WHITE : RED, i % 2 === 0 ? WHITE : RED, radiusAt(z1));
+    outOf('stucco', () => { drum(g, x, y, z0, radiusAt(z0), z1 - z0, i % 2 === 0 ? WHITE : RED, i % 2 === 0 ? WHITE : RED, radiusAt(z1)); });
   }
   // Courses of stone showing through the paint, and the odd streak of rust below the windows.
-  for (let i = 1; i < 22; i++) {
+  for (let i = 1; i < 22 && !round; i++) {
     const z = plinth + (shaft * i) / 22;
     g.lineStyle(0.6 * S, 0x5a4450, 0.13);
     g.beginPath();
@@ -66,7 +71,7 @@ export function drawLighthouse(g: G, { c0, r0, c1, r1 }: Box): void {
     patch(turn - 0.03, turn + 0.03, z - 0.34, z - 0.06, 0x9a5c3f, 0.012);
   }
   // The keeper's store, its lean-to roof running up to the tower.
-  slab(g, { at: [x + 0.98, y + 0.36, 0.16], size: [0.62, 0.84, 0.62] }, 0xece5d6, ({ side, quad }) => {
+  outOf('stucco', () => { slab(g, { at: [x + 0.98, y + 0.36, 0.16], size: [0.62, 0.84, 0.62] }, 0xece5d6, ({ side, quad }) => {
     if (side === 'east') {
       quad(0.14, 0, 0.5, 0.82, 0x3f6f86);
       quad(0.18, 0.04, 0.46, 0.78, 0x4d84a0);
@@ -74,18 +79,18 @@ export function drawLighthouse(g: G, { c0, r0, c1, r1 }: Box): void {
       quad(0.65, 0.44, 0.85, 0.7, 0xffd58a);
     }
     if (side === 'south') quad(0, 0, 1, 0.1, 0xb8ae9d);
-  });
-  fill(g, shade(RED, 0.16), [at(x + 0.62, y - 0.12, 1), at(x + 0.62, y + 0.84, 1), at(x + 1.36, y + 0.84, 0.74), at(x + 1.36, y - 0.12, 0.74)]);
+  }); });
+  outOf('seams', () => { fill(g, shade(RED, 0.16), [at(x + 0.62, y - 0.12, 1), at(x + 0.62, y + 0.84, 1), at(x + 1.36, y + 0.84, 0.74), at(x + 1.36, y - 0.12, 0.74)]); });
   fill(g, shade(RED, 0.42), [at(x + 0.62, y + 0.84, 1), at(x + 0.62, y + 0.84, 0.94), at(x + 1.36, y + 0.84, 0.68), at(x + 1.36, y + 0.84, 0.74)]);
   // The door faces the walk along the breakwater, up two steps.
-  for (const [out, z] of [[0.62, 0.08], [0.42, 0.2]] as const) slab(g, { at: [x, y + 0.98 + out / 2, 0], size: [0.66, out, z + 0.08] }, lit(GRANITE, 0.12));
+  outOf('stone', () => { for (const [out, z] of [[0.62, 0.08], [0.42, 0.2]] as const) slab(g, { at: [x, y + 0.98 + out / 2, 0], size: [0.66, out, z + 0.08] }, lit(GRANITE, 0.12)); });
   patch(-0.34, 0.34, plinth, plinth + 0.92, 0xd8cdb6, 0.02);
   patch(-0.26, 0.26, plinth, plinth + 0.82, 0x2f5f78, 0.03);
   for (const t of [-0.12, 0.02, 0.15]) patch(t - 0.01, t + 0.01, plinth + 0.04, plinth + 0.78, 0x214658, 0.035);
   patch(0.14, 0.19, plinth + 0.38, plinth + 0.44, 0xe8b84a, 0.04);
   const deck = plinth + shaft;
-  drum(g, x, y, deck - 0.22, head, 0.14, 0x8f877c, 0x8f877c, 0.82);
-  drum(g, x, y, deck - 0.08, 0.92, 0.1, 0x4a4f57, 0x676d76);
+  outOf('stone', () => { drum(g, x, y, deck - 0.22, head, 0.14, 0x8f877c, 0x8f877c, 0.82); });
+  outOf('steel', () => { drum(g, x, y, deck - 0.08, 0.92, 0.1, 0x4a4f57, 0x676d76); });
   // The far rail, the lantern, then the near rail over it.
   const rail = (from: number, to: number): void => {
     const posts = 8;
@@ -99,7 +104,7 @@ export function drawLighthouse(g: G, { c0, r0, c1, r1 }: Box): void {
     }
   };
   rail(Math.PI * 0.75, Math.PI * 1.75);
-  drum(g, x, y, deck + 0.02, 0.46, 0.2, 0xf1ece0);
+  outOf('steel', () => { drum(g, x, y, deck + 0.02, 0.46, 0.2, 0xf1ece0); });
   drum(g, x, y, deck + 0.22, 0.42, 0.54, 0xffe6a2, 0xfff2cc);
   const glow = at(x, y, LIGHTHOUSE.lamp);
   g.fillStyle(0xfff6d8, 0.95);
@@ -120,7 +125,7 @@ export function drawLighthouse(g: G, { c0, r0, c1, r1 }: Box): void {
     }
   }
   drum(g, x, y, deck + 0.76, 0.54, 0.06, 0x3f6f62, COPPER);
-  drum(g, x, y, deck + 0.82, 0.5, 0.2, COPPER, COPPER, 0.3);
+  outOf('seams', () => { drum(g, x, y, deck + 0.82, 0.5, 0.2, COPPER, COPPER, 0.3); });
   drum(g, x, y, deck + 1.02, 0.3, 0.12, lit(COPPER, 0.08), COPPER, 0.08);
   rod(g, [x, y, deck + 1.1], [x, y, deck + 1.52], 1.5, 0x3b4149);
   const ball = at(x, y, deck + 1.2);

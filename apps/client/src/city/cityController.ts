@@ -360,6 +360,11 @@ export class CityController {
     if (this.#room !== null) this.input.enabled = !this.#held && !this.#doings.busy && !shopPanel().isOpen && !this.scene.meDown;
   }
 
+  /** The ferry has landed, so the street may be seen. */
+  ashore(): void {
+    this.#streetView.held = false;
+  }
+
   /** How this guardian looks right now, for the ferry crossing; null when not in the city. */
   ferryLook(): FerryLook | null {
     const room = this.#room;
@@ -369,6 +374,7 @@ export class CityController {
 
   async enter(nickname: string, byFerry = false): Promise<void> {
     const room = await this.session.city(nickname, byFerry);
+    this.#streetView.held = byFerry;
     this.#room = room;
     this.scene.attach(room.sessionId, this.input, {
       get canSend() {

@@ -47,6 +47,7 @@ import {
 } from './islandObjectives.js';
 import { BUILDING_PIECE, dropIslandPictures, groundImage, pieceImage, propImage, withIslandPictures, type IslandPictures } from './islandPictures.js';
 import { IslandSea } from './islandSea.js';
+import { laySeaRipples } from '../game/seaRipples.js';
 import { findSparkle, islandFinds } from './findJournal.js';
 import { FIND_REACH, type IslandFind } from './islandFinds.js';
 
@@ -63,6 +64,8 @@ const BUILDING_DEPTH = 9.5;
 const SEA_BACK_DEPTH = -5;
 const MARKER_RING = 66;
 const MARKER_LIFT = 56;
+const RING_THROUGH = 0.62;
+const RIPPLES = { depth: -10.5, area: { x: -8000, y: -5000, w: 16_000, h: 12_000 } } as const;
 const INK = 0x2b1b3a;
 const DONE = 0x5fd3b0;
 
@@ -109,6 +112,7 @@ export class IslandScene extends Phaser.Scene {
   #objective: IslandObjective = ISLAND_OBJECTIVES.mint;
   #markers!: Phaser.GameObjects.Graphics;
   #arrows!: Phaser.GameObjects.Graphics;
+  #through = new Map<string, Phaser.GameObjects.Graphics>();
   #find!: Phaser.GameObjects.Graphics;
   #rank = 1;
   readonly #completed = new Set<string>();
@@ -149,6 +153,7 @@ export class IslandScene extends Phaser.Scene {
     const theme = ISLAND_THEMES[this.#island];
     this.cameras.main.setBackgroundColor(theme.sea);
     drawSeaGlow(this.add.graphics().setDepth(-11), theme);
+    laySeaRipples(this, RIPPLES.area, RIPPLES.depth);
     this.#sea = new IslandSea(this, this.#island, this.#reduced);
     drawShallows(this.add.graphics().setDepth(-9), theme);
     dropIslandPictures(this, this.#island);
@@ -165,6 +170,8 @@ export class IslandScene extends Phaser.Scene {
     this.#find = this.add.graphics().setDepth(15);
     this.#entities = this.add.layer().setDepth(20);
     this.#arrows = this.add.graphics().setDepth(40);
+    this.#through = new Map(this.#objective.points.filter((point) => point.through === true).map((point) => [point.id, this.add.graphics().setAlpha(RING_THROUGH).setDepth(isoDepth(point.x, point.y) - 0.1)]));
+    this.#entities.add([...this.#through.values()]);
     const drawn: { readonly g: Phaser.GameObjects.Graphics; readonly image: (pictures: IslandPictures) => Phaser.GameObjects.Image | null; readonly layer: Phaser.GameObjects.Layer | null }[] = [];
     for (const [i, prop] of islandProps(this.#island).entries()) {
       if (seaBehind(prop)) {
@@ -388,6 +395,7 @@ export class IslandScene extends Phaser.Scene {
   }
 
   // Every marker is a ring on the ground and an arrow above it, both inked so they read on grass, sand and stone alike.
+  // Where a table hides part of a ring, the ring is drawn again, faintly, over the table.
   #drawMarkers(time = 0): void {
     const g = this.#markers.clear();
     const arrows = this.#arrows.clear();
@@ -397,6 +405,7 @@ export class IslandScene extends Phaser.Scene {
     const bob = this.#reduced ? 0 : Math.sin(time / 240) * 4 * ART_SCALE;
     for (const point of this.#objective.points) {
       const at = p(point.x, point.y);
+      const through = this.#through.get(point.id)?.clear();
       const done = this.#completed.has(point.id);
       if (complete && !done) continue;
       const color = done ? DONE : accent;
@@ -407,6 +416,7 @@ export class IslandScene extends Phaser.Scene {
         g.lineStyle(width * ART_SCALE, shade, 1);
         g.strokeEllipse(at.x, at.y, half * 2, half, 64);
       }
+      through?.lineStyle(3.8 * ART_SCALE, color, 1).strokeEllipse(at.x, at.y, half * 2, half, 64);
       const tip = { x: at.x, y: at.y - (point.lift ?? MARKER_LIFT) * ART_SCALE + (done ? 0 : bob) };
       if (done) {
         arrows.fillStyle(INK, 1).fillCircle(tip.x, tip.y, 15 * ART_SCALE);

@@ -34,6 +34,27 @@ interface Bird {
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 const CENTER = { x: 15, y: 14 };
 
+// The light round a lamp and the pool it throws on the ground, in world pixels across.
+const LAMP_GLOW = 'lamp-glow';
+const GLOW_WIDE = 128 * ART_SCALE;
+const POOL_WIDE = 170 * ART_SCALE;
+
+// Light that fades away to nothing, so no edge of it shows on the ground.
+function makeLampGlow(scene: Phaser.Scene): void {
+  if (scene.textures.exists(LAMP_GLOW)) return;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx === null) return;
+  const light = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (let i = 0; i <= 10; i++) light.addColorStop(i / 10, `rgba(255,255,255,${String((1 - (i / 10) ** 2) ** 2.4)})`);
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, size, size);
+  scene.textures.addCanvas(LAMP_GLOW, canvas);
+}
+
 export class Atmosphere {
   readonly #scene: Phaser.Scene;
   readonly #fx: PhysicsFx;
@@ -136,8 +157,9 @@ export class Atmosphere {
   }
 
   #createClouds(): void {
-    // Far clouds below and around the floating island, drawn behind the ground.
-    for (let i = 0; i < (quality.current === 'high' ? 14 : 6); i++) {
+    // Far clouds below and around the floating island, drawn behind the ground; a town by the sea has water there instead.
+    const far = tileAt(this.#map, 0, 0) === '~' ? 0 : quality.current === 'high' ? 14 : 6;
+    for (let i = 0; i < far; i++) {
       const img = this.#scene.add
         .image(rand(-3000, 3000), rand(700, 2600), 'fx-cloud')
         .setScale(rand(2.2, 4.5))
@@ -160,6 +182,7 @@ export class Atmosphere {
   }
 
   #createLamps(): void {
+    makeLampGlow(this.#scene);
     // Lit windows on the citadel's buildings glow as the light goes.
     if (this.#map === CITADEL_MAP) {
       for (const w of windowLights()) {
@@ -171,15 +194,15 @@ export class Atmosphere {
         if (tileAt(this.#map, c, r) !== 'L') continue;
         const s = worldToScreen(c + 0.5, r + 0.5);
         const glow = this.#scene.add
-          .image(s.x, s.y - 60 * ART_SCALE, 'fx-dot')
-          .setScale(3.2 * ART_SCALE)
+          .image(s.x, s.y - 60 * ART_SCALE, LAMP_GLOW)
+          .setDisplaySize(GLOW_WIDE, GLOW_WIDE)
           .setTint(0xffc26a)
           .setAlpha(0.08)
           .setBlendMode(Phaser.BlendModes.ADD)
           .setDepth(isoDepth(c + 0.5, r + 0.5) + 30);
         this.#lamps.push(glow);
         // A pool of lamplight on the ground.
-        const pool = this.#scene.add.image(s.x, s.y, 'fx-shadow').setScale(1.1, 1.1).setTint(0xffb860).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.08).setDepth(0.6);
+        const pool = this.#scene.add.image(s.x, s.y, LAMP_GLOW).setDisplaySize(POOL_WIDE, POOL_WIDE / 2).setTint(0xffb860).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.08).setDepth(0.6);
         this.#lamps.push(pool);
       }
     }

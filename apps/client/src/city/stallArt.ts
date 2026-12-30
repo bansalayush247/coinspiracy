@@ -3,6 +3,7 @@
 import { rng } from '../game/groundPaint.js';
 import { lit, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
+import { outOf, solidOf } from '../game/solid.js';
 import { fishBox } from './coopArt.js';
 import { TALL, at, drum, fill, mound, rod, slab, type G } from './scrapShapes.js';
 
@@ -50,10 +51,10 @@ function along({ x0, x1 }: Spread, count: number, put: (x: number, i: number) =>
 
 // A shallow wooden crate, tipped toward the customers.
 function crate({ g, y, z, k }: Spread, x: number, wide: number): void {
-  slab(g, { at: [x, y, z + 0.05 * k], size: [wide, 0.5 * k, 0.11 * k], roll: -0.2 }, 0xc99a63, ({ side, quad }) => {
+  outOf('wood', () => { slab(g, { at: [x, y, z + 0.05 * k], size: [wide, 0.5 * k, 0.11 * k], roll: -0.2 }, 0xc99a63, ({ side, quad }) => {
     if (side === 'top') quad(0.05, 0.08, 0.95, 0.92, 0x6b4a30);
     else quad(0, 0.42, 1, 0.54, shade(0xc99a63, 0.35), 0.7);
-  });
+  }); });
 }
 
 // Each kind's colour and size.
@@ -204,8 +205,10 @@ export function drawMarketStall(g: G, { c0, r0, c1, r1 }: StallBox, seed: number
     fill(g, 0x24183c, [at(a, n, 0.004), at(e, n, 0.004), at(e, s, 0.004), at(a, s, 0.004)], alpha);
   }
   const post = (x: number, y: number, high: number): void => {
-    slab(g, { at: [x, y, 0], size: [0.07, 0.07, high] }, POST);
-    slab(g, { at: [x, y, 0], size: [0.14, 0.14, 0.06] }, shade(POST, 0.2));
+    outOf('planks', () => {
+      slab(g, { at: [x, y, 0], size: [0.07, 0.07, high] }, POST);
+      slab(g, { at: [x, y, 0], size: [0.14, 0.14, 0.06] }, shade(POST, 0.2));
+    });
   };
   for (const x of [x0 + 0.06, x1 - 0.06]) post(x, y0 + 0.06, AWNING.back - 0.03);
 
@@ -214,21 +217,22 @@ export function drawMarketStall(g: G, { c0, r0, c1, r1 }: StallBox, seed: number
   const deep = 0.62;
   slab(g, { at: [mid, y, 0], size: [wide - 0.4, deep - 0.08, 0.06 * k] }, shade(WOOD, 0.45));
   const boards = Math.round(wide * (quality.current === 'low' ? 3 : 6));
-  slab(g, { at: [mid, y, 0.06 * k], size: [wide - 0.34, deep, top - 0.12 * k] }, WOOD, ({ side, quad }) => {
+  const drawn = solidOf(g) === null;
+  outOf('planks', () => { slab(g, { at: [mid, y, 0.06 * k], size: [wide - 0.34, deep, top - 0.12 * k] }, WOOD, ({ side, quad }) => {
     if (side === 'top' || side === 'under') return;
     const long = side === 'south' || side === 'north';
     const count = long ? boards : 3;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count && drawn; i++) {
       const tint = ((i * 7) % 5) / 5;
       quad(i / count, 0, (i + 1) / count, 1, tint > 0.5 ? lit(WOOD, tint * 0.14) : shade(WOOD, 0.1 - tint * 0.14));
       if (i > 0) quad(i / count - (long ? 0.0016 : 0.01), 0, i / count + (long ? 0.0016 : 0.01), 1, shade(WOOD, 0.42), 0.8);
     }
     quad(0, 0.56, 1, 0.84, trade.band);
     for (const v of [0.56, 0.8]) quad(0, v, 1, v + 0.04, lit(trade.band, 0.35));
-  });
-  slab(g, { at: [mid, y, top - 0.06 * k], size: [wide - 0.22, deep + 0.12, 0.06 * k] }, 0xd69a68, ({ side, quad }) => {
-    if (side === 'top') for (const v of [0.34, 0.67]) quad(0, v - 0.008, 1, v + 0.008, shade(0xd69a68, 0.3), 0.7);
-  });
+  }); });
+  outOf('wood', () => { slab(g, { at: [mid, y, top - 0.06 * k], size: [wide - 0.22, deep + 0.12, 0.06 * k] }, 0xd69a68, ({ side, quad }) => {
+    if (side === 'top' && drawn) for (const v of [0.34, 0.67]) quad(0, v - 0.008, 1, v + 0.008, shade(0xd69a68, 0.3), 0.7);
+  }); });
   trade.lay({ g, x0: x0 + 0.24, x1: x1 - 0.24, y, z: top, k, rand });
 
   for (const x of [x0 + 0.06, x1 - 0.06]) post(x, y1 - 0.06, AWNING.front + 0.02);

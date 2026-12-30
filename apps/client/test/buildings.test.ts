@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { CITY_BUILDINGS, ELECTRONICS_STORE, SHOP_TRADES, frontDoorBySeed, type CityBuilding } from '@byzantine-council/shared/city';
 import { styleOf } from '../src/city/buildingStyles.js';
@@ -5,8 +7,8 @@ import { drawBuilding } from '../src/city/cityArt.js';
 import { hasLandmarkStyle, landmarkTop } from '../src/city/landmarkStyles.js';
 import { planFor } from '../src/city/signArt.js';
 import { glimpseOf, ROOM_GLIMPSES, TRADE_GLIMPSES } from '../src/city/windowGlimpses.js';
-import { MeshWriter, MATERIALS, packMaterial } from '../src/drive/mesh.js';
-import { ROOM_LOOKS, SHEETED, paintSheets, sheetLayer, type SheetPen } from '../src/drive/roomSheets.js';
+import { MeshWriter, MATERIALS, packMaterial, packWall } from '../src/drive/mesh.js';
+import { HOMES, PEOPLE, ROOM_LOOKS, ROOM_PICTURES, SHEET, roomPlan, sheetLayer } from '../src/drive/roomSheets.js';
 import { buildSolid, solidSteps } from '../src/drive/solidBuild.js';
 import { SolidPen, type Shape } from '../src/drive/solidPen.js';
 import { GLIMPSES, type Finish, type Glimpse, type Material } from '../src/game/solid.js';
@@ -214,19 +216,11 @@ describe('walls made of something', () => {
 const glassOf = (b: CityBuilding): readonly Finish[] => shapesOf(b).flatMap((s) => (s.kind !== 'rod' && (s.finish?.made === 'room' || s.finish?.made === 'shop') ? [s.finish] : []));
 const glimpseIn = (f: Finish): Glimpse => f.glimpse ?? (f.made === 'shop' ? 'goods' : 'home');
 
-class RecordingPen implements SheetPen {
-  readonly drawn: string[] = [];
-  constructor(readonly high: number) {}
-  box(...args: unknown[]): void { this.drawn.push(JSON.stringify(['box', args])); }
-  shape(...args: unknown[]): void { this.drawn.push(JSON.stringify(['shape', args])); }
-  oval(...args: unknown[]): void { this.drawn.push(JSON.stringify(['oval', args])); }
-  line(...args: unknown[]): void { this.drawn.push(JSON.stringify(['line', args])); }
-}
-
-const sheetsOf = (glimpse: (typeof SHEETED)[number]): { readonly back: string; readonly middle: string } => {
-  const [back, middle] = [new RecordingPen(1), new RecordingPen(1)];
-  paintSheets(glimpse, back, middle);
-  return { back: back.drawn.join('\n'), middle: middle.drawn.join('\n') };
+// A WebP picture's width and height, as its header tells them when it has clear parts.
+const sizeOf = (name: string): readonly [number, number] => {
+  const file = readFileSync(join(import.meta.dirname, `../src/art/glimpses/${name}.webp`));
+  expect(file.toString('latin1', 8, 16), name).toBe('WEBPVP8X');
+  return [file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1];
 };
 
 describe('what the windows show', () => {
@@ -266,15 +260,27 @@ describe('what the windows show', () => {
     for (const b of CITY_BUILDINGS) for (const f of glassOf(b)) expect(f.made, `${name(b)} ${glimpseIn(f)}`).toBe(ROOM_LOOKS[glimpseIn(f)].glass);
   });
 
-  it('never lets two kinds share a sheet or paint the same one', () => {
+  it('never lets two kinds share a sheet, and keeps the people apart from them all', () => {
     expect(GLIMPSES[0]).toBe('home');
-    expect(SHEETED.map(sheetLayer)).toEqual(SHEETED.map((_, i) => i * 2));
-    const sheets = SHEETED.map(sheetsOf);
-    expect(new Set(sheets.map((s) => s.back)).size).toBe(SHEETED.length);
-    const middles = sheets.filter((s) => s.middle !== '').map((s) => s.middle);
-    expect(new Set(middles).size).toBe(middles.length);
-    for (const [i, glimpse] of SHEETED.entries()) expect(sheets[i]?.middle !== '', glimpse).toBe(ROOM_LOOKS[glimpse].middle > 0);
-    expect(sheetsOf('arcade')).toEqual(sheetsOf('arcade'));
+    const taken = GLIMPSES.flatMap((g) => Array.from({ length: g === 'home' ? HOMES * 2 : 2 }, (_, i) => sheetLayer(g) + i));
+    expect(taken).toEqual(Array.from({ length: PEOPLE.layer }, (_, i) => i));
+    expect(roomPlan(false).layers).toBe(PEOPLE.layer + PEOPLE.sheets);
+    expect(PEOPLE.across * PEOPLE.wide).toBe(SHEET.tiles);
+    for (const look of Object.values(ROOM_LOOKS)) expect(look.middle).toBeGreaterThan(0);
+  });
+
+  it('has a picture with two sheets for every kind of room, and one of the people', () => {
+    for (const name of [...ROOM_PICTURES, PEOPLE.picture]) expect(sizeOf(name), name).toEqual([SHEET.width, SHEET.height * 2]);
+  });
+
+  it('shows each room in its own colour until its picture has come', () => {
+    const { layers, standIn } = roomPlan(false);
+    for (const glimpse of GLIMPSES) {
+      const { walls } = ROOM_LOOKS[glimpse];
+      expect([...standIn(sheetLayer(glimpse)).subarray(0, 3)], glimpse).toEqual([walls >> 16, (walls >> 8) & 255, walls & 255]);
+    }
+    // Nothing gives light or stands in the way before that.
+    for (let layer = 0; layer < layers; layer++) expect(standIn(layer)[3]).toBeLessThan(10);
   });
 
   it('tells the shader which room is behind the glass, and keeps that glass still in the wind', () => {
@@ -289,7 +295,7 @@ describe('what the windows show', () => {
     for (const glimpse of GLIMPSES) expect(kind(traitsOf({ made: 'shop', glimpse })), glimpse).toBe(GLIMPSES.indexOf(glimpse));
     expect(kind(traitsOf({ made: 'room' }))).toBe(GLIMPSES.indexOf('home'));
     expect(kind(traitsOf({ made: 'shop' }))).toBe(GLIMPSES.indexOf('goods'));
-    expect(kind(traitsOf({ made: 'brick' }))).toBe(0);
+    expect(kind(traitsOf({ made: 'brick' }))).toBe(packWall(0, 1));
     expect(GLIMPSES.length).toBeLessThan(256);
   });
 });

@@ -19,7 +19,7 @@ import { Flock, type Gull, type Perch } from './gulls.js';
 import { lampOnScreen, lighthouseGallery } from './lighthouseArt.js';
 import { quayFixtures } from './quayArt.js';
 import { TALL, at, drum, rod, slab, type G, type V3 } from './scrapShapes.js';
-import { drawShip } from './shipArt.js';
+import { makeShip } from './shipPictures.js';
 import { CRANE_LEGS, SHIP, craneLamp, drawCraneBox, drawCraneLeg, drawCraneTop, drawCraneTrolley, mooringLine } from './terminalArt.js';
 
 type DepthOf = (x: number, y: number) => number;
@@ -39,12 +39,11 @@ const STEP = TILE_H / 2;
 /** How much larger than the ships out at sea the co-op's boats are drawn. */
 export const BOAT_SCALE = 1.44;
 /** Each of Nell's boats by its place along the jetties: which way round its paint and gear come out. */
-const BOAT_LOOKS = [3, 9, 14, 6, 1, 12] as const;
+export const BOAT_LOOKS = [26, 9, 14, 6, 1, 12] as const;
 
-/** Draws one of the co-op's boats around its own middle, for a graphics object scaled by `BOAT_SCALE`, with her name on her bow. */
-export function drawMooredBoat(g: G, which: number, heading: Mooring['heading']): void {
-  drawShip(g, 'fishing', heading, BOAT_LOOKS[which] ?? which, false, boatName(which));
-}
+// Moors one of the co-op’s boats, with her name on her bow, about her own middle.
+const makeMooredBoat = (scene: Phaser.Scene, which: number, heading: Mooring['heading']): Phaser.GameObjects.Container =>
+  makeShip(scene, 'fishing', BOAT_LOOKS[which] ?? which, heading, 'far', boatName(which)).g.setScale(BOAT_SCALE);
 
 const boatName = (which: number): string => (BOATS[which]?.label ?? '').toUpperCase();
 
@@ -78,7 +77,7 @@ interface Bird {
 }
 
 interface Floater {
-  readonly g: G;
+  readonly g: G | Phaser.GameObjects.Container;
   readonly x: number;
   readonly y: number;
   readonly phase: number;
@@ -144,7 +143,9 @@ export class DockLife {
   readonly #boxes: readonly [G, G];
   readonly #forklift: G;
   readonly #pallet: G;
-  readonly #boats: readonly Floater[];
+  readonly #buoys: readonly Floater[];
+  // Moored once the docks first come near, so their pictures are not asked for before.
+  #boats: readonly Floater[] = [];
   readonly #haze: G;
   readonly #lamps: G;
   readonly #all: readonly G[];
@@ -155,8 +156,8 @@ export class DockLife {
   #liftLook = '';
 
   constructor(
-    scene: Phaser.Scene,
-    layer: Phaser.GameObjects.Layer,
+    private readonly scene: Phaser.Scene,
+    private readonly layer: Phaser.GameObjects.Layer,
     private readonly depthOf: DepthOf,
     private readonly reduced: boolean,
     private readonly night: boolean,
@@ -184,18 +185,11 @@ export class DockLife {
     this.#boxes = [add(0), add(0)];
     this.#forklift = add(0);
     this.#pallet = add(0);
-    this.#boats = [
-      ...MOORINGS.map(({ x, y, heading }, i) => {
-        const g = add(depthOf(x, y)).setScale(BOAT_SCALE);
-        drawMooredBoat(g, i, heading);
-        return { g, x, y, phase: i * 1.4, sway: 1.1 };
-      }),
-      ...AFLOAT.map(({ x, y, big }, i) => {
-        const g = add(depthOf(x, y));
-        drawAfloat(g, i);
-        return { g, x, y, phase: i * 2.3 + 1, sway: big ? 1.8 : 1.2 };
-      }),
-    ];
+    this.#buoys = AFLOAT.map(({ x, y, big }, i) => {
+      const g = add(depthOf(x, y));
+      drawAfloat(g, i);
+      return { g, x, y, phase: i * 2.3 + 1, sway: big ? 1.8 : 1.2 };
+    });
     // The boats' lines lie still on the water's edge; the boats ride up and down against them.
     const lines = add(-1.1);
     for (const mooring of MOORINGS) drawMooringLines(lines, mooring, JETTIES);
@@ -215,8 +209,10 @@ export class DockLife {
     if (near !== this.#shown) {
       this.#shown = near;
       for (const g of this.#all) g.setVisible(near);
+      for (const { g } of this.#boats) g.setVisible(near);
     }
     if (!near) return;
+    if (this.#boats.length === 0) this.#boats = this.#moor();
     const seconds = this.reduced ? 8 : time / 1000;
     const scared = this.reduced ? 0 : this.#flock.update(Math.min(delta, 50) / 1000, people);
     if (scared > 0 && time > this.#callAt) {
@@ -227,7 +223,7 @@ export class DockLife {
     const still = this.night || this.reduced;
     this.#workCrane(still ? 0 : seconds);
     this.#driveForklift(still ? 0 : seconds);
-    for (const { g, x, y, phase, sway } of this.#boats) {
+    for (const { g, x, y, phase, sway } of [...this.#boats, ...this.#buoys]) {
       const p = P(x, y);
       const bob = this.reduced ? 0 : Math.sin(seconds * 1.5 + phase) * sway * S;
       g.setPosition(p.x, p.y + bob).setAngle(this.reduced ? 0 : Math.sin(seconds * 1.1 + phase * 1.7) * 0.5 * sway);
@@ -239,6 +235,15 @@ export class DockLife {
 
   destroy(): void {
     for (const g of this.#all) g.destroy();
+    for (const { g } of this.#boats) g.destroy();
+  }
+
+  #moor(): readonly Floater[] {
+    return MOORINGS.map(({ x, y, heading }, i) => {
+      const g = makeMooredBoat(this.scene, i, heading).setDepth(this.depthOf(x, y));
+      this.layer.add(g);
+      return { g, x, y, phase: i * 1.4, sway: 1.1 };
+    });
   }
 
   #drawBird(bird: Bird | undefined, gull: Gull, seconds: number, view: Phaser.Geom.Rectangle): void {

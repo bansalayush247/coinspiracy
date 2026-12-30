@@ -2,6 +2,7 @@
 // things in view, and what the cockpit shows around them. World positions are in tiles: east, south and up.
 
 import type { Corners } from './look.js';
+import type { Sculpted } from './sculptPass.js';
 
 /** A point in tiles: east, south and up. */
 export type V3 = readonly [number, number, number];
@@ -22,7 +23,7 @@ export interface Rect {
  */
 export const VERTEX_BYTES = 32;
 
-/** A shape ready for the graphics card: its triangles run solid first, then fine details, then see-through ones. */
+/** A shape ready for the graphics card: its triangles run solid first, then fine details, then see-through ones, then greenery. */
 export interface MeshData {
   readonly vertices: Uint8Array;
   readonly indices: Uint32Array;
@@ -32,6 +33,8 @@ export interface MeshData {
   readonly fine: number;
   /** How many more are see-through, drawn last and in order, without hiding what comes after. */
   readonly clear: number;
+  /** How many more are greenery, cut out of the foliage sheet; their vertices are laid out by `MeshWriter.leaf`. */
+  readonly leaf: number;
   /** The ground it covers and how high it reaches, for leaving it out when it is out of view. */
   readonly box: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly top: number };
 }
@@ -47,8 +50,8 @@ export interface GpuPicture {
   readonly height: number;
 }
 
-/** What lies on a tile, for the fine grain the ground is given up close. */
-export const GROUND_KINDS = { none: 0, paving: 1, asphalt: 2, planks: 3, grass: 4, sand: 5, dirt: 6, water: 7, concrete: 8 } as const;
+/** What lies on a tile, for the real slabs, asphalt or turf the ground is given up close; the boards of planks run east, those of cross planks south. */
+export const GROUND_KINDS = { none: 0, paving: 1, asphalt: 2, planks: 3, grass: 4, sand: 5, dirt: 6, water: 7, concrete: 8, crossPlanks: 9 } as const;
 
 /** How far below the pavement's foot the sea lies, in tiles. */
 export const SEA_LEVEL = -0.29;
@@ -135,6 +138,8 @@ export interface DriveFrame {
   readonly ground: readonly GroundPatch[];
   readonly city: readonly GpuMesh[];
   readonly things: readonly Placed[];
+  /** Models from Blender: people, what they wear, and cars. */
+  readonly sculpts: readonly Sculpted[];
   readonly boards: readonly Board[];
   /** The way the car points, which its headlamps follow wherever the driver looks. */
   readonly heading: number;

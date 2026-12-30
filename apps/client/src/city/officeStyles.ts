@@ -18,20 +18,27 @@ export interface OfficeJob {
   readonly doorAt: number | null;
 }
 
-type Style = (job: OfficeJob) => void;
+/** Draws one office or tower in its own way. */
+export type OfficeDrawing = (job: OfficeJob) => void;
+type Style = OfficeDrawing;
 
-const of = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length] as T;
-const coat = (color: number, made: Coat['made']): Coat => ({ color, made });
+/** One of a list, going round it as often as needed. */
+export const of = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length] as T;
+/** A wall's colour and what it is made of. */
+export const coat = (color: number, made: Coat['made']): Coat => ({ color, made });
 const GLASS = 0x7fb0bc;
-const LAMP = 0xffd27a;
+/** The colour of a lit pane. */
+export const LAMP = 0xffd27a;
 
 // Heights in art pixels: the street floor, the band the name plate hangs on, and each floor over it.
 const STREET = 46;
-const PLATE = 75;
-const FLOOR = 31;
+/** Where the street floor and the band for the name plate end, in art pixels. */
+export const PLATE = 75;
+/** How high each floor over that is, in art pixels. */
+export const FLOOR = 31;
 
-// A run of glass with the rooms of a whole floor behind it, its frame, and bars `every` tiles.
-function ribbon(w: Wall, a: number, b: number, z0: number, z1: number, { frame, every = 0.4, floor = z0 - 8, seed, glass = GLASS, shop = false }: { readonly frame: number; readonly every?: number; readonly floor?: number; readonly seed: number; readonly glass?: number; readonly shop?: boolean }): void {
+/** A run of glass with the rooms of a whole floor behind it, its frame, and bars `every` tiles. */
+export function ribbon(w: Wall, a: number, b: number, z0: number, z1: number, { frame, every = 0.4, floor = z0 - 8, seed, glass = GLASS, shop = false }: { readonly frame: number; readonly every?: number; readonly floor?: number; readonly seed: number; readonly glass?: number; readonly shop?: boolean }): void {
   if (b - a < 0.1) return;
   const n = Math.max(1, Math.round((b - a) / every));
   if (w.round) {
@@ -102,10 +109,11 @@ function streetGlass(job: OfficeJob, r: Rect, c: Coat, frame: number, { sill = 8
   }
 }
 
-const floorsTo = (from: number, to: number, rise = FLOOR): readonly number[] => Array.from({ length: Math.max(1, Math.floor((to - from) / rise)) }, (_, i) => from + i * rise);
+/** Where each floor between two heights starts. */
+export const floorsTo = (from: number, to: number, rise = FLOOR): readonly number[] => Array.from({ length: Math.max(1, Math.floor((to - from) / rise)) }, (_, i) => from + i * rise);
 
-// The plant on a flat roof: coolers, vents, a stair hut, a tank or an aerial.
-function plant(g: G, r: Rect, z: number, seed: number, c: Coat, what: readonly ('air' | 'tank' | 'hut' | 'sun' | 'light' | 'garden' | 'mast')[]): void {
+/** The plant on a flat roof: coolers, vents, a stair hut, a tank or an aerial. */
+export function plant(g: G, r: Rect, z: number, seed: number, c: Coat, what: readonly ('air' | 'tank' | 'hut' | 'sun' | 'light' | 'garden' | 'mast')[]): void {
   const [w, d] = [r.x1 - r.x0, r.y1 - r.y0];
   if (what.includes('hut')) stairHut(g, { x0: r.x0 + 0.3, x1: r.x0 + 1.1, y0: r.y0 + 0.3, y1: r.y0 + 1 }, z, c, shade(c.color, 0.2));
   if (what.includes('tank')) waterTank(g, r.x1 - 0.7, r.y0 + 0.7, z);
@@ -186,7 +194,7 @@ const bank: Style = (job) => {
       for (const z of floorsTo(PLATE, top - 8)) windowAt(w, u, 0.34, z + 7, z + 26, { kind: 'cross', trim, head: z === PLATE ? 'gable' : 'lintel', cloths: [0xf4ead2, 0x7f8f7a] }, seed, z);
     }
     for (let i = 0; i <= n; i++) pilaster(w, Math.max(w.a + 0.08, Math.min(w.b - 0.08, w.a + i * step)), 0.15, PLATE, top - 5, 0.055, trim);
-    for (let z = 9; z < STREET; z += 8) w.quad(w.a, w.b, z, z + 0.9, shade(c.color, 0.22), 0.003);
+    if (!w.round) for (let z = 9; z < STREET; z += 8) w.quad(w.a, w.b, z, z + 0.9, shade(c.color, 0.22), 0.003);
   }
   band(g, r, STREET, STREET + 2, 0.05, trim);
   band(g, r, PLATE - 2.4, PLATE, 0.07, trim);
@@ -460,8 +468,8 @@ const spire: Style = (job) => {
   tuft(g, [cx, cy, high + 88], 0.05, 0xff7a5a, FINISH.glow);
 };
 
-// A street floor and the plain band over it, for the buildings that stand on one.
-function streetBase(job: OfficeJob, c: Coat, frame: number, trim: number, r: Rect = job.r): void {
+/** A street floor and the plain band over it, for the buildings that stand on one. */
+export function streetBase(job: OfficeJob, c: Coat, frame: number, trim: number, r: Rect = job.r): void {
   mass(job.g, r, 0, PLATE, c, lit(c.color, 0.2));
   band(job.g, r, 0, 6, 0.025, shade(c.color, 0.35));
   streetGlass(job, r, c, frame);
@@ -518,7 +526,7 @@ const ministry: Style = (job) => {
   const top = PLATE + floors.length * FLOOR + 4;
   mass(g, r, 0, PLATE, c, lit(c.color, 0.2));
   streetGlass(job, r, c, 0x4a5058, { every: 1, wide: 0.46, sill: 12 });
-  for (let z = 8; z < STREET; z += 7.6) band(g, r, z, z + 0.8, 0.002, shade(c.color, 0.28));
+  if (!inRound(g)) for (let z = 8; z < STREET; z += 7.6) band(g, r, z, z + 0.8, 0.002, shade(c.color, 0.28));
   band(g, r, STREET, STREET + 2.4, 0.05, trim);
   band(g, r, PLATE - 3, PLATE, 0.09, trim);
   job.door();

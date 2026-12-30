@@ -6,9 +6,10 @@ import type { Vec2 } from '@byzantine-council/shared';
 import { CITY_HEIGHT, FERRY_TUNING, type FerryIsland } from '@byzantine-council/shared/city';
 import { P, fan } from '../beach/beachArt.js';
 import { FERRY_LANDING } from '../city/citySeafront.js';
-import { drawShip } from '../city/shipArt.js';
+import { makeShip } from '../city/shipPictures.js';
 import { ART_SCALE, TILE_H, TILE_W, isoDepth, worldToScreen } from '../game/iso.js';
 import { t } from '../i18n/index.js';
+import { dockPiece } from './dockPictures.js';
 import { PORT_COLORS } from './routes.js';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -16,7 +17,7 @@ const RING = 0x8fd3ff;
 const BOARD = 0x1d3352;
 const FRAME = 0x2a1a33;
 
-/** A timber pier: its boards in world tiles, the side the ferry ties up along, and how far below the deck the water is. */
+/** A timber pier: its boards in world tiles, the side the ferry ties up along, how far below the deck the water is, and whose pictures it wears. */
 export interface PierSpec {
   readonly left: number;
   readonly top: number;
@@ -24,6 +25,7 @@ export interface PierSpec {
   readonly height: number;
   readonly berth: 'south' | 'east';
   readonly water: number;
+  readonly picture: 'city' | 'island';
 }
 
 /** Where a stop's pieces stand: the boarding spot, the moored ferry, the departures board and, if built, its pier. */
@@ -35,7 +37,7 @@ export interface DockSite {
 }
 
 /** The city's ferry pier, flush with the promenade. */
-export const CITY_PIER: PierSpec = { ...FERRY_LANDING, berth: 'south', water: 16 };
+export const CITY_PIER: PierSpec = { ...FERRY_LANDING, berth: 'south', water: 16, picture: 'city' };
 
 /** Draws a town's ferry stop; `depthOf` sorts its pieces among the island's other things. */
 export function drawFerryDock(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, island: FerryIsland, depthOf: (x: number, y: number) => number, reduced: boolean): void {
@@ -48,18 +50,15 @@ export function drawDock(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, s
   const at = worldToScreen(site.ship.x, site.ship.y);
   const along = site.ship.heading === 'e' || site.ship.heading === 'w';
   const back = { x: site.ship.x - (along ? FERRY_TUNING.hull.length : FERRY_TUNING.hull.beam) / 2, y: site.ship.y - (along ? FERRY_TUNING.hull.beam : FERRY_TUNING.hull.length) / 2 };
-  const ship = scene.add.graphics().setPosition(at.x, at.y).setDepth(depthOf(back.x, back.y));
-  drawShip(ship, 'ferry', site.ship.heading, FERRY_TUNING.paint, false);
+  const ship = makeShip(scene, 'ferry', FERRY_TUNING.paint, site.ship.heading).g.setPosition(at.x, at.y).setDepth(depthOf(back.x, back.y));
   layer.add(ship);
   if (!reduced) scene.tweens.add({ targets: ship, y: at.y + 1.6 * ART_SCALE, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   if (site.pier !== undefined) {
-    const deck = scene.add.graphics().setDepth(-2);
-    drawPierDeck(deck, site.pier);
-    layer.add(deck);
-    const { left, top, width, height } = site.pier;
-    const kit = scene.add.graphics().setDepth(depthOf(left + width / 2, top + height - 0.1));
-    drawPierKit(kit, site.pier);
-    layer.add(kit);
+    const { left, top, width, height, berth } = site.pier;
+    const kit = depthOf(left + width / 2, top + height - 0.1);
+    layer.add(pierDeck(scene, site.pier).setDepth(-2));
+    // A ferry along the south side stands in front of the bollards there.
+    layer.add(pierKit(scene, site.pier).setDepth(berth === 'south' ? Math.min(kit, ship.depth - 1) : kit));
   }
   const spot = worldToScreen(site.at.x, site.at.y);
   const ring = scene.add.graphics().setPosition(spot.x, spot.y).setDepth(isoDepth(site.at.x, site.at.y) - TILE_H);
@@ -67,10 +66,23 @@ export function drawDock(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, s
   layer.add(ring);
   if (!reduced) scene.tweens.add({ targets: ring, alpha: { from: 1, to: 0.6 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   const post = worldToScreen(site.sign.x, site.sign.y);
-  const sign = scene.add.graphics().setPosition(post.x, post.y).setDepth(depthOf(site.sign.x, site.sign.y));
-  drawDepartureBoard(sign);
-  layer.add(sign);
+  layer.add(departureBoard(scene).setPosition(post.x, post.y).setDepth(depthOf(site.sign.x, site.sign.y)));
   layer.add(boardLabel(scene, post.x, post.y).setDepth(depthOf(site.sign.x, site.sign.y) + 1));
+}
+
+/** A pier's deck standing in the world: its picture, or the drawing until that has arrived. */
+export function pierDeck(scene: Phaser.Scene, pier: PierSpec): Phaser.GameObjects.Container {
+  return dockPiece(scene, `${pier.picture}-deck`, P(pier.left, pier.top), (g) => { drawPierDeck(g, pier); });
+}
+
+/** A pier's bollards and life ring standing in the world: their picture, or the drawing until that has arrived. */
+export function pierKit(scene: Phaser.Scene, pier: PierSpec): Phaser.GameObjects.Container {
+  return dockPiece(scene, `${pier.picture}-kit`, P(pier.left, pier.top), (g) => { drawPierKit(g, pier); });
+}
+
+/** The departures board about its foot, without its words: its picture, or the drawing until that has arrived. */
+export function departureBoard(scene: Phaser.Scene): Phaser.GameObjects.Container {
+  return dockPiece(scene, 'board', { x: 0, y: 0 }, drawDepartureBoard);
 }
 
 /** The word on the departures board's header, placed over a board drawn at `x`, `y`. */

@@ -623,8 +623,10 @@ export const LATER_HOMES = {
   liner: ['roundhouse', 'lookout'],
   tenement: ['brownstone', 'netLoft'],
   gallery: ['shophouse'],
-  cubes: ['cubes', 'loggia'],
+  cubes: ['containers', 'loggia'],
   villa: ['timbered', 'riad'],
+  modern: ['butterfly', 'chateau'],
+  terrace: ['chalet', 'orangery'],
   victorian: ['prairie'],
   manor: ['colonnade'],
 } as const;

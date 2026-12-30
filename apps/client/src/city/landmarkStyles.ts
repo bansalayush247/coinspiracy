@@ -151,7 +151,7 @@ function cityHallWing(g: G, b: CityBuilding, wing: Rect, inner: SideName, look: 
   for (const w of wallsOf(g, wing, c)) {
     const front = w.side === 'south' || w.side === 'north';
     if (w.side === inner) continue;
-    for (let z = 14; z < 76; z += 9) w.quad(w.a, w.b, z, z + 0.9, shade(H.stone, 0.2), 0.003);
+    if (!w.round) for (let z = 14; z < 76; z += 9) w.quad(w.a, w.b, z, z + 0.9, shade(H.stone, 0.2), 0.003);
     const n = front ? 1 : Math.max(2, Math.round(w.long / 1.1));
     for (let i = 0; i < n; i++) {
       const u = w.a + ((i + 0.5) * w.long) / n;
@@ -957,7 +957,7 @@ const gateTower: Style = ({ g, b, r }) => {
   mass(g, keep, 0, T.keep, c, shade(T.stone, 0.05));
   band(g, keep, 0, 14, 0.06, shade(T.stone, 0.14), 'ashlar');
   for (const w of wallsOf(g, keep, c)) {
-    for (let z = 18; z < 44; z += 9) w.quad(w.a, w.b, z, z + 1.2, shade(T.stone, 0.24), 0.004);
+    if (!w.round) for (let z = 18; z < 44; z += 9) w.quad(w.a, w.b, z, z + 1.2, shade(T.stone, 0.24), 0.004);
     if (w.side === 'south' || w.side === 'north') {
       if (w.side === 'south' || w.round) gate(w);
       for (const s of [-1, 1] as const) arrowSlit(w, w.mid + s * 2.05, 104);

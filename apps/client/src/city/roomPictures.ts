@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import type { Furniture, RoomLayout } from '@byzantine-council/shared/city';
 import places from '../art/rooms/places.json' with { type: 'json' };
 import { withPicture, type Place } from '../game/pictures.js';
-import type { PieceState } from './interiorArt.js';
+import { VESSELS, type PieceState, type Vessel } from './interiorArt.js';
 import { nearestState, statesOf } from './pieceStates.js';
 
 /** A picture and where it goes, in world pixels from the room's own corner. */
@@ -37,6 +37,15 @@ export function piecePicture(seed: number, layout: RoomLayout, f: Furniture, sta
   const i = String(layout.furniture.indexOf(f));
   return find(seed, name === '' ? i : `${i}-${name}`);
 }
+
+/** What a kitchen's vessels are shown as on their own: the three off the hob, and the lid that lies on the pot. */
+export type Lifted = Vessel | 'lid';
+
+/** The pictures of what can be taken up off a piece of furniture, each exactly as it stands there; none for most pieces. */
+export const liftedPictures = (seed: number, layout: RoomLayout, f: Furniture): readonly (RoomPicture | null)[] => (f.piece === 'kitchen' ? [...VESSELS, 'lid' as const].map((v) => liftedPicture(seed, layout, f, v)) : []);
+
+/** The picture of one thing that can be taken up off a piece of furniture. */
+export const liftedPicture = (seed: number, layout: RoomLayout, f: Furniture, what: Lifted): RoomPicture | null => find(seed, `${String(layout.furniture.indexOf(f))}-${what}`);
 
 /** Something drawn that a picture takes the place of whenever there is one to show. */
 export class Pictured {

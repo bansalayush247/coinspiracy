@@ -19,6 +19,8 @@ export interface InteractionPoint {
   readonly ring?: number;
   /** How high its arrow floats, in art units, clear of what stands there. */
   readonly lift?: number;
+  /** True where furniture stands on part of its ring, which then shows faintly through it. */
+  readonly through?: boolean;
 }
 
 export interface IslandObjective {
@@ -105,7 +107,7 @@ export const ISLAND_OBJECTIVES: Readonly<Record<PreviewIslandId, IslandObjective
     title: 'Reach the signing threshold',
     target: 3,
     complete: 'Threshold reached: the withdrawal can proceed.',
-    points: [14.6, 18.2, 21.8, 25.4].map((x, index) => ({ id: `key-${String(index + 1)}`, x, y: 19.6, action: `Add guardian signature ${String(index + 1)}`, lift: 92 })),
+    points: [14.6, 18.2, 21.8, 25.4].map((x, index) => ({ id: `key-${String(index + 1)}`, x, y: 19.6, action: `Add guardian signature ${String(index + 1)}`, lift: 92, through: index === 1 || index === 2 })),
   },
   council: {
     title: 'Review evidence and cast a ballot',

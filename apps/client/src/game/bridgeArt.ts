@@ -1,10 +1,11 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { tileAt, type CitadelMap } from '@byzantine-council/shared';
 import { P, fan, prism } from '../beach/beachArt.js';
 import { bridgeKindAt, type BridgeKind } from './bridgeKind.js';
 import { hex, jitter, type Ctx } from './groundPaint.js';
 import { ART_SCALE, TILE_H } from './iso.js';
 import { lit, shade } from './palette.js';
+import { outOf } from './solid.js';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -296,6 +297,11 @@ function lampHood(g: G, x: number, y: number, half: number, z: number, tall: num
   }
 }
 
+const LANTERN_POST = 25;
+const POST_CAP = 2.4;
+/** How high the posts that lanterns stand on are, in art pixels above the deck: of stone on a road bridge, of timber elsewhere. */
+export const LANTERN_FOOT = { road: 25, timber: LANTERN_POST + POST_CAP } as const;
+
 /** Where a bridge or pier lantern's flame sits: `x`, `y` in tiles, `z` in art pixels above the deck, and whether it stands on a road bridge. */
 export interface BridgeLantern {
   readonly x: number;
@@ -333,7 +339,7 @@ function edgeLanterns(c: number, r: number, side: BridgeSide, kind: BridgeKind, 
 
 /**
  * Draws 3D bridge edge architecture: timber pilings in the water + wooden/rope rails or stone parapets. A timber rail
- * ends at a post of its own at the ends named by `stops`.
+ * ends at a post of its own at the ends named by `stops`. Without `lamps` the posts that carry lanterns stay bare.
  */
 export function drawBridgeEdge(
   g: G,
@@ -343,6 +349,7 @@ export function drawBridgeEdge(
   kind: BridgeKind,
   lantern: boolean | 'start' | 'end' | 'both',
   stops: false | 'start' | 'end' | 'both' = false,
+  lamps = true,
 ): void {
   const s = ART_SCALE;
   const along = (u: number, vOff = 0): [number, number] => bridgeAlong(c, r, side, u, vOff);
@@ -359,7 +366,7 @@ export function drawBridgeEdge(
     // Visible water-facing elevation: masonry bridge spandrel apron + cutwater stone pier in the river.
     if (side === 's' || side === 'e') {
       // Deck stone apron & deep arch soffit recess.
-      prism(g, x0, y0, x1, y1, -6, 6, 0x8a8075, 0xa89d8e);
+      outOf('ashlar', () => { prism(g, x0, y0, x1, y1, -6, 6, 0x8a8075, 0xa89d8e); });
       const archA = P(horiz ? x0 + 0.14 : x1, horiz ? y1 : y0 + 0.14, -6);
       const archB = P(horiz ? x1 - 0.14 : x1, horiz ? y1 : y1 - 0.14, -6);
       const archMid = P(horiz ? (x0 + x1) * 0.5 : x1, horiz ? y1 : (y0 + y1) * 0.5, -1.2);
@@ -367,7 +374,7 @@ export function drawBridgeEdge(
       fan(g, 0x3b4852, [archA, archMid, archB, soffit]);
       // Cutwater stone pier at the corner down into water with moss line & current swirl.
       const [px, py] = along(0.06, 0.04);
-      prism(g, px - 0.09, py - 0.09, px + 0.09, py + 0.09, -13, 13, 0x736b63, 0x988e82);
+      outOf('stone', () => { prism(g, px - 0.09, py - 0.09, px + 0.09, py + 0.09, -13, 13, 0x736b63, 0x988e82); });
       const wl0 = P(px - 0.09, py + 0.09, -9.5);
       const wl1 = P(px + 0.09, py + 0.09, -9.5);
       const wl2 = P(px + 0.09, py - 0.09, -9.5);
@@ -377,20 +384,26 @@ export function drawBridgeEdge(
       g.lineStyle(1.6 * s, 0xdff5f8, 0.52);
       g.strokeEllipse(P(px, py, -11.5).x, P(px, py, -11.5).y, 20 * s, 8 * s);
     }
-    // Segmented sandstone parapet blocks (3 ashlar courses per tile) + dark mortar joints.
+    // Segmented sandstone parapet blocks (3 ashlar courses per tile) round a core of dark mortar.
+    const [ma, na] = along(0, 0.03);
+    const [mb, nb] = along(1, 0.11);
+    outOf('stone', () => { prism(g, Math.min(ma, mb), Math.min(na, nb), Math.max(ma, mb), Math.max(na, nb), 0, 15, 0x7d7468, 0x8f8578); });
     for (let i = 0; i < 3; i++) {
       const [sa, sb] = [i / 3 + 0.015, (i + 1) / 3 - 0.015];
       const [pa, qa] = along(sa, 0.01);
       const [pb, qb] = along(sb, 0.13);
       const col = i % 2 === 0 ? 0xc6baa7 : 0xbdb19d;
-      prism(g, Math.min(pa, pb), Math.min(qa, qb), Math.max(pa, pb), Math.max(qa, qb), 0, 15, col, 0xe4dac9);
+      outOf('stone', () => { prism(g, Math.min(pa, pb), Math.min(qa, qb), Math.max(pa, pb), Math.max(qa, qb), 0, 15, col, 0xe4dac9); });
     }
     // Bevelled weathered granite coping cap running continuously along top of parapet.
-    prism(g, x0 - 0.015, y0 - 0.015, x1 + 0.015, y1 + 0.015, 15, 3.8, 0xd9cfbd, 0xf1e9d9);
+    outOf('stone', () => { prism(g, x0 - 0.015, y0 - 0.015, x1 + 0.015, y1 + 0.015, 15, 3.8, 0xd9cfbd, 0xf1e9d9); });
     // Corner stone pilaster bollard(s) + wrought-iron harbour lamp on bridge approaches.
     for (const { x: lx, y: ly, z } of edgeLanterns(c, r, side, kind, lantern)) {
-      prism(g, lx - 0.1, ly - 0.1, lx + 0.1, ly + 0.1, 0, 22, 0xb8ac99, 0xebe2d2);
-      prism(g, lx - 0.115, ly - 0.115, lx + 0.115, ly + 0.115, 22, 3, 0xd6ccb9, 0xf5efe2);
+      outOf('stone', () => {
+        prism(g, lx - 0.1, ly - 0.1, lx + 0.1, ly + 0.1, 0, 22, 0xb8ac99, 0xebe2d2);
+        prism(g, lx - 0.115, ly - 0.115, lx + 0.115, ly + 0.115, 22, 3, 0xd6ccb9, 0xf5efe2);
+      });
+      if (!lamps) continue;
       prism(g, lx - 0.025, ly - 0.025, lx + 0.025, ly + 0.025, 25, 14, 0x38353b, 0x4b464f);
       const glowAt = P(lx, ly, z);
       g.fillStyle(0xffd27a, 0.24);
@@ -416,7 +429,7 @@ export function drawBridgeEdge(
     g.lineBetween(P(ba, ya, -9).x, P(ba, ya, -9).y, P(px, py, -2.5).x, P(px, py, -2.5).y);
     g.lineBetween(P(bb, yb, -9).x, P(bb, yb, -9).y, P(px, py, -2.5).x, P(px, py, -2.5).y);
     // Submerged weathered timber piling with wet dark algae base.
-    prism(g, px - 0.048, py - 0.048, px + 0.048, py + 0.048, -12, 12, 0x5c3c2a, 0x7a513a);
+    outOf('planks', () => { prism(g, px - 0.048, py - 0.048, px + 0.048, py + 0.048, -12, 12, 0x5c3c2a, 0x7a513a); });
     const wet0 = P(px - 0.05, py + 0.05, -10);
     const wet1 = P(px + 0.05, py + 0.05, -10);
     g.lineStyle(2.2 * s, 0x384d3a, 0.72);
@@ -425,17 +438,21 @@ export function drawBridgeEdge(
 
   // Timber rail post rising above the deck + bevel cap.
   const hasLantern = lantern !== false;
-  const postH = hasLantern ? 25 : 21;
-  prism(g, px - 0.042, py - 0.042, px + 0.042, py + 0.042, 0, postH, 0x86573a, 0xb07c52);
-  prism(g, px - 0.052, py - 0.052, px + 0.052, py + 0.052, postH, 2.4, 0x9b6845, 0xc79263);
+  const postH = hasLantern ? LANTERN_POST : 21;
+  outOf('planks', () => {
+    prism(g, px - 0.042, py - 0.042, px + 0.042, py + 0.042, 0, postH, 0x86573a, 0xb07c52);
+    prism(g, px - 0.052, py - 0.052, px + 0.052, py + 0.052, postH, POST_CAP, 0x9b6845, 0xc79263);
+  });
 
   // Horizontal wooden top rail & gentle catenary hemp rope across the tile span.
   const [ax, ay] = along(stops === 'start' || stops === 'both' ? 0.06 : 0, 0.02);
   const [bx, by] = along(stops === 'end' || stops === 'both' ? 0.94 : 1, 0.02);
   for (const [ex, ey, ends] of [[ax, ay, stops === 'start' || stops === 'both'], [bx, by, stops === 'end' || stops === 'both']] as const) {
     if (!ends) continue;
-    prism(g, ex - 0.042, ey - 0.042, ex + 0.042, ey + 0.042, 0, 21, 0x86573a, 0xb07c52);
-    prism(g, ex - 0.052, ey - 0.052, ex + 0.052, ey + 0.052, 21, 2.4, 0x9b6845, 0xc79263);
+    outOf('planks', () => {
+      prism(g, ex - 0.042, ey - 0.042, ex + 0.042, ey + 0.042, 0, 21, 0x86573a, 0xb07c52);
+      prism(g, ex - 0.052, ey - 0.052, ex + 0.052, ey + 0.052, 21, 2.4, 0x9b6845, 0xc79263);
+    });
   }
   const topA = P(ax, ay, 19);
   const topB = P(bx, by, 19);
@@ -455,7 +472,7 @@ export function drawBridgeEdge(
   g.lineTo(ropeB.x, ropeB.y);
   g.strokePath();
 
-  if (hasLantern) {
+  if (hasLantern && lamps) {
     const glowAt = P(px, py, postH + 7);
     g.fillStyle(0xffd27a, 0.22);
     g.fillCircle(glowAt.x, glowAt.y, 15 * s);
@@ -503,27 +520,4 @@ export function bridgeEdges(map: CitadelMap, c: number, r: number, exclude?: (c:
 /** All bridge and pier lanterns standing on tile `(c, r)`, matching `drawBridgeEdge`. */
 export function bridgeLanterns(map: CitadelMap, c: number, r: number, exclude?: (c: number, r: number, side: BridgeSide) => boolean): readonly BridgeLantern[] {
   return bridgeEdges(map, c, r, exclude).flatMap(({ side, kind, lantern }) => edgeLanterns(c, r, side, kind, lantern));
-}
-
-/** Helper to mount bridge edge graphics in a Phaser scene layer with optional Wall culling boxes. */
-export function addBridgePropsForTile(
-  scene: Phaser.Scene,
-  layer: Phaser.GameObjects.Layer,
-  map: CitadelMap,
-  c: number,
-  r: number,
-  exclude?: (c: number, r: number, side: BridgeSide) => boolean,
-  onAdd?: (g: G, depth: number, minX: number, maxX: number, minY: number, maxY: number) => void,
-): void {
-  for (const { side, kind, lantern, stops } of bridgeEdges(map, c, r, exclude)) {
-    const g = new Phaser.GameObjects.Graphics(scene);
-    drawBridgeEdge(g, c, r, side, kind, lantern, stops);
-    const depth = bridgeSideDepth(c, r, side);
-    g.setDepth(depth);
-    layer.add(g);
-    if (onAdd !== undefined) {
-      const mid = P(c + 0.5, r + 0.5);
-      onAdd(g, depth, mid.x - 84 * ART_SCALE, mid.x + 84 * ART_SCALE, mid.y - 64 * ART_SCALE, mid.y + 44 * ART_SCALE);
-    }
-  }
 }

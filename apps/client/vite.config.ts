@@ -48,6 +48,8 @@ export default defineConfig(({ command, mode }) => {
       host: '127.0.0.1',
       port: DEV_PORT,
       strictPort: true,
+      // The browser checks build into dist-*; without this each run would reload an open game.
+      watch: { ignored: ['**/dist-*/**'] },
       fs: { strict: true, allow: [root, sharedDir] },
       proxy: {
         [DEV_SERVER_PATH]: {

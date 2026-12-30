@@ -4,7 +4,7 @@ import type { DockGear, DockGearKind } from '@byzantine-council/shared/city';
 import { rng } from '../game/groundPaint.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
-import { solidOf } from '../game/solid.js';
+import { outOf, solidOf, type Material } from '../game/solid.js';
 import { at, drum, fill, groundShadow, mound, rod, slab, toned, tyre, type G, type Pt, type V3 } from './scrapShapes.js';
 import { letters } from './strokeFont.js';
 
@@ -198,7 +198,7 @@ function dinghy(g: G, c: number, r: number): void {
 function davit(g: G, c: number, r: number): void {
   const [x, y] = [c + 0.34, r + 0.5];
   groundShadow(g, x + 0.08, y, 0.36, 0.3, 0.24);
-  drum(g, x, y, 0, 0.26, 0.1, 0x8f887d, 0xa9a195);
+  outOf('concrete', () => { drum(g, x, y, 0, 0.26, 0.1, 0x8f887d, 0xa9a195); });
   drum(g, x, y, 0.1, 0.12, 0.5, 0x2f6f7a, 0x3f8b98);
   drum(g, x, y, 0.6, 0.085, 1.1, 0x2f6f7a, 0x3f8b98);
   const jib: V3[] = [[x, y, 1.66], [x - 0.16, y, 1.96], [x - 0.5, y, 2.14], [x - 0.98, y, 2.16]];
@@ -290,11 +290,13 @@ function buoys(g: G, c: number, r: number): void {
 function anchor(g: G, c: number, r: number): void {
   const [x, y] = [c + 0.5, r + 0.5];
   groundShadow(g, x + 0.1, y, 0.5, 0.4, 0.24);
-  slab(g, { at: [x, y, 0], size: [0.84, 0.66, 0.16] }, 0xb0a697, ({ side, quad }) => {
-    if (side === 'south') quad(0.2, 0.2, 0.8, 0.8, 0xd9a440);
-    if (side === 'top') quad(0.06, 0.08, 0.94, 0.92, 0xc2b8a8);
+  outOf('stone', () => {
+    slab(g, { at: [x, y, 0], size: [0.84, 0.66, 0.16] }, 0xb0a697, ({ side, quad }) => {
+      if (side === 'south') quad(0.2, 0.2, 0.8, 0.8, 0xd9a440);
+      if (side === 'top') quad(0.06, 0.08, 0.94, 0.92, 0xc2b8a8);
+    });
+    slab(g, { at: [x, y, 0.16], size: [0.5, 0.36, 0.14] }, 0x9a9083);
   });
-  slab(g, { at: [x, y, 0.16], size: [0.5, 0.36, 0.14] }, 0x9a9083);
   const black = 0x35343c;
   const [foot, head]: [V3, V3] = [[x, y + 0.04, 0.34], [x, y + 0.04, 1.46]];
   // Arms first, curving up to their flukes.
@@ -439,8 +441,17 @@ function yacht(g: G, c: number, r: number): void {
   for (let i = 1; i < 7; i++) rod(g, [x - 1.36 + i * 0.02, y + 0.62 - i * 0.048, i * 0.16], [x - 1.24 + i * 0.02, y + 0.62 - i * 0.048, i * 0.16], 1.4, 0xc9a26c);
 }
 
+// What each kind of gear is mostly made of; nets, ropes and plastic are plain.
+const GEAR_MADE: Readonly<Record<DockGearKind, Material>> = {
+  nets: 'paint', pots: 'wood', fish: 'paint', dinghy: 'wood', davit: 'steel', tubs: 'paint', floats: 'paint', buoys: 'steel', anchor: 'rust', forklift: 'steel', yacht: 'paint',
+};
+
 /** Draws one piece of the docks' gear on its tiles. */
-export function drawGear(g: G, { kind, box: { c0, r0 } }: DockGear): void {
+export function drawGear(g: G, gear: DockGear): void {
+  outOf(GEAR_MADE[gear.kind], () => { drawKind(g, gear); });
+}
+
+function drawKind(g: G, { kind, box: { c0, r0 } }: DockGear): void {
   switch (kind) {
     case 'nets': nets(g, c0, r0); return;
     case 'pots': pots(g, c0, r0); return;

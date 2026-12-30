@@ -5,18 +5,24 @@ import type { Vec2 } from '@byzantine-council/shared';
 import { FERRY_TUNING } from '@byzantine-council/shared/city';
 import { audio } from '../audio/engine.js';
 import { P } from '../beach/beachArt.js';
-import { drawShip, type ShipHeading } from '../city/shipArt.js';
+import { holdBeachPictures, releaseBeachPictures } from '../beach/beachPictures.js';
+import { holdPictures, releasePictures } from '../city/cityPictures.js';
+import type { ShipHeading } from '../city/shipArt.js';
+import { makeShip } from '../city/shipPictures.js';
 import { drawGuardian, NO_WEAR, type Wear } from '../game/guardianArt.js';
 import { sceneDpr, viewSize } from '../game/hidpi.js';
 import { ART_SCALE, TILE_W } from '../game/iso.js';
 import { robeColors } from '../game/wear.js';
 import { t } from '../i18n/index.js';
-import { buildCoast } from './coastArt.js';
-import { buildIslandCoast } from '../explore/islandArt.js';
+import { buildCityShore } from './cityShore.js';
+import { buildBeachCoast } from './coastArt.js';
+import { ISLAND_PIER, buildIslandCoast } from '../explore/islandArt.js';
+import { ISLAND_JETTY } from '../explore/islandObjectives.js';
 import { OpenSea } from './openSea.js';
-import { PORT_NAMES, isTown, type FerryPort } from './routes.js';
-import { ShipMotion } from './shipMotion.js';
-import { HEADINGS, legFor, lookFrom, shipAt, voyageAt, type Leg, type LegKind } from './voyage.js';
+import { PORT_NAMES, type FerryPort } from './routes.js';
+import { CITY_PIER } from './ferryDock.js';
+import { ShipMotion, type Shore } from './shipMotion.js';
+import { HEADINGS, cruisePace, legFor, lookFrom, shipAt, sightOf, voyageAt, type Leg, type LegKind } from './voyage.js';
 
 /** The Phaser scene key of the crossing. */
 export const FERRY_SCENE_KEY = 'ferry';
@@ -53,6 +59,19 @@ const PASSING = {
 } as const;
 const PASSING_SCALE = 1.25;
 
+// Beach Town's pier is part of its map: two tiles wide, ending three tiles past the berth. Port Concord's beach runs west
+// of its pier, where the ferry comes in along it.
+const BEACH_PIER: Shore = { left: -2.62, top: -8, right: -0.62, bottom: 3 };
+const CITY_SANDS: Shore = { left: -20, top: -8, right: -2.6, bottom: 0.1 };
+
+// What the ferry's foam must keep off at a port, in tiles from the berth.
+function shoresAt(port: FerryPort): readonly Shore[] {
+  if (port === 'beach') return [BEACH_PIER];
+  const [pier, ship] = port === 'city' ? [CITY_PIER, FERRY_TUNING.stops.city.ship] : [ISLAND_PIER, ISLAND_JETTY.ship];
+  const boards = { left: pier.left - ship.x, top: pier.top - ship.y, right: pier.left + pier.width - ship.x, bottom: pier.top + pier.height - ship.y };
+  return port === 'city' ? [boards, CITY_SANDS] : [boards];
+}
+
 export class FerryScene extends Phaser.Scene {
   #trip: FerryTrip = { from: 'city', to: 'beach', look: null };
   #reduced = false;
@@ -63,9 +82,11 @@ export class FerryScene extends Phaser.Scene {
   #sea!: OpenSea;
   #motion!: ShipMotion;
   #ship: Phaser.GameObjects.Container | null = null;
-  #boat: Phaser.GameObjects.Graphics | null = null;
-  #behind!: Phaser.GameObjects.Container;
-  #ahead!: Phaser.GameObjects.Container;
+  #boat: Phaser.GameObjects.Container | null = null;
+  #behind: Phaser.GameObjects.Container | null = null;
+  #ahead: Phaser.GameObjects.Container | null = null;
+  // The largest view the two ports have been built for, in world pixels.
+  #built = { width: 0, height: 0 };
   #card: HTMLElement | null = null;
   #hint: HTMLElement | null = null;
   #progress: HTMLElement | null = null;
@@ -89,15 +110,19 @@ export class FerryScene extends Phaser.Scene {
       this.#arrive = resolve;
     });
     this.cameras.main.setAlpha(1);
+    if (this.#trip.from === 'city' || this.#trip.to === 'city') holdPictures();
+    if (this.#trip.from === 'beach' || this.#trip.to === 'beach') holdBeachPictures('ferry');
     this.#sea = new OpenSea(this);
-    this.#behind = this.#coast(this.#trip.from).setDepth(1);
-    this.#ahead = this.#coast(this.#trip.to).setDepth(1);
+    this.#behind = null;
+    this.#ahead = null;
+    this.#built = { width: 0, height: 0 };
     this.#motion = new ShipMotion(this, FERRY_TUNING.sail.shipScale);
     this.#ship = null;
     this.#boat = null;
+    this.#leg = legFor(this.#trip.from, 'out');
+    this.#layout();
     this.#startLeg(this.#reduced ? 'in' : 'out');
     this.#mountCard();
-    this.#layout();
     const onResize = (): void => {
       this.#layout();
     };
@@ -114,6 +139,8 @@ export class FerryScene extends Phaser.Scene {
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onTap, true);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      releasePictures(this);
+      releaseBeachPictures(this, 'ferry');
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onTap, true);
@@ -164,24 +191,33 @@ export class FerryScene extends Phaser.Scene {
     this.#arrive();
   }
 
+  // Builds both ports, as much of them as this view will see, and again if the view grows.
+  #buildCoasts(width: number, height: number): void {
+    if (width <= this.#built.width && height <= this.#built.height) return;
+    this.#built = { width: Math.max(width, this.#built.width), height: Math.max(height, this.#built.height) };
+    this.#behind?.destroy();
+    this.#ahead?.destroy();
+    this.#behind = this.#coast(this.#trip.from, 'out').setDepth(1).setVisible(this.#leg.kind === 'out');
+    this.#ahead = this.#coast(this.#trip.to, 'in').setDepth(1).setVisible(this.#leg.kind === 'in');
+  }
+
   // A port as the ferry sees it from the water.
-  #coast(port: FerryPort): Phaser.GameObjects.Container {
-    if (isTown(port)) return buildCoast(this, port);
-    return buildIslandCoast(this, port);
+  #coast(port: FerryPort, kind: LegKind): Phaser.GameObjects.Container {
+    if (port === 'city') return buildCityShore(this, sightOf(legFor(port, kind), this.#built.width, this.#built.height));
+    return port === 'beach' ? buildBeachCoast(this) : buildIslandCoast(this, port);
   }
 
   // Sets the sea for one leg: the port it belongs to, the ferry on its heading, and the boat it passes.
   #startLeg(kind: LegKind): void {
     this.#leg = legFor(kind === 'out' ? this.#trip.from : this.#trip.to, kind);
-    this.#behind.setVisible(kind === 'out');
-    this.#ahead.setVisible(kind === 'in');
-    this.#motion.reset();
+    this.#behind?.setVisible(kind === 'out');
+    this.#ahead?.setVisible(kind === 'in');
+    this.#motion.reset(shoresAt(kind === 'out' ? this.#trip.from : this.#trip.to), kind === 'in' ? cruisePace() : 0);
     this.#ship?.destroy();
     this.#ship = this.#buildShip(this.#leg.heading).setDepth(3);
     const passing = this.#passing();
     this.#boat?.destroy();
-    this.#boat = this.add.graphics().setScale(PASSING_SCALE);
-    drawShip(this.#boat, 'sailboat', passing.heading, passing.seed);
+    this.#boat = this.add.existing(makeShip(this, 'sailboat', passing.seed, passing.heading).g.setScale(PASSING_SCALE));
   }
 
   #passing(): (typeof PASSING)[keyof typeof PASSING] {
@@ -189,8 +225,7 @@ export class FerryScene extends Phaser.Scene {
   }
 
   #buildShip(heading: ShipHeading): Phaser.GameObjects.Container {
-    const hull = this.add.graphics();
-    drawShip(hull, 'ferry', heading, FERRY_TUNING.paint, false);
+    const hull = makeShip(this, 'ferry', FERRY_TUNING.paint, heading, 'near').g;
     const look = this.#trip.look;
     const body = this.add.graphics().setScale(GUARDIAN_SCALE);
     drawGuardian(body, robeColors(look?.seat ?? 0, look?.wear ?? NO_WEAR), -1, look?.wear ?? NO_WEAR);
@@ -233,6 +268,7 @@ export class FerryScene extends Phaser.Scene {
     const want = Math.max(SHIP_MIN, w * SHIP_WIDTH);
     this.#zoom = sceneDpr(this) * Math.min(want / wide, (h * SHIP_HEIGHT) / (wide * 0.75));
     this.cameras.main.setZoom(this.#zoom);
+    this.#buildCoasts(this.cameras.main.width / this.#zoom, this.cameras.main.height / this.#zoom);
   }
 
   // One frame of the crossing, `dt` seconds after the last.

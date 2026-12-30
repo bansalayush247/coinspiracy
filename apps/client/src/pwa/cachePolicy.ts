@@ -91,6 +91,7 @@ const TYPES: Readonly<Record<string, readonly string[]>> = {
   woff: ['font/woff', 'application/font-woff'],
   ttf: ['font/ttf', 'application/x-font-ttf'],
   wasm: ['application/wasm'],
+  bin: ['application/octet-stream'],
   mp3: ['audio/mpeg'],
   ogg: ['audio/ogg'],
   wav: ['audio/wav', 'audio/x-wav'],

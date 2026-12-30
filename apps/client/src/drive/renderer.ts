@@ -1,8 +1,13 @@
 // Draws the city as the driver sees it, on the graphics card: the ground with its painted plan, every shape that stands
 // on it, the sea, the sky by the hour, and the same again in the mirrors.
-import { CLOUD_SHEET, Program, cloudTexture, colourTexture, finestSlant, grainTexture, gridTexture, openGl, paintClouds, paintGrain, paintSwell, pictureTexture, shoreTexture, swellTexture, type Painting } from './gl.js';
+import { CLOUD_FLOATS, cloudBank, cloudPlan } from './clouds.js';
+import { Program, colourTexture, finestSlant, gridTexture, openGl, paintSwell, pictureTexture, shoreTexture, swellTexture, type Painting } from './gl.js';
+import { LEAF_FRAGMENT, LEAF_VERTEX } from './foliageShader.js';
+import { foliagePlan } from './foliageSheet.js';
 import { NEAR, Sharpness, lensFor, sighting, type Lens } from './lens.js';
-import { paintRooms, roomTexture } from './roomSheets.js';
+import { DROPS, RAIN_FRAGMENT, RAIN_VERTEX } from './rainShader.js';
+import { LayerStack, type StackPlan } from './layerStack.js';
+import { roomPlan } from './roomSheets.js';
 import {
   BOARD_FRAGMENT,
   BOARD_VERTEX,
@@ -23,6 +28,11 @@ import {
   UNITS,
   type SceneField,
 } from './shaders.js';
+import { HeldSculpt, reachOf, type GpuSculpt, type Sculpted } from './sculptPass.js';
+import { SCULPT_FRAGMENT, SCULPT_VERTEX } from './sculptShader.js';
+import type { Sculpt } from './sculpt.js';
+import { SunShadows, sunAxes, type Caster, type MovingCaster, type SunAxes } from './sunShadow.js';
+import { paintSurfaces, surfaceTexture } from './surfaces.js';
 import { GROUND_KINDS, VERTEX_BYTES, type Board, type Daylight, type DriveFrame, type DriveWorld, type FigurePose, type GpuMesh, type GpuPicture, type GroundPatch, type MeshData, type Mirror, type Placed } from './types.js';
 
 type Gl = WebGL2RenderingContext;
@@ -64,6 +74,11 @@ interface Hour {
   readonly radius: number;
   /** How strongly it lights the walls that face it, over what their own colours already show. */
   readonly reach: number;
+  /** What its light and the shade make of a colour, and how much its shadows show; it throws them from `cast` radians up. */
+  readonly sunlit: readonly [number, number, number];
+  readonly sunless: readonly [number, number, number];
+  readonly casts: number;
+  readonly cast: number;
   readonly puff: number;
   readonly shade: number;
   readonly stars: number;
@@ -72,20 +87,28 @@ interface Hour {
 }
 
 const WEST = Math.PI - 0.35;
+// Where the sun stands by day in every picture of the city: in the south-west, over a third of the way up.
+const NOON = { round: Math.atan2(0.6, -0.62), height: 0.62 } as const;
+// How strongly the sun brings out the grain of what it falls on, and how dark it is where little of the sky is seen.
+const GRAIN = 0.9;
+const CLOSED_IN = 0.42;
 const HOURS: Readonly<Record<Daylight, Hour>> = {
   day: {
     tint: 0xffffff, lamps: 0, haze: 0xe3ecea, clearFor: 115, warm: 0xfff0cf, warmth: 0.75, mid: 0x9fcde6, top: 0x4a92ca,
-    round: WEST, height: 0.26, glitter: 0.8, disc: 0xfff2cc, radius: 0.021, reach: 0.05, puff: 0xffffff, shade: 0xb4cbdd, stars: 0,
-    rain: { tint: 0xd0d4e0, lamps: 0.3, sky: [0xb9c3c9, 0x97a5b0, 0x7d8c99], puff: 0xb9c4cc, shade: 0x8695a3 },
+    ...NOON, glitter: 0.8, disc: 0xfff2cc, radius: 0.021, reach: 0.05, puff: 0xffffff, shade: 0xb4cbdd, stars: 0,
+    sunlit: [1.06, 1.025, 0.96], sunless: [0.61, 0.635, 0.69], casts: 1, cast: NOON.height,
+    rain: { tint: 0xd0d4e0, lamps: 0.3, sky: [0xb9c3c9, 0x97a5b0, 0x7d8c99], puff: 0xa6b2bb, shade: 0x788794 },
   },
   sunset: {
     tint: 0xffd5c6, lamps: 0.5, haze: 0xf0bfa2, clearFor: 100, warm: 0xffb465, warmth: 0.95, mid: 0xcf8f98, top: 0x51629b,
     round: WEST, height: 0.085, glitter: 1, disc: 0xffd9a0, radius: 0.03, reach: 0.25, puff: 0xffd9b8, shade: 0xa87a93, stars: 0,
-    rain: { tint: 0xe6bfb6, lamps: 0.65, sky: [0xb59a98, 0x8f7f8c, 0x67657f], puff: 0xc2a3a0, shade: 0x7d7186 },
+    sunlit: [1.1, 0.98, 0.84], sunless: [0.6, 0.6, 0.74], casts: 0.9, cast: 0.27,
+    rain: { tint: 0xe6bfb6, lamps: 0.65, sky: [0xb59a98, 0x8f7f8c, 0x67657f], puff: 0xad9395, shade: 0x766b80 },
   },
   dusk: {
     tint: 0xa5a0d7, lamps: 1, haze: 0x7d749c, clearFor: 95, warm: 0xe58f78, warmth: 0.85, mid: 0x47518a, top: 0x1b2650,
     round: 0.62, height: 0.2, glitter: 0.5, disc: 0xe9edff, radius: 0.019, reach: 0.12, puff: 0x8d86b4, shade: 0x444a78, stars: 0.85,
+    sunlit: [1, 1, 1], sunless: [0.86, 0.88, 0.94], casts: 0, cast: 0.2,
     rain: { tint: 0x8d8dbd, lamps: 1, sky: [0x555876, 0x40455f, 0x2c314a], puff: 0x5d6080, shade: 0x383d57 },
   },
 };
@@ -108,6 +131,9 @@ function lightOf(hour: Hour, raining: boolean): Float32Array {
   set('uPuff', raining ? rain.puff : hour.puff, 1);
   set('uShade', raining ? rain.shade : hour.shade, raining ? 0 : hour.stars);
   out[at('uPage') + 1] = raining ? 0 : hour.reach;
+  out[at('uSunAcross') + 3] = raining ? 0 : hour.casts;
+  out.set(raining ? [1, 1, 1, 0] : [...hour.sunlit, GRAIN], at('uSunlit'));
+  out.set([...(raining ? [1, 1, 1] : hour.sunless), CLOSED_IN], at('uSunless'));
   return out;
 }
 
@@ -119,6 +145,13 @@ function lightFor(daylight: Daylight, raining: boolean): Float32Array {
   return light;
 }
 
+// The way each hour's sun throws its shadows.
+const AXES: Readonly<Record<Daylight, SunAxes>> = {
+  day: sunAxes(HOURS.day.round, HOURS.day.cast),
+  sunset: sunAxes(HOURS.sunset.round, HOURS.sunset.cast),
+  dusk: sunAxes(HOURS.dusk.round, HOURS.dusk.cast),
+};
+
 // What the shape and ground programs read of each vertex: place, sticker corner and push, colour, traits.
 const ATTRIBUTES = [[3, 0], [3, 12], [4, 24], [4, 28]] as const;
 
@@ -127,6 +160,7 @@ class HeldMesh implements GpuMesh {
   readonly solid: number;
   readonly fine: number;
   readonly clear: number;
+  readonly leaf: number;
   readonly vao: WebGLVertexArrayObject;
   /** Whether there is water on it or beside it, once that has been looked up. */
   wet: boolean | null = null;
@@ -137,6 +171,7 @@ class HeldMesh implements GpuMesh {
     this.solid = data.solid;
     this.fine = data.fine;
     this.clear = data.clear;
+    this.leaf = data.leaf;
     this.vao = gl.createVertexArray();
     this.#buffers = [gl.createBuffer(), gl.createBuffer()];
     gl.bindVertexArray(this.vao);
@@ -199,12 +234,12 @@ class Sighted<T> {
   }
 }
 
+const NOWHERE = [0, 0, 0] as const;
 const SEA_RINGS = [0.3, 1, 2.5, 6, 14, 32, 75, 180, 500, 6000] as const;
 const SEA_SPOKES = 48;
 const BOARD_FLOATS = 5;
 // A strip of triangles between a mirror's box and its glass: each corner of both, and the first again.
 const MASK_POINTS = 10;
-const CLOUD_FLOATS = 8;
 
 // The sea's sheet, finer near the eye, around the spot under it.
 function seaSheet(): { readonly points: Float32Array; readonly indices: Uint16Array } {
@@ -224,30 +259,6 @@ function seaSheet(): { readonly points: Float32Array; readonly indices: Uint16Ar
   return { points: new Float32Array(points), indices: new Uint16Array(indices) };
 }
 
-// Heaps of cloud all the way round: small hazy ones low down, then larger ones in front of them.
-function cloudBank(): Float32Array {
-  const out: number[] = [];
-  const { across, down, width, height } = CLOUD_SHEET;
-  const row = (count: number, half: number, middle: number, spread: number, drift: number, deep: number, from: number): void => {
-    for (let i = 0; i < count; i++) {
-      // Plain arithmetic scatters them, the same way on every device.
-      const odd = (k: number): number => ((i * 0.618034 + from) * k) % 1;
-      const round = ((i + 0.62 * odd(7.3)) / count) * Math.PI * 2 + from;
-      const w = half * (0.72 + 0.56 * odd(3.7));
-      const h = (w * height) / width;
-      const y = middle + (odd(5.1) - 0.5) * spread;
-      const kind = (i * 5 + Math.round(from * 10)) % (across * down);
-      const [u0, v0] = [(kind % across) / across, Math.floor(kind / across) / down];
-      const corner = (cx: number, cy: number): readonly number[] => [round, y, drift, deep, cx * w, cy * h, u0 + (0.5 + cx * 0.5) / across, v0 + (0.5 - cy * 0.5) / down];
-      for (const [cx, cy] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) out.push(...corner(cx, cy));
-    }
-  };
-  row(11, 0.16, 0.06, 0.03, 0.0005, 0.45, 0.4);
-  row(7, 0.26, 0.15, 0.06, 0.0009, 0.18, 1.7);
-  row(4, 0.36, 0.29, 0.08, 0.0014, 0.03, 2.9);
-  return new Float32Array(out);
-}
-
 /** Everything the renderer makes for itself: programs, patterns and its own sheets. Made again after a lost context. */
 class Kit {
   readonly shape: Program;
@@ -257,6 +268,9 @@ class Kit {
   readonly cloud: Program;
   readonly board: Program;
   readonly mask: Program;
+  readonly leaf: Program;
+  readonly rain: Program;
+  readonly sculpt: Program;
   readonly scene: WebGLBuffer;
   readonly stride: number;
   /** How finely the card keeps pictures seen almost edge on, as the road is. */
@@ -273,10 +287,15 @@ class Kit {
   readonly #gl: Gl;
   readonly #buffers: WebGLBuffer[] = [];
   readonly #textures: WebGLTexture[] = [];
-  readonly #chores: { readonly unit: number; readonly painting: Painting }[] = [];
+  // These come from the network, so nothing waits for them.
+  readonly #foliage: LayerStack;
+  readonly #clouds: LayerStack;
+  readonly #stacks: readonly { readonly unit: number; readonly stack: LayerStack }[];
+  #surfaces: Painting | null;
+  #swell: Painting | null;
   #ready = false;
 
-  constructor(gl: Gl) {
+  constructor(gl: Gl, low: boolean) {
     this.#gl = gl;
     this.slant = finestSlant(gl);
     this.shape = new Program(gl, SHAPE_VERTEX, SHAPE_FRAGMENT);
@@ -286,6 +305,9 @@ class Kit {
     this.cloud = new Program(gl, CLOUD_VERTEX, CLOUD_FRAGMENT);
     this.board = new Program(gl, BOARD_VERTEX, BOARD_FRAGMENT);
     this.mask = new Program(gl, MASK_VERTEX, MASK_FRAGMENT);
+    this.leaf = new Program(gl, LEAF_VERTEX, LEAF_FRAGMENT);
+    this.rain = new Program(gl, RAIN_VERTEX, RAIN_FRAGMENT);
+    this.sculpt = new Program(gl, SCULPT_VERTEX, SCULPT_FRAGMENT);
 
     const sheet = seaSheet();
     this.seaVao = this.#sheet([[2, 0]], 8, sheet.points);
@@ -308,11 +330,19 @@ class Kit {
     const align = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number;
     this.stride = Math.ceil((SCENE_FLOATS * 4) / align) * align;
 
-    for (const [unit, make, paint] of [[UNITS.uSwell, swellTexture, paintSwell], [UNITS.uGrain, grainTexture, paintGrain], [UNITS.uClouds, cloudTexture, paintClouds], [UNITS.uRooms, roomTexture, paintRooms]] as const) {
+    gl.activeTexture(gl.TEXTURE0 + UNITS.uSwell);
+    this.#textures.push(swellTexture(gl, this.slant));
+    this.#swell = paintSwell(gl);
+    gl.activeTexture(gl.TEXTURE0 + UNITS.uSurface);
+    this.#textures.push(surfaceTexture(gl, this.slant));
+    this.#surfaces = paintSurfaces(gl);
+    const stacked = (unit: number, plan: StackPlan): LayerStack => {
       gl.activeTexture(gl.TEXTURE0 + unit);
-      this.#textures.push(make(gl, this.slant));
-      this.#chores.push({ unit, painting: paint(gl) });
-    }
+      return new LayerStack(gl, plan);
+    };
+    this.#foliage = stacked(UNITS.uFoliage, foliagePlan(low));
+    this.#clouds = stacked(UNITS.uClouds, cloudPlan(low));
+    this.#stacks = [{ unit: UNITS.uClouds, stack: this.#clouds }, { unit: UNITS.uFoliage, stack: this.#foliage }, { unit: UNITS.uRooms, stack: stacked(UNITS.uRooms, roomPlan(low)) }];
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -322,7 +352,17 @@ class Kit {
   }
 
   get #programs(): readonly Program[] {
-    return [this.shape, this.ground, this.sea, this.sky, this.cloud, this.board, this.mask];
+    return [this.shape, this.ground, this.sea, this.sky, this.cloud, this.board, this.mask, this.leaf, this.rain, this.sculpt];
+  }
+
+  /** Whether the leaves of its foliage can be drawn as they will stay. */
+  get leafy(): boolean {
+    return this.#foliage.settled;
+  }
+
+  /** Whether there are clouds to show. */
+  get cloudy(): boolean {
+    return this.#clouds.settled;
   }
 
   /** Whether it can draw; the browser takes a moment to build the programs. Throws if it cannot build them. */
@@ -336,12 +376,21 @@ class Kit {
   /** Paints a little more of the patterns; true once they are all done. */
   tend(): boolean {
     const gl = this.#gl;
-    const [chore] = this.#chores;
-    if (chore === undefined) return true;
-    gl.activeTexture(gl.TEXTURE0 + chore.unit);
-    if (chore.painting.next().done === true) this.#chores.shift();
+    if (this.#swell !== null) {
+      gl.activeTexture(gl.TEXTURE0 + UNITS.uSwell);
+      if (this.#swell.next().done === true) this.#swell = null;
+    } else if (this.#surfaces !== null) {
+      gl.activeTexture(gl.TEXTURE0 + UNITS.uSurface);
+      if (this.#surfaces.next().done === true) this.#surfaces = null;
+    }
+    if (this.#swell === null) {
+      for (const { unit, stack } of this.#stacks) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        stack.tend();
+      }
+    }
     gl.activeTexture(gl.TEXTURE0);
-    return this.#chores.length === 0;
+    return this.#swell === null;
   }
 
   #sheet(parts: readonly (readonly [size: number, offset: number])[], stride: number, points: Float32Array): WebGLVertexArrayObject {
@@ -361,6 +410,8 @@ class Kit {
 
   delete(): void {
     const gl = this.#gl;
+    this.#surfaces?.return();
+    for (const { stack } of this.#stacks) stack.delete();
     for (const program of this.#programs) program.delete();
     for (const buffer of [...this.#buffers, this.scene]) gl.deleteBuffer(buffer);
     for (const texture of this.#textures) gl.deleteTexture(texture);
@@ -381,11 +432,17 @@ export class DriveRenderer {
 
   readonly #canvas: HTMLCanvasElement;
   readonly #gl: Gl;
+  readonly #low: boolean;
   #kit: Kit | null;
   #epoch = 0;
-  readonly #held = new Set<HeldMesh | HeldPicture>();
+  readonly #held = new Set<HeldMesh | HeldPicture | HeldSculpt>();
   #world: DriveWorld | null = null;
   #map: readonly WebGLTexture[] = [];
+  // None on a slow device, whose ground has them painted on.
+  #shadows: SunShadows | null = null;
+  readonly #standing: Caster[] = [];
+  readonly #moving: MovingCaster[] = [];
+  readonly #models: Sculpted[] = [];
 
   #cssW = 1;
   #cssH = 1;
@@ -397,6 +454,7 @@ export class DriveRenderer {
   #scene: Float32Array;
   readonly #city = new Sighted<HeldMesh>();
   readonly #things = new Sighted<Placed>();
+  readonly #sculpts = new Sighted<Sculpted>();
   readonly #ground = new Sighted<GroundPatch>();
   readonly #boards = new Sighted<Board>();
   #boardPoints = new Float32Array(BOARD_FLOATS * 4 * 32);
@@ -408,13 +466,14 @@ export class DriveRenderer {
     this.#kit = null;
     this.#held.clear();
     this.#map = [];
+    this.#shadows = null;
     this.#epoch++;
     this.onLost?.();
   };
 
   readonly #restored = (): void => {
     try {
-      this.#kit = new Kit(this.#gl);
+      this.#kit = new Kit(this.#gl, this.#low);
     } catch (error) {
       reportError(error);
       return;
@@ -423,21 +482,22 @@ export class DriveRenderer {
     this.onRestored?.();
   };
 
-  private constructor(canvas: HTMLCanvasElement, gl: Gl) {
+  private constructor(canvas: HTMLCanvasElement, gl: Gl, low: boolean) {
     this.#canvas = canvas;
     this.#gl = gl;
-    this.#kit = new Kit(gl);
+    this.#low = low;
+    this.#kit = new Kit(gl, low);
     this.#scene = new Float32Array((this.#kit.stride / 4) * (1 + MOST_MIRRORS));
     canvas.addEventListener('webglcontextlost', this.#lost);
     canvas.addEventListener('webglcontextrestored', this.#restored);
   }
 
-  /** Starts drawing on a canvas, or returns null where the browser or the device cannot draw in 3D. */
-  static create(canvas: HTMLCanvasElement): DriveRenderer | null {
+  /** Starts drawing on a canvas, or returns null where the browser or the device cannot draw in 3D. `low` asks less of a slow one. */
+  static create(canvas: HTMLCanvasElement, low = false): DriveRenderer | null {
     const gl = openGl(canvas);
     if (gl === null) return null;
     try {
-      return new DriveRenderer(canvas, gl);
+      return new DriveRenderer(canvas, gl, low);
     } catch (error) {
       reportError(error);
       return null;
@@ -457,6 +517,8 @@ export class DriveRenderer {
       return make();
     });
     gl.activeTexture(gl.TEXTURE0);
+    this.#shadows?.delete();
+    this.#shadows = this.#low ? null : new SunShadows(gl, w.width, w.height, { sun: UNITS.uSunMap, heights: UNITS.uHeights });
     for (const held of this.#held) if (held instanceof HeldMesh) held.wet = null;
   }
 
@@ -477,6 +539,13 @@ export class DriveRenderer {
     return held;
   }
 
+  /** Hands a model from Blender to the graphics card. */
+  sculpt(data: Sculpt): GpuSculpt {
+    const held = new HeldSculpt(this.#gl, data, this.#epoch);
+    this.#held.add(held);
+    return held;
+  }
+
   /** Hands a painted canvas to the graphics card; the canvas itself is not needed afterwards. */
   picture(canvas: HTMLCanvasElement): GpuPicture {
     const held = new HeldPicture(this.#gl, canvas, this.#kit?.slant ?? 1, this.#epoch);
@@ -484,9 +553,9 @@ export class DriveRenderer {
     return held;
   }
 
-  /** Lets go of a mesh or a picture. */
-  free(x: GpuMesh | GpuPicture): void {
-    if ((x instanceof HeldMesh || x instanceof HeldPicture) && this.#held.delete(x)) x.delete(this.#gl);
+  /** Lets go of a mesh, a model or a picture. */
+  free(x: GpuMesh | GpuPicture | GpuSculpt): void {
+    if ((x instanceof HeldMesh || x instanceof HeldPicture || x instanceof HeldSculpt) && this.#held.delete(x)) x.delete(this.#gl);
   }
 
   /**
@@ -510,7 +579,8 @@ export class DriveRenderer {
     const ready = this.#isReady(kit);
     const settled = ready && kit.tend();
     this.#fit(settled ? this.#sharpness.frame(gap) : this.#sharpness.share);
-    this.#follow(lightFor(frame.daylight, frame.raining), settled, gap / 1000);
+    const light = lightFor(frame.daylight, frame.raining);
+    this.#follow(light, settled && kit.cloudy, gap / 1000);
     if (!ready) {
       const haze = at('uHaze');
       gl.clearColor(this.#light[haze] ?? 0, this.#light[haze + 1] ?? 0, this.#light[haze + 2] ?? 0, 1);
@@ -518,6 +588,7 @@ export class DriveRenderer {
       return;
     }
 
+    this.#cast(kit, frame, (light[at('uSunAcross') + 3] ?? 0) > 0, gap / 1000);
     const pixels = this.#canvas.width / this.#cssW;
     const mirrors = Math.min(frame.mirrors.length, MOST_MIRRORS);
     const main = lensFor(frame.eye, frame.fov, frame.horizon, this.#cssW, this.#cssH);
@@ -563,6 +634,8 @@ export class DriveRenderer {
     this.#held.clear();
     for (const texture of this.#map) this.#gl.deleteTexture(texture);
     this.#map = [];
+    this.#shadows?.delete();
+    this.#shadows = null;
     this.#kit?.delete();
     this.#kit = null;
   }
@@ -578,7 +651,7 @@ export class DriveRenderer {
   // Whether the programs are there to draw with. If they cannot be built, the owner is told as if the card were gone.
   #isReady(kit: Kit): boolean {
     try {
-      return kit.ready;
+      return (this.#shadows?.isReady(SCENE_BLOCK, UNITS) ?? true) && kit.ready;
     } catch (error) {
       reportError(error);
       this.#kit = null;
@@ -587,7 +660,26 @@ export class DriveRenderer {
     }
   }
 
-  // Eases the light toward the hour's, or takes it at once on the first frame and after a pause. Clouds fade in when painted.
+  // Has the shadows' pictures keep up with everything that stands or moves.
+  #cast(kit: Kit, frame: DriveFrame, sunny: boolean, seconds: number): void {
+    const shadows = this.#shadows;
+    if (shadows === null) return;
+    const mine = (mesh: GpuMesh): mesh is HeldMesh => mesh instanceof HeldMesh && mesh.epoch === this.#epoch;
+    this.#standing.length = 0;
+    this.#moving.length = 0;
+    for (const mesh of frame.city) if (mine(mesh)) this.#standing.push(mesh);
+    for (const thing of frame.things) if (mine(thing.mesh)) this.#moving.push(thing as MovingCaster);
+    this.#gl.disable(this.#gl.SCISSOR_TEST);
+    this.#models.length = 0;
+    for (const thing of frame.sculpts) if (this.#isMine(thing.sculpt)) this.#models.push(thing);
+    shadows.follow(frame.eye, this.#standing, this.#moving, this.#models, sunny ? AXES[frame.daylight] : null, kit.leafy, seconds);
+  }
+
+  #isMine(sculpt: GpuSculpt): sculpt is HeldSculpt {
+    return sculpt instanceof HeldSculpt && sculpt.epoch === this.#epoch;
+  }
+
+  // Eases the light toward the hour's, or takes it at once on the first frame and after a pause. Clouds fade in once they are here.
   #follow(to: Float32Array, cloudy: boolean, seconds: number): void {
     const share = seconds < 1 ? 1 - Math.exp(-seconds / LIGHT_EASES_S) : 1;
     const light = this.#light;
@@ -618,6 +710,14 @@ export class DriveRenderer {
     const world = this.#world;
     if (world !== null) set('uMap', world.width, world.height, 1 / world.sea.width, 1 / world.sea.height);
     set('uPage', perTangent, this.#light[at('uPage') + 1] ?? 0, 0, 0);
+    const cast = this.#shadows?.state ?? null;
+    const { across, rise, toward } = cast?.axes ?? AXES[frame.daylight];
+    set('uSunAcross', ...across, (this.#light[at('uSunAcross') + 3] ?? 0) * (cast?.share ?? 0));
+    set('uSunRise', ...rise, 0);
+    set('uSunToward', ...toward, 0);
+    set('uSunNearby', ...(cast?.nearby ?? NOWHERE), 0);
+    set('uSunWhole', ...(cast?.whole ?? NOWHERE), 0);
+    if (this.#shadows === null) scene[start + at('uSunless') + 3] = 0;
   }
 
   // Finds what one way of looking has in view, nearest first.
@@ -625,6 +725,7 @@ export class DriveRenderer {
     const epoch = this.#epoch;
     this.#city.clear();
     this.#things.clear();
+    this.#sculpts.clear();
     this.#ground.clear();
     this.#boards.clear();
     const seen = (box: MeshData['box']): number => sighting(lens, box.x0, box.y0, box.x1, box.y1, box.top);
@@ -640,6 +741,13 @@ export class DriveRenderer {
       const round = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(y0), Math.abs(y1))) * scale;
       const far = sighting(lens, x - round, y - round, x + round, y + round, z + top * scale);
       if (far < reach) this.#things.add(thing, far);
+    }
+    for (const thing of frame.sculpts) {
+      const { sculpt, x, y, z, scale } = thing;
+      if (!this.#isMine(sculpt) || thing.alpha <= 0) continue;
+      const round = reachOf(sculpt.box) * scale;
+      const far = sighting(lens, x - round, y - round, x + round, y + round, z + sculpt.box.top * scale);
+      if (far < reach) this.#sculpts.add(thing, far);
     }
     for (const patch of frame.ground) {
       if (!(patch.mesh instanceof HeldMesh) || patch.mesh.epoch !== epoch || !(patch.picture instanceof HeldPicture) || patch.picture.epoch !== epoch) continue;
@@ -722,6 +830,9 @@ export class DriveRenderer {
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     }
 
+    this.#leafPass(kit);
+    this.#sculptPass(kit, lens, 'solid');
+
     this.#groundPass(kit, 0.98, 2, false);
     kit.sea.use();
     gl.bindVertexArray(kit.seaVao);
@@ -742,8 +853,15 @@ export class DriveRenderer {
     gl.depthMask(true);
     this.#boardPass(kit);
     this.#fadedPass(kit);
+    this.#sculptPass(kit, lens, 'faded');
     gl.depthMask(false);
     this.#clearPass(kit);
+    this.#sculptPass(kit, lens, 'clear');
+    if (mirror === null && (this.#light[at('uTop') + 3] ?? 0) > 0) {
+      kit.rain.use();
+      gl.bindVertexArray(kit.bareVao);
+      gl.drawArrays(gl.TRIANGLES, 0, (this.#low ? DROPS.low : DROPS.high) * DROPS.corners);
+    }
     gl.depthMask(true);
   }
 
@@ -794,6 +912,50 @@ export class DriveRenderer {
       this.#stand(kit, thing);
       run(thing.mesh, this.#things.far[i] ?? 0);
     });
+  }
+
+  // Greenery, its leaves cut out by how much of each pixel they cover.
+  #leafPass(kit: Kit): void {
+    const gl = this.#gl;
+    const { leaf } = kit;
+    const run = (mesh: HeldMesh): void => { this.#run(mesh, mesh.solid + mesh.fine + mesh.clear, mesh.leaf); };
+    leaf.use();
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.uniform4f(leaf.at('uPlace'), 0, 0, 0, 1);
+    gl.uniform3f(leaf.at('uTurn'), 1, 0, 0);
+    for (const mesh of this.#city.items) run(mesh);
+    for (const thing of this.#things.items) {
+      if (isFaded(thing) || !(thing.mesh instanceof HeldMesh) || thing.mesh.leaf === 0) continue;
+      gl.uniform4f(leaf.at('uPlace'), thing.x, thing.y, thing.z, thing.scale);
+      gl.uniform3f(leaf.at('uTurn'), Math.cos(thing.heading), Math.sin(thing.heading), 0);
+      run(thing.mesh);
+    }
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+  }
+
+  // Models: all that is solid, nearest first; then those half faded, whose far sides stay hidden as in `#fadedPass`; and
+  // last whatever is see-through, furthest first.
+  #sculptPass(kit: Kit, lens: Lens, what: 'solid' | 'faded' | 'clear'): void {
+    const { items, far } = this.#sculpts;
+    if (items.length === 0) return;
+    const gl = this.#gl;
+    // Pixels a tile takes one tile ahead of the eye.
+    const pixels = (this.#canvas.width / 2) * Math.abs(lens.across);
+    kit.sculpt.use();
+    const order = what === 'clear' ? items.map((_, i) => items.length - 1 - i) : items.map((_, i) => i);
+    for (const i of order) {
+      const thing = items[i];
+      if (thing === undefined || !(thing.sculpt instanceof HeldSculpt)) continue;
+      const { sculpt } = thing;
+      if (what === 'clear' ? !sculpt.hasClear : thing.alpha < 0.995 !== (what === 'faded')) continue;
+      const level = sculpt.levelFor((sculpt.box.top * thing.scale * pixels) / Math.max(far[i] ?? 0, 0.3), this.#low);
+      if (what === 'faded') {
+        gl.colorMask(false, false, false, false);
+        sculpt.draw(gl, kit.sculpt, thing, level, false);
+        gl.colorMask(true, true, true, true);
+      }
+      sculpt.draw(gl, kit.sculpt, thing, level, what === 'clear');
+    }
   }
 
   // The ground's opaque parts first, so the sea is only worked out where it shows; then the soft edges over it.

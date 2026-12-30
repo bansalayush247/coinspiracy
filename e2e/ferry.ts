@@ -167,6 +167,7 @@ async function main(): Promise<void> {
     await page.waitForTimeout(300);
     check((await ferryState(page))?.progress !== 1, 'the crossing cannot be skipped in its first second');
     await page.waitForTimeout(1_800);
+    check(await page.isHidden('#city-cockpit'), 'the street of Port Concord stays out of sight until the ferry lands');
     await page.screenshot({ path: `${EVIDENCE}crossing-to-city.png` });
     const skippedAt = Date.now();
     await page.keyboard.press('e');

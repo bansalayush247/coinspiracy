@@ -56,7 +56,6 @@ const LEATHER = [0xb8323a, 0x2f8a86] as const;
 const CLOTH: readonly number[] = [...FABRIC, ...SUITS];
 const HARBOUR = 0x2f5a8a;
 const NEON = [0xff4fa8, 0x3ff0e0, 0xffd83a, 0x8a6aff, 0x6aff7a] as const;
-const CABINETS = [0xe0574b, 0x2f7ad0, 0xffb830, 0x8a4ad8, 0x2fa87a, 0xff7a3a, 0xd83a8a, 0x1e2a44] as const;
 const GLASS = [0x9fc8e8, 0xf2b8c8, 0xf6d88a, 0xb8d8a8, 0xc8b8e8] as const;
 const FISH = [0x9aaabb, 0x8a9aae, 0xd88a7a, 0xc8505a, 0xb8c4c8, 0x7a8aa0] as const;
 const ICE = 0xe8f2f6;
@@ -647,6 +646,8 @@ interface Decor {
   readonly kind: DecorKind;
   readonly side: Side;
   readonly u: number;
+  /** How many of its kind were put up before it, for things that must not look alike. */
+  readonly nth?: number;
 }
 
 // The wall tiles with nothing tall standing in front of them.
@@ -680,7 +681,7 @@ function planWalls(layout: RoomLayout, room: RoomKind, seed: number): Decor[] {
   const out: Decor[] = [];
   const put = (kind: DecorKind, side: Side, list: number[]): void => {
     const u = take(list, rand);
-    if (u !== null) out.push({ kind, side, u });
+    if (u !== null) out.push({ kind, side, u, nth: out.filter((d) => d.kind === kind).length });
   };
   const vault = layout.furniture.find((f) => f.piece === 'vaultDoor');
   if (vault !== undefined) for (const u of [vault.c - 1, vault.c + vault.w]) north.splice(north.indexOf(u), north.includes(u) ? 1 : 0);
@@ -1115,34 +1116,64 @@ function drawNeon(g: G, d: Decor, h: number, rand: () => number): void {
   }
 }
 
-// A framed game poster: a bright field with a rocket, planets and stars, and a title bar.
+// A framed poster for one of three made-up games: a rocket and a ringed planet, an octopus under a yellow submarine, or
+// a dragon over a castle.
 function drawPoster(g: G, d: Decor, rand: () => number): void {
-  const { side } = d;
+  const { side, nth = 0 } = d;
   const pl = 1 + FACE * 2;
   const u0 = d.u + 0.22;
   const u1 = d.u + 0.78;
   const z0 = 50 + rand() * 6;
   const z1 = z0 + 40;
-  const field = pick([0x2a2a6a, 0x5a1a4a, 0x1a4a5a, 0x3a1a6a], rand);
+  const at = (u: number, v: number): readonly [number, number] => [u0 + 0.03 + u * (u1 - u0 - 0.06), z0 + 2 + v * 36];
+  const patch = (pts: readonly (readonly [number, number])[], col: number): void => { poly(g, side, pl, pts.map(([u, v]) => at(u, v)), onWall(side, col)); };
+  const band = (v0: number, v1: number, col: number): void => { patch([[0, v0], [1, v0], [1, v1], [0, v1]], col); };
+  const disc = (u: number, v: number, r: number, col: number, from = 0, to = Math.PI * 2): void => {
+    const [x, z] = at(u, v);
+    fan(g, onWall(side, col), ring(side, pl, x, z, r * 0.5, 18, from, to, to - from > 6));
+  };
   plate(g, side, pl - FACE, u0 + 0.04, u1 + 0.05, z0 - 3, z1 - 3, SHADOW, 0.3);
   plate(g, side, pl, u0, u1, z0, z1, onWall(side, 0x14101e));
-  plate(g, side, pl, u0 + 0.03, u1 - 0.03, z0 + 2, z1 - 2, onWall(side, field));
-  plate(g, side, pl, u0 + 0.03, u1 - 0.03, z0 + 2, z0 + 12, onWall(side, lit(field, 0.15)));
-  for (let i = 0; i < 9; i++) {
-    const p = fp(side, u0 + 0.06 + rand() * (u1 - u0 - 0.12), pl, z0 + 14 + rand() * 18);
-    g.fillStyle(WHITE, 0.8);
-    g.fillCircle(p.x, p.y, (0.6 + rand() * 0.6) * S);
+  if (nth % 3 === 0) {
+    band(0, 0.8, 0x2a1a66);
+    band(0.8, 1, 0x140c38);
+    for (const [u, v] of [[0.12, 0.7], [0.3, 0.2], [0.55, 0.74], [0.84, 0.62], [0.9, 0.5], [0.2, 0.45]] as const) disc(u, v, 0.02, WHITE);
+    disc(0.7, 0.24, 0.27, 0xe8603a);
+    disc(0.66, 0.26, 0.2, 0xff8a4a);
+    patch([[0, 0], [0.16, 0], [0.42, 0.36], [0.28, 0.42]], 0xffc83a);
+    patch([[0.3, 0.44], [0.46, 0.38], [0.64, 0.62], [0.62, 0.74], [0.5, 0.7]], 0xf4f0e8);
+    patch([[0.64, 0.62], [0.62, 0.74], [0.5, 0.7]], 0xd82a34);
+    disc(0.49, 0.56, 0.06, 0x6ad8f0);
+    patch([[0.1, 0.86], [0.9, 0.86], [0.9, 0.95], [0.1, 0.95]], 0xffd83a);
+    return;
   }
-  const planet = pick(NEON, rand);
-  fan(g, onWall(side, planet), ring(side, pl, u0 + (u1 - u0) * 0.7, z0 + 24, 0.09, 16));
-  fan(g, onWall(side, lit(planet, 0.4)), ring(side, pl, u0 + (u1 - u0) * 0.68, z0 + 25, 0.04, 10));
-  const rc = u0 + (u1 - u0) * 0.35;
-  poly(g, side, pl, [[rc - 0.05, z0 + 14], [rc + 0.05, z0 + 14], [rc + 0.05, z0 + 26], [rc, z0 + 33], [rc - 0.05, z0 + 26]], onWall(side, 0xf2ece0));
-  poly(g, side, pl, [[rc - 0.05, z0 + 14], [rc - 0.1, z0 + 12], [rc - 0.05, z0 + 20]], onWall(side, 0xe0574b));
-  poly(g, side, pl, [[rc + 0.05, z0 + 14], [rc + 0.1, z0 + 12], [rc + 0.05, z0 + 20]], onWall(side, 0xe0574b));
-  poly(g, side, pl, [[rc - 0.03, z0 + 14], [rc + 0.03, z0 + 14], [rc, z0 + 7]], onWall(side, 0xffc860));
-  plate(g, side, pl, u0 + 0.06, u1 - 0.06, z1 - 9, z1 - 4, onWall(side, pick([0xffd83a, 0xff4fa8, 0x3ff0e0], rand)));
-  plate(g, side, pl, u0 + 0.1, u1 - 0.1, z0 + 4, z0 + 6, onWall(side, WHITE), 0.6);
+  if (nth % 3 === 1) {
+    band(0, 1, 0x4ac0b4);
+    band(0, 0.7, 0x1a8a8e);
+    band(0, 0.4, 0x0a5a6a);
+    for (const [u, lean] of [[0.12, -0.02], [0.28, 0.06], [0.72, -0.06], [0.88, 0.02]] as const) patch([[u - 0.05, 0.62], [u + 0.03, 0.62], [u + lean + 0.1, 0.2], [u + lean - 0.06, 0.2]], 0x9a2a1e);
+    disc(0.5, 0.36, 0.24, 0xe0522a);
+    for (const u of [0.4, 0.6] as const) {
+      disc(u, 0.32, 0.07, 0xfff4d0);
+      disc(u, 0.32, 0.035, 0x1a1420);
+    }
+    disc(0.52, 0.76, 0.15, 0xf0b01a);
+    patch([[0.34, 0.72], [0.72, 0.72], [0.72, 0.8], [0.34, 0.8]], 0xffd040);
+    patch([[0.48, 0.8], [0.58, 0.8], [0.58, 0.88], [0.48, 0.88]], 0xf0b01a);
+    band(0, 0.14, 0x06202a);
+    patch([[0.08, 0.04], [0.92, 0.04], [0.92, 0.1], [0.08, 0.1]], 0xffe8b0);
+    return;
+  }
+  band(0, 1, 0xf4e4c0);
+  patch([[0.06, 0.27], [0.94, 0.27], [0.94, 0.96], [0.06, 0.96]], 0xe8702a);
+  patch([[0.06, 0.7], [0.94, 0.7], [0.94, 0.96], [0.06, 0.96]], 0x7a1e3a);
+  disc(0.5, 0.5, 0.29, 0xffe08a);
+  patch([[0.2, 0.27], [0.34, 0.43], [0.68, 0.43], [0.84, 0.27]], 0x1e1018);
+  for (const [u, w, top] of [[0.35, 0.1, 0.56], [0.45, 0.13, 0.64], [0.58, 0.09, 0.53]] as const) patch([[u, 0.42], [u + w, 0.42], [u + w, top], [u, top]], 0x1e1018);
+  patch([[0.45, 0.64], [0.58, 0.64], [0.515, 0.73]], 0x1e1018);
+  patch([[0.55, 0.8], [0.36, 0.93], [0.13, 0.86], [0.36, 0.79]], 0x1e1018);
+  patch([[0.55, 0.8], [0.66, 0.94], [0.88, 0.9], [0.7, 0.8]], 0x1e1018);
+  patch([[0.12, 0.09], [0.88, 0.09], [0.88, 0.17], [0.12, 0.17]], 0x7a1e3a);
 }
 
 // A framed chart on the office wall: bars or a rising line on white paper.
@@ -3465,12 +3496,64 @@ function kitchenPlan(f: Furniture, layout: RoomLayout): { readonly a0: number; r
   return { a0, a1, r0, modules, mw: (a1 - r0) / modules, hobAt, sinkAt: Math.min(modules - 1, Math.max(hobAt + 2, Math.floor(modules * 0.6))), fridge };
 }
 
-/** Where food is cooked and dished up in a kitchen, as points on its piece: the hob, and the worktop next to it. */
-export function stoveOf(f: Furniture, layout: RoomLayout): { readonly hob: { readonly along: number; readonly out: number }; readonly side: { readonly along: number; readonly out: number } } {
-  const { r0, mw, hobAt } = kitchenPlan(f, layout);
+/** What stands on the hob and is taken up to cook with. */
+export type Vessel = 'kettle' | 'pan' | 'pot';
+
+/** The vessels of a kitchen, in the order they are drawn: whatever stands nearer the eye comes later. */
+export const VESSELS: readonly Vessel[] = Object.freeze(['pot', 'kettle', 'pan'] as const);
+
+/** The enamel of the kettle and the pot, and the iron of the pan. */
+export const VESSEL_COLORS: Readonly<Record<Vessel, number>> = Object.freeze({ kettle: 0xc8604a, pan: 0x2a2a32, pot: 0x3f5a7a });
+
+// The hob's glass is wider than the oven under it: its width and depth in tiles, and how far off the wall it lies.
+const HOB_W = 0.86;
+const HOB_D = 0.48;
+const HOB_BACK = 0.1;
+// Each vessel's ring as shares of the glass along and out from the wall, and how wide the vessel is, in tiles.
+const RINGS: Readonly<Record<Vessel, readonly [along: number, out: number, r: number]>> = { kettle: [0.2, 0.62, 0.15], pot: [0.52, 0.3, 0.155], pan: [0.82, 0.68, 0.16] };
+
+/** A place on a piece of furniture: a share of its length, and tiles out from its back. */
+export interface OnPiece {
+  readonly along: number;
+  readonly out: number;
+}
+
+/** Where food is cooked and dished up in a kitchen: each vessel's ring, the worktop to serve on, and where the pot's lid is laid. */
+export function stoveOf(f: Furniture, layout: RoomLayout): { readonly rings: Readonly<Record<Vessel, OnPiece>>; readonly side: OnPiece; readonly rest: OnPiece } {
+  const { a0, r0, mw, hobAt } = kitchenPlan(f, layout);
   const s = span(f, frameOf(f, layout));
-  const share = (a: number): number => (a - s.a0) / (s.a1 - s.a0);
-  return { hob: { along: share(r0 + (hobAt + 0.5) * mw), out: 0.38 }, side: { along: share(r0 + (hobAt + 1.42) * mw), out: 0.44 } };
+  const middle = r0 + (hobAt + 0.5) * mw;
+  const at = (a: number, out: number): OnPiece => ({ along: (a - s.a0) / (s.a1 - s.a0), out });
+  const ring = (v: Vessel): OnPiece => at(middle + (RINGS[v][0] - 0.5) * HOB_W, HOB_BACK + RINGS[v][1] * HOB_D);
+  return { rings: { kettle: ring('kettle'), pan: ring('pan'), pot: ring('pot') }, side: at(middle + HOB_W / 2 + 0.22, 0.42), rest: at(Math.max(a0 + 0.16, middle - HOB_W / 2 - 0.17), 0.48) };
+}
+
+// A vessel as it stands on its ring until somebody cooks with it.
+function vessel(g: G, v: Vessel, x: number, y: number, z: number): void {
+  const col = VESSEL_COLORS[v];
+  const r = RINGS[v][2];
+  if (v === 'pan') {
+    line(g, P(x + r * 0.7, y - r * 0.7, z + 2), P(x + 0.27, y - 0.27, z + 4), 2 * S, 0x2a2a30);
+    tube(g, x, y, r * 0.86, r, z, 1.8, col, shade(col, 0.2), 14);
+    return;
+  }
+  if (v === 'pot') {
+    for (const side of [-1, 1] as const) line(g, P(x + side * r * 0.7, y - side * r * 0.7, z + 7), P(x + side * r, y - side * r, z + 7), 1.8 * S, 0x2a2a30);
+    tube(g, x, y, r, r, z, 9.6, col, lit(col, 0.15), 12);
+    const lid = P(x, y, z + 12);
+    g.fillStyle(0x2a2a30, 1);
+    g.fillCircle(lid.x, lid.y, 1.6 * S);
+    return;
+  }
+  line(g, P(x - r * 0.6, y + r * 0.6, z + 3), P(x - 0.17, y + 0.17, z + 9), 2.4 * S, col);
+  tube(g, x, y, r, r * 0.6, z, 9, col, lit(col, 0.2), 12);
+  const [k0, k1] = [P(x - 0.07, y + 0.07, z + 9), P(x + 0.07, y - 0.07, z + 9)];
+  g.lineStyle(1.6 * S, 0x2a2a30, 1);
+  g.beginPath();
+  g.moveTo(k0.x, k0.y);
+  g.lineTo((k0.x + k1.x) / 2, Math.min(k0.y, k1.y) - 6 * S);
+  g.lineTo(k1.x, k1.y);
+  g.strokePath();
 }
 
 /** The colour of the quilt on a bed. */
@@ -3480,7 +3563,7 @@ export function quiltOf(f: Furniture, seed: number): number {
   return pick(BLANKETS, rand);
 }
 
-function kitchen(g: G, f: Furniture, layout: RoomLayout, rand: () => number, cleared = false): void {
+function kitchen(g: G, f: Furniture, layout: RoomLayout, rand: () => number, taken?: Vessel): void {
   const fr = frameOf(f, layout);
   const s = span(f, fr);
   const { a0, a1, r0, modules, mw, sinkAt, hobAt, fridge } = kitchenPlan(f, layout);
@@ -3548,42 +3631,17 @@ function kitchen(g: G, f: Furniture, layout: RoomLayout, rand: () => number, cle
   const [tx, ty] = xy(fr, sc, b0 + 0.07);
   tube(g, tx, ty, 0.025, 0.02, zt, 10, CHROME, null, 4);
   line(g, P(tx, ty, zt + 10), fp(fr, sc, b0 + 0.26, zt + 9), 2 * S, CHROME);
-  const hob = rectOf(fr, ma(hobAt) + 0.03, b0 + 0.08, ma(hobAt + 1) - 0.03, b1 - 0.06);
+  const hobMid = ma(hobAt) + mw / 2;
+  const hob = rectOf(fr, hobMid - HOB_W / 2, s.b0 + HOB_BACK, hobMid + HOB_W / 2, s.b0 + HOB_BACK + HOB_D);
   fan(g, 0x1e2026, quad(hob.x0, hob.y0, hob.x1, hob.y1, zt + 0.3));
   fan(g, WHITE, quad(hob.x0 + 0.02, hob.y0 + 0.02, hob.x0 + 0.12, hob.y1 - 0.02, zt + 0.3), 0.08);
-  const rings: [number, number][] = [];
-  for (const u of [0.28, 0.72]) for (const v of [0.3, 0.72]) rings.push([hob.x0 + (hob.x1 - hob.x0) * u, hob.y0 + (hob.y1 - hob.y0) * v]);
-  rings.forEach(([x, y], i) => {
-    const c = P(x, y, zt + 0.4);
-    g.lineStyle(1.2 * S, i === 1 && rand() < 0.5 ? 0xe0574b : 0x4a4a52, 0.9);
-    g.strokeEllipse(c.x, c.y, 0.16 * RX, 0.16 * RY, 14);
-  });
-  const [px, py] = rings[2] ?? [hob.x0, hob.y0];
-  if (cleared) {
-    // The same throws as below, so the bowl or board further along stays as it was.
-    rand();
-    rand();
-  } else if (rand() < 0.5) {
-    const potCol = pick([steel, 0xc8604a, 0x3f5a7a], rand);
-    tube(g, px, py, 0.1, 0.1, zt + 0.4, 7, potCol, lit(potCol, 0.15), 10);
-    const lid = P(px, py, zt + 8);
-    g.fillStyle(shade(potCol, 0.2), 1);
-    g.fillCircle(lid.x, lid.y - 1 * S, 1.8 * S);
-    for (const s of [-1, 1] as const) line(g, P(px + s * 0.1, py, zt + 6), P(px + s * 0.15, py, zt + 6.5), 1.6 * S, 0x2a2a30);
-  } else {
-    const ka = hobAt > sinkAt + 2 ? ma(hobAt - 1) + mw / 2 : ma(Math.min(modules - 1, hobAt + 1)) + mw / 2;
-    const [kx, ky] = xy(fr, ka, (b0 + b1) / 2);
-    const kc = pick([0xe0574b, 0xf2ece0, steel, 0x3fa7b5], rand);
-    tube(g, kx, ky, 0.08, 0.06, zt, 9, kc, lit(kc, 0.2), 10);
-    line(g, P(kx + 0.07, ky, zt + 3), P(kx + 0.14, ky - 0.02, zt + 8), 1.8 * S, kc);
-    const k0 = P(kx - 0.04, ky - 0.04, zt + 9);
-    const k1 = P(kx + 0.04, ky + 0.04, zt + 9);
-    g.lineStyle(1.6 * S, 0x2a2a30, 1);
-    g.beginPath();
-    g.moveTo(k0.x, k0.y);
-    g.lineTo((k0.x + k1.x) / 2, Math.min(k0.y, k1.y) - 6 * S);
-    g.lineTo(k1.x, k1.y);
-    g.strokePath();
+  const { rings } = stoveOf(f, layout);
+  for (const v of VESSELS) {
+    const at = onPiece(f, layout, rings[v].along, rings[v].out, TOPS.hob);
+    const c = P(at.x, at.y, at.z);
+    g.lineStyle(1.2 * S, 0x4a4a52, 0.9);
+    g.strokeEllipse(c.x, c.y, RINGS[v][2] * 1.7 * RX, RINGS[v][2] * 1.7 * RY, 18);
+    if (v !== taken) vessel(g, v, at.x, at.y, at.z);
   }
   if (modules > 3) {
     const ba = ma(modules - 1) + mw / 2;
@@ -4040,17 +4098,84 @@ function fishCounter(g: G, f: Furniture, layout: RoomLayout, rand: () => number)
   }
 }
 
-// An arcade cabinet against a wall: painted sides with a stripe and lit edging, a glowing screen tilted back under a
-// lit marquee, a stick and buttons on the control deck and a coin door; seen from behind it shows its vented back.
-function cabinet(g: G, f: Furniture, layout: RoomLayout, rand: () => number, flash = 0): void {
+// Neighbouring machines never share a body or a game: each takes the next of these.
+const MACHINES = ['pinball', 'driving', 'fighting'] as const;
+const MACHINE_BODY = { pinball: 0x1fa47c, driving: 0x1f4fb0, fighting: 0xe0643a } as const;
+
+// A pinball table: a sloping glass-topped box on four steel legs, with a lit board standing at its head.
+function pinball(g: G, f: Furniture, layout: RoomLayout, flash: number): void {
   const fr = frameOf(f, layout);
   const s = span(f, fr);
-  const a0 = s.a0 + 0.15;
-  const a1 = s.a1 - 0.15;
+  const [a0, a1, b0, b1, neck] = [s.a0 + 0.15, s.a1 - 0.15, s.b0 + 0.08, s.b0 + 0.94, s.b0 + 0.3];
+  const body = MACHINE_BODY.pinball;
+  const [low, front, back] = [25, 38, 45];
+  const top = CABINET_H - 14;
+  contact(g, f.c + 0.12, f.r + 0.1, f.c + f.w - 0.12, f.r + f.d - 0.06, 0.2);
+  for (const b of [b0, b1 - 0.05]) for (const a of [a0, a1 - 0.05]) box(g, fr, a, b, a + 0.05, b + 0.05, 0, low + 8, CHROME);
+  if (fr === 'e') {
+    fan(g, shade(body, 0.45), [fp(fr, a0, b0, low), fp(fr, a1, b0, low), fp(fr, a1, b0, top), fp(fr, a0, b0, top)]);
+    across(g, fr, a1, [[b0, low], [b1, low], [b1, front], [neck, back], [neck, top], [b0, top]], acrossTone(fr, body));
+    return;
+  }
+  const on = (u: number, t: number): Pt => fp(fr, a0 + 0.05 + u * (a1 - a0 - 0.1), b1 - 0.05 - t * (b1 - neck - 0.05), front + 0.5 + t * (back - front));
+  fan(g, body, [fp(fr, a0, b1, front), fp(fr, a1, b1, front), fp(fr, a1, neck, back), fp(fr, a0, neck, back)]);
+  fan(g, 0x16225a, [on(0, 0), on(1, 0), on(1, 1), on(0, 1)]);
+  fan(g, 0xd8a440, Array.from({ length: 16 }, (_, i) => on(0.47 + Math.cos((i / 8) * Math.PI) * 0.28, 0.45 + Math.sin((i / 8) * Math.PI) * 0.28)));
+  [0xff4a5a, 0x3ad8f0, 0xffc83a].forEach((col, i) => {
+    const p = on([0.28, 0.62, 0.45][i] ?? 0.5, [0.7, 0.75, 0.55][i] ?? 0.5);
+    g.fillStyle(flash > 0.3 ? lit(col, 0.5) : col, 1);
+    g.fillEllipse(p.x, p.y - 2 * S, 7 * S, 4.4 * S, 14);
+  });
+  for (const [u, v] of [[0.3, 0.42], [0.6, 0.48]] as const) line(g, on(u, 0.16), on(v, 0.1), 2 * S, 0xf4f0e8);
+  fan(g, WHITE, [on(0.1, 0), on(0.3, 0), on(0.62, 1), on(0.42, 1)], 0.1);
+  fan(g, tone(fr, body), [fp(fr, a0, b1, low), fp(fr, a1, b1, low), fp(fr, a1, b1, front), fp(fr, a0, b1, front)]);
+  plate(g, fr, b1 + 0.002, (a0 + a1) / 2 - 0.12, (a0 + a1) / 2 + 0.12, low + 2, front - 2, tone(fr, 0x24222c));
+  for (const u of [-0.07, 0.03] as const) plate(g, fr, b1 + 0.003, (a0 + a1) / 2 + u, (a0 + a1) / 2 + u + 0.04, front - 8, front - 4, 0xff8a3a);
+  box(g, fr, a0 - 0.02, b0, a1 + 0.02, neck, back + 2, top - back - 2, body, lit(body, 0.25));
+  const board = (u0: number, u1: number, v0: number, v1: number, col: number): void => { plate(g, fr, neck + 0.003, a0 + 0.02 + u0 * (a1 - a0 - 0.04), a0 + 0.02 + u1 * (a1 - a0 - 0.04), back + 5 + v0 * (top - back - 9), back + 5 + v1 * (top - back - 9), col); };
+  board(0, 1, 0, 1, 0x24307a);
+  fan(g, flash > 0.3 ? 0xfff4c8 : 0xffd060, ring(fr, neck + 0.004, (a0 + a1) / 2, back + 5 + (top - back - 9) * 0.55, 0.17, 20));
+  board(0.14, 0.86, 0.8, 0.92, 0xb8ffe0);
+  board(0, 1, 0, 0.16, 0x0e0d16);
+  board(0.08, 0.92, 0.04, 0.12, 0xff8a3a);
+  across(g, fr, a1, [[neck, low + 2], [b1, low], [b1, front], [neck, back]], acrossTone(fr, body));
+  across(g, fr, a1, [[b0, low + 2], [neck, low + 2], [neck, back], [b0, back]], acrossTone(fr, body));
+  line(g, fp(fr, a1, b1, front), fp(fr, a1, neck, back), 1.8 * S, CHROME);
+}
+
+// Two crabs squaring up on a beach, for a screen that is addressed in shares of its width and height.
+function crabFight(cell: (u: number, t: number, du: number, dt: number, col: number) => void, u0: number, w: number): void {
+  cell(u0, 0, w, 1, 0x7ad8e8);
+  cell(u0, 0.28, w, 0.2, 0x1f7ab0);
+  cell(u0, 0, w, 0.3, 0xf0c878);
+  for (const [at, col] of [[0.16, 0xf0443a], [0.6, 0x3a6ae8]] as const) {
+    cell(u0 + w * at, 0.14, w * 0.24, 0.13, col);
+    cell(u0 + w * (at - 0.05), 0.3, w * 0.09, 0.12, col);
+    cell(u0 + w * (at + 0.2), 0.3, w * 0.09, 0.12, col);
+    cell(u0 + w * (at + 0.06), 0.27, w * 0.03, 0.07, WHITE);
+    cell(u0 + w * (at + 0.15), 0.27, w * 0.03, 0.07, WHITE);
+  }
+  cell(u0 + w * 0.05, 0.86, w * 0.36, 0.05, 0xf0443a);
+  cell(u0 + w * 0.59, 0.86, w * 0.36, 0.05, 0x3a6ae8);
+}
+
+// An arcade machine against a wall: painted sides with a stripe and lit edging, a glowing screen tilted back under a lit
+// marquee, controls on the deck and a coin door; seen from behind it shows its vented back.
+function cabinet(g: G, f: Furniture, layout: RoomLayout, rand: () => number, flash = 0): void {
+  const machine = MACHINES[layout.furniture.filter((x) => x.piece === 'cabinet').indexOf(f) % MACHINES.length] ?? 'driving';
+  if (machine === 'pinball') {
+    pinball(g, f, layout, flash);
+    return;
+  }
+  const pair = machine === 'fighting';
+  const fr = frameOf(f, layout);
+  const s = span(f, fr);
+  const a0 = s.a0 + (pair ? 0.08 : 0.14);
+  const a1 = s.a1 - (pair ? 0.08 : 0.14);
   const bB = s.b0 + 0.08;
   const bF = s.b1 - 0.2;
   const H = CABINET_H;
-  const body = pick(CABINETS, rand);
+  const body = MACHINE_BODY[machine];
   const art = pick(NEON, rand);
   const glow = pick([0x3ff0e0, 0xff4fa8, 0xffd83a, 0x6aff7a, 0x8a9aff], rand);
   const am = (a0 + a1) / 2;
@@ -4093,17 +4218,9 @@ function cabinet(g: G, f: Furniture, layout: RoomLayout, rand: () => number, fla
     const cell = (u: number, t: number, du: number, dt: number, col: number, alpha = 1): void => { fan(g, col, [scr(u, t), scr(u + du, t), scr(u + du, t + dt), scr(u, t + dt)], alpha); };
     cell(su0, 0, su1 - su0, 1, 0x0c1024);
     cell(su0, 0, su1 - su0, 1, glow, 0.12);
-    const kind = Math.floor(rand() * 3);
     const sw = su1 - su0;
-    if (kind === 0) {
-      for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) cell(su0 + 0.02 + c * (sw - 0.04) / 6 + 0.004, 0.62 + r * 0.075, (sw - 0.04) / 6 - 0.008, 0.06, pick(NEON, rand));
-      cell(su0 + sw * 0.4, 0.1, sw * 0.2, 0.04, WHITE);
-      cell(su0 + sw * 0.55, 0.3, 0.025, 0.06, WHITE);
-    } else if (kind === 1) {
-      for (let i = 0; i < 14; i++) cell(su0 + rand() * (sw - 0.02), rand() * 0.96, 0.012, 0.03, WHITE, 0.8);
-      for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) cell(su0 + 0.06 + c * 0.1, 0.66 + r * 0.13, 0.06, 0.08, r === 0 ? 0x6aff7a : 0xff4fa8);
-      fan(g, 0x3ff0e0, [scr(am - 0.05, 0.06), scr(am + 0.05, 0.06), scr(am, 0.2)]);
-    } else {
+    if (pair) crabFight(cell, su0, sw);
+    else {
       fan(g, 0x2a6a3a, [scr(su0, 0), scr(su1, 0), scr(su1, 0.55), scr(su0, 0.55)]);
       fan(g, 0x4a4a5a, [scr(su0 + sw * 0.12, 0), scr(su1 - sw * 0.12, 0), scr(am + 0.02, 0.55), scr(am - 0.02, 0.55)]);
       for (let t = 0.04; t < 0.5; t += 0.14) cell(am - 0.006, t, 0.012, 0.06, WHITE);
@@ -4117,26 +4234,53 @@ function cabinet(g: G, f: Furniture, layout: RoomLayout, rand: () => number, fla
     }
     fan(g, WHITE, [scr(su0 + 0.02, 0.15), scr(su0 + 0.08, 0.15), scr(su0 + 0.2, 0.95), scr(su0 + 0.14, 0.95)], 0.12);
     const [jp, jz] = deck(0.35);
-    const [jx, jy] = xy(fr, a0 + 0.2, jp);
-    tube(g, jx, jy, 0.04, 0.04, jz, 1, 0x2a2a30, 0x3a3a44, 8);
-    line(g, P(jx, jy, jz), P(jx, jy, jz + 8), 1.6 * S, 0x2a2a30);
-    const knob = P(jx, jy, jz + 9);
-    g.fillStyle(0xe0473b, 1);
-    g.fillCircle(knob.x, knob.y, 3 * S);
-    g.fillStyle(WHITE, 0.6);
-    g.fillCircle(knob.x - 1 * S, knob.y - 1 * S, 1 * S);
-    [0xffd83a, 0x3ff0e0, 0xff4fa8].forEach((col, i) => {
-      const [bp, bz] = deck(0.42 + (i % 2) * 0.14);
-      const [bx, by] = xy(fr, a0 + 0.38 + i * 0.075, bp);
-      floorEllipse(g, bx, by, 0.035, shade(col, 0.3), 1, bz + 0.5);
-      floorEllipse(g, bx - 0.005, by - 0.005, 0.03, col, 1, bz + 1.4);
-    });
+    const stick = (u: number, col: number): void => {
+      const [jx, jy] = xy(fr, u, jp);
+      tube(g, jx, jy, 0.04, 0.04, jz, 1, 0x2a2a30, 0x3a3a44, 8);
+      line(g, P(jx, jy, jz), P(jx, jy, jz + 8), 1.6 * S, 0x2a2a30);
+      const knob = P(jx, jy, jz + 9);
+      g.fillStyle(col, 1);
+      g.fillCircle(knob.x, knob.y, 3 * S);
+      g.fillStyle(WHITE, 0.6);
+      g.fillCircle(knob.x - 1 * S, knob.y - 1 * S, 1 * S);
+    };
+    const buttons = (u: number, cols: readonly number[]): void => {
+      cols.forEach((col, i) => {
+        const [bp, bz] = deck(0.42 + (i % 2) * 0.14);
+        const [bx, by] = xy(fr, u + i * 0.07, bp);
+        floorEllipse(g, bx, by, 0.035, shade(col, 0.3), 1, bz + 0.5);
+        floorEllipse(g, bx - 0.005, by - 0.005, 0.03, col, 1, bz + 1.4);
+      });
+    };
+    if (pair) {
+      stick(a0 + 0.12, 0xf0443a);
+      buttons(a0 + 0.2, [0xf0443a, WHITE, 0xf0443a]);
+      stick(am + 0.12, 0x3a6ae8);
+      buttons(am + 0.2, [0x3a6ae8, WHITE, 0x3a6ae8]);
+    } else {
+      // A steering wheel standing off the dash, and a gear stick beside it.
+      const wheel = fp(fr, am, bF + 0.02, jz + 7);
+      g.lineStyle(2.6 * S, 0x1a1a20, 1);
+      g.strokeEllipse(wheel.x, wheel.y, 13 * S, 14 * S, 24);
+      line(g, { x: wheel.x - 6 * S, y: wheel.y }, { x: wheel.x + 6 * S, y: wheel.y }, 1.6 * S, CHROME);
+      g.fillStyle(0xd81824, 1);
+      g.fillCircle(wheel.x, wheel.y, 2.4 * S);
+      stick(a1 - 0.12, 0xd81824);
+    }
     fan(g, 0x1a1824, quadAt(pt(6), pt(7)));
     fan(g, lit(art, 0.35), quadAt(pt(7), pt(8)));
     const mq = (t: number): readonly [number, number] => [pt(7)[0] + (pt(8)[0] - pt(7)[0]) * t, pt(7)[1] + (pt(8)[1] - pt(7)[1]) * t];
     fan(g, WHITE, quadAt(mq(0.35), mq(0.65), a0 + 0.08, a1 - 0.08), 0.55);
     for (let u = a0 + 0.06; u < a1 - 0.08; u += 0.1) fan(g, shade(art, 0.25), [fp(fr, u, ...mq(0.12)), fp(fr, u + 0.05, ...mq(0.12)), fp(fr, u + 0.03, ...mq(0.3)), fp(fr, u - 0.02, ...mq(0.3))]);
     fan(g, lit(body, 0.25), quadAt([bB, H], [bF - 0.08, H]));
+    if (pair) {
+      // Its sign rises in an arch over the front.
+      const arch = Array.from({ length: 17 }, (_, i) => fp(fr, am + Math.cos((i / 16) * Math.PI) * (a1 - a0) / 2, bF - 0.07, H + Math.sin((i / 16) * Math.PI) * 11));
+      fan(g, 0x2aa8c8, arch);
+      const crab = fp(fr, am, bF - 0.068, H + 4);
+      g.fillStyle(0xf0443a, 1);
+      g.fillEllipse(crab.x, crab.y, 9 * S, 5.4 * S, 16);
+    }
     for (const [r, alpha] of [[34, 0.05], [24, 0.06], [15, 0.07]] as const) {
       const c = fp(fr, am, bF - 0.25, 66);
       g.fillStyle(glow, alpha);
@@ -5661,8 +5805,8 @@ export interface PieceState {
   readonly pull?: number;
   /** How many of the three candles at the front of the altar are burning; none until somebody lights them. */
   readonly lit?: number;
-  /** Whether the stove has been cleared for cooking on. */
-  readonly cleared?: boolean;
+  /** The vessel somebody has taken up off the hob to cook with. */
+  readonly taken?: Vessel;
   /** How bright a screen is, 0 for switched off and over 1 for a flash; unset for the way it always glows. */
   readonly glow?: number;
 }
@@ -5742,7 +5886,7 @@ export function drawPiece(g: G, f: Furniture, layout: RoomLayout, kind: RoomKind
       boardRack(g, f, layout, rand);
       return;
     case 'kitchen':
-      kitchen(g, f, layout, rand, state.cleared);
+      kitchen(g, f, layout, rand, state.taken);
       return;
     case 'wardrobe':
       wardrobe(g, f, layout, rand, state.open);

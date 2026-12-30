@@ -1,9 +1,10 @@
 // The open sea under a crossing: a rippled surface that stays put in the world while the ferry sails over it, bands of
-// swell rolling through it, whitecaps where they peak, sun glints, and the bank of mist between the two harbours.
+// swell rolling through it, foam where they peak, sun glitter, and the bank of mist between the two harbours.
 import type Phaser from 'phaser';
-import { ART_SCALE } from '../game/iso.js';
 import { lit, mix } from '../game/palette.js';
 import { quality } from '../game/quality.js';
+import { FoamPieces } from '../game/seaFoam.js';
+import { withSeaRipples } from '../game/seaRipples.js';
 import { BEACH_MID_SEA, BEACH_SEA } from '../game/shorePaint.js';
 
 type G = Phaser.GameObjects.Graphics;
@@ -16,16 +17,20 @@ export interface View {
   readonly height: number;
 }
 
-const S = ART_SCALE;
 const SIZE = 512;
 const MARGIN = 80;
-const CELL = { x: 118, y: 46 };
+// Waves: a jittered grid of them, sized in world pixels, and the share that is breaking.
+const CELL = { x: 210, y: 84 };
+const WAVE = { long: 150, longer: 150, thick: 38, thicker: 32, slope: 0.2, alpha: 0.42 };
+// The few waves that break: how high the swell must lift them, and the size and strength of the foam on their tops.
+const CAPS = { share: 0.12, from: 0.55, long: 60, longer: 70, high: 12, higher: 9, alpha: 0.42 };
 const SWELL = { kx: 0.0041, ky: 0.0128, speed: 1.25, jitter: 1.5 };
-const SLOPE = 0.2;
-const GLINT_CELL = 150;
+// Sunlight on the ripples: patches of fine specks that come and go, and how much of the sea has any at a time.
+const GLITTER = { x: 290, y: 150, long: 230, high: 62, pace: 0.55, alpha: 0.8, share: 0.55 };
+// The two layers of real ripples slide over each other, one of them larger.
+const RIPPLES = { near: 0.6, far: 0.45, larger: 1.7 };
 const CREST = 0x8fd0de;
 const TROUGH = 0x0f3f63;
-const FOAM = 0xf4fbfb;
 const MIST = 0xdfecf0;
 const MIST_SCALE = { x: 5, y: 3.2 };
 
@@ -41,7 +46,8 @@ const smooth = (v: number): number => {
 
 // Value noise on an nx by ny grid that wraps at the texture's edges, so the texture tiles without seams.
 function wrapNoise(seed: number, nx: number, ny: number): (u: number, v: number) => number {
-  const at = (i: number, j: number): number => hash((((i % nx) + nx) % nx) + seed * 17.3, (((j % ny) + ny) % ny) + seed * 5.9);
+  const knots = Float64Array.from({ length: nx * ny }, (_, k) => hash((k % nx) + seed * 17.3, Math.floor(k / nx) + seed * 5.9));
+  const at = (i: number, j: number): number => knots[(((j % ny) + ny) % ny) * nx + (((i % nx) + nx) % nx)] ?? 0;
   return (u, v) => {
     const x = u * nx;
     const y = v * ny;
@@ -114,7 +120,7 @@ export class OpenSea {
   readonly #base: Phaser.GameObjects.TileSprite;
   readonly #near: Phaser.GameObjects.TileSprite;
   readonly #far: Phaser.GameObjects.TileSprite;
-  readonly #waves: G;
+  readonly #waves: FoamPieces;
   readonly #fog: Phaser.GameObjects.TileSprite;
   readonly #veil: G;
 
@@ -128,7 +134,12 @@ export class OpenSea {
     this.#base = tiles('ferry-sea', 0);
     this.#near = tiles('ferry-ripple-a', 0.1);
     this.#far = tiles('ferry-ripple-b', 0.2);
-    this.#waves = scene.add.graphics().setDepth(0.3);
+    this.#waves = new FoamPieces(scene);
+    scene.add.existing(this.#waves.root.setDepth(0.3));
+    withSeaRipples(scene, (key) => {
+      this.#near.setTexture(key).setAlpha(RIPPLES.near);
+      this.#far.setTexture(key).setTileScale(RIPPLES.larger).setAlpha(RIPPLES.far);
+    });
     this.#fog = tiles('ferry-mist', 20).setTileScale(MIST_SCALE.x, MIST_SCALE.y).setVisible(false);
     this.#veil = scene.add.graphics().setDepth(21);
   }
@@ -146,16 +157,15 @@ export class OpenSea {
     const h = view.height + MARGIN * 2;
     const lay = (tile: Phaser.GameObjects.TileSprite, dx: number, dy: number): void => {
       tile.setPosition(x, y).setSize(w, h);
-      tile.tilePositionX = x - dx;
-      tile.tilePositionY = y - dy;
+      tile.tilePositionX = (x - dx) / tile.tileScaleX;
+      tile.tilePositionY = (y - dy) / tile.tileScaleY;
     };
     lay(this.#base, t * 5, t * 2.5);
     lay(this.#near, t * 17, t * 8);
     lay(this.#far, -t * 11, t * 9);
-    const g = this.#waves;
-    g.clear();
-    this.#crests(g, x, y, w, h, t);
-    this.#glints(g, x, y, w, h, t);
+    this.#waves.clear();
+    this.#crests(x, y, w, h, t);
+    this.#glitter(x, y, w, h, t);
     this.#fog.setVisible(mist > 0);
     this.#veil.clear();
     if (mist <= 0) return;
@@ -167,71 +177,53 @@ export class OpenSea {
     this.#veil.fillRect(x, y, w, h);
   }
 
-  // Wave crests held to a jittered grid in the world, each rising and breaking as a band of swell rolls under it.
-  #crests(g: G, x: number, y: number, w: number, h: number, t: number): void {
-    const step = quality.current === 'low' ? 1.5 : 1;
+  // Waves held to a jittered grid in the world, each rising and sinking as a band of swell rolls under it.
+  #crests(x: number, y: number, w: number, h: number, t: number): void {
+    const step = quality.current === 'low' ? 1.4 : 1;
     const cx = CELL.x * step;
     const cy = CELL.y * step;
-    for (let j = Math.floor(y / cy); j <= Math.ceil((y + h) / cy); j++) {
+    for (let j = Math.floor(y / cy) - 1; j <= Math.ceil((y + h) / cy); j++) {
       for (let i = Math.floor(x / cx) - 1; i <= Math.ceil((x + w) / cx); i++) {
         const r = hash(i, j);
-        if (r < 0.16) continue;
         const px = (i + (j % 2 === 0 ? 0 : 0.5) + (hash(j, i) - 0.5) * 0.8) * cx;
         const py = (j + (hash(i + 9, j) - 0.5) * 0.9) * cy;
         const phase = px * SWELL.kx + py * SWELL.ky - t * SWELL.speed + (r - 0.5) * SWELL.jitter;
         const lift = Math.sin(phase);
         if (lift < 0) continue;
         const ride = -Math.cos(phase) * 9;
-        const len = (30 + 62 * r) * (0.55 + 0.45 * lift);
+        const size = hash(i + 4, j + 7);
         const ax = px - ride * 0.9;
         const ay = py - ride * 0.5;
-        lens(g, ax + 2, ay + 4.5 * S * (0.5 + 0.5 * r), len * 1.08, 4.4 * S, TROUGH, 0.26 * lift);
-        lens(g, ax, ay, len, 3 * S, CREST, 0.3 * lift);
-        const cap = (lift - 0.78) / 0.22;
-        if (cap > 0 && r > 0.62) lens(g, ax - len * 0.06, ay - 0.8 * S, len * 0.5, 2 * S, FOAM, 0.62 * cap);
+        const turn = WAVE.slope * (0.5 + hash(j + 3, i));
+        const shape = Math.floor(r * 64);
+        // Only the odd shapes have foam of their own.
+        this.#waves.lay('ripple', shape & ~1, ax, ay, {
+          w: (WAVE.long + WAVE.longer * size) * (0.7 + 0.3 * lift),
+          h: WAVE.thick + WAVE.thicker * size,
+          alpha: WAVE.alpha * lift ** 1.3 * (0.5 + 0.5 * r),
+          turn,
+          flipX: (shape & 8) !== 0,
+        });
+        const cap = (lift - CAPS.from) / (1 - CAPS.from);
+        if (cap <= 0 || hash(i + 2, j + 5) > CAPS.share) continue;
+        const thin = 1.2 + 2 * (1 - cap);
+        this.#waves.lay('wash', shape, ax, ay - 3, { w: CAPS.long + CAPS.longer * size, h: CAPS.high + CAPS.higher * size, alpha: CAPS.alpha * cap, turn, flipX: (shape & 4) !== 0 }, thin);
       }
     }
   }
 
-  // Sun glints that flash on and off across the water.
-  #glints(g: G, x: number, y: number, w: number, h: number, t: number): void {
-    for (let j = Math.floor(y / GLINT_CELL); j <= Math.ceil((y + h) / GLINT_CELL); j++) {
-      for (let i = Math.floor(x / GLINT_CELL); i <= Math.ceil((x + w) / GLINT_CELL); i++) {
-        const beat = t * 0.8 + hash(i, j) * 7;
+  // Sunlight broken up by the ripples: fine specks that flicker in one patch of water, then in another.
+  #glitter(x: number, y: number, w: number, h: number, t: number): void {
+    for (let j = Math.floor(y / GLITTER.y) - 1; j <= Math.ceil((y + h) / GLITTER.y); j++) {
+      for (let i = Math.floor(x / GLITTER.x) - 1; i <= Math.ceil((x + w) / GLITTER.x); i++) {
+        const beat = t * GLITTER.pace * (0.7 + 0.6 * hash(j, i)) + hash(i, j) * 7;
         const slot = Math.floor(beat);
-        const flash = Math.sin((beat - slot) * Math.PI) ** 6;
-        if (flash < 0.05) continue;
-        const px = (i + hash(i + slot, j)) * GLINT_CELL;
-        const py = (j + hash(i, j + slot)) * GLINT_CELL;
-        g.fillStyle(0xffffff, 0.75 * flash);
-        g.fillEllipse(px, py, 7 * S * flash, 1.3 * S, 8);
-        g.fillEllipse(px, py, 1.5 * S, 3.6 * S * flash, 8);
+        const r = hash(i + slot * 3, j + slot);
+        if (r > GLITTER.share) continue;
+        const size = 0.6 + 0.8 * hash(i + slot, j);
+        const flash = Math.sin((beat - slot) * Math.PI) ** 2;
+        this.#waves.lay('glitter', Math.floor(r * 977), (i + hash(i + slot, j)) * GLITTER.x, (j + hash(i, j + slot)) * GLITTER.y, { w: GLITTER.long * size, h: GLITTER.high * size, alpha: GLITTER.alpha * flash, turn: 0.1 });
       }
     }
-  }
-}
-
-// A wave seen from above: a thin blade, thick in the middle and pointed at both ends, bowed along its length.
-function lens(g: G, x: number, y: number, len: number, thick: number, color: number, alpha: number): void {
-  if (alpha < 0.01) return;
-  const steps = 6;
-  g.fillStyle(color, alpha);
-  let px = 0;
-  let top = 0;
-  let bottom = 0;
-  for (let i = 0; i <= steps; i++) {
-    const k = i / steps;
-    const arch = Math.sin(k * Math.PI);
-    const qx = x + (k - 0.5) * len;
-    const mid = y + (k - 0.5) * len * SLOPE - arch * len * 0.07;
-    const qTop = mid - (arch * thick) / 2;
-    const qBottom = mid + (arch * thick) / 2;
-    if (i > 0) {
-      g.fillTriangle(px, top, qx, qTop, qx, qBottom);
-      g.fillTriangle(px, top, qx, qBottom, px, bottom);
-    }
-    px = qx;
-    top = qTop;
-    bottom = qBottom;
   }
 }

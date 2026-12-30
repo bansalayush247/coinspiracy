@@ -4,6 +4,7 @@ import { tileAt, type Box } from '@byzantine-council/shared';
 import { CHUNK, CITY_BUILDINGS, CITY_MAP, SCRAP, TIP_GROUND, tipPartAt, type Scrap } from '@byzantine-council/shared/city';
 import { P } from '../beach/beachArt.js';
 import { ART_SCALE, TILE_H } from '../game/iso.js';
+import { outOf, type Material } from '../game/solid.js';
 import { gatehouseParts } from './gatehouseArt.js';
 import { HEAP_HEIGHT, drawHeap, drawHummock, drawSkip, heapKindAt, hummockKindAt } from './tipHeaps.js';
 import { drawAerial, drawBaler, drawBales, drawBrazier, drawCraneBase, drawOldBoat, drawOldBus, drawTurbineTower, drawTyres, drawWrecks } from './scrapyardArt.js';
@@ -21,6 +22,8 @@ export interface TipPiece {
   readonly bottom: number;
   /** How far parts too thin to hide anyone, such as a mast, reach past that box, in world pixels. */
   readonly spill?: number;
+  /** The name of its picture (see cityPictures.ts); without one it is only drawn. */
+  readonly picture?: string;
   /** For a thing shaped like a box, where its back corner lies across the screen: its top falls away to either side of it. */
   readonly peak?: number;
 }
@@ -32,6 +35,9 @@ const DEPTH_STEP = TILE_H / 2;
 
 /** The depth of one part of the gatehouse lot: over everyone west or north of it, under everyone south or east. */
 export const lotPartDepth = (lot: Box, part: number): number => (lot.c1 + lot.r1 + 2) * DEPTH_STEP - 8 + part;
+
+/** The name of the picture of one part of the gatehouse lot. */
+export const lotPartName = (part: number): string => `gate-${String(part)}`;
 
 /** The screen box of a footprint in tiles with things standing `height` tiles tall on it. */
 function screenBox({ c0, r0, c1, r1 }: Box, height: number): Pick<TipPiece, 'left' | 'right' | 'top' | 'bottom'> {
@@ -68,7 +74,7 @@ export function tipPieces(cx: number, cy: number, depthOf: DepthOf): readonly Ti
   const lot = CITY_BUILDINGS.find((b) => b.kind === 'gatehouse')?.box;
   if (lot !== undefined && inChunk(lot.c1, lot.r1, cx, cy)) {
     for (const [i, { draw, area: [x0, y0, x1, y1], high, faded }] of gatehouseParts(lot).entries()) {
-      pieces.push({ depth: lotPartDepth(lot, i), faded, draw, left: P(x0, y1).x, right: P(x1, y0).x, top: P(x0, y0).y - high * TALL * ART_SCALE, bottom: P(x1, y1).y });
+      pieces.push({ depth: lotPartDepth(lot, i), faded, draw, picture: lotPartName(i), left: P(x0, y1).x, right: P(x1, y0).x, top: P(x0, y0).y - high * TALL * ART_SCALE, bottom: P(x1, y1).y });
     }
   }
   return pieces;
@@ -88,7 +94,16 @@ const SCRAP_LOOKS: Readonly<Record<Scrap['kind'], { readonly high: number; reado
   brazier: { high: 0.6, faded: null },
 };
 
-function drawScrap(g: G, { kind, box: { c0, r0 } }: Scrap): void {
+// What each kind of scrap is mostly made of.
+const SCRAP_MADE: Readonly<Record<Scrap['kind'], Material>> = {
+  aerial: 'steel', turbine: 'steel', crane: 'steel', baler: 'steel', bus: 'steel', boat: 'wood', wrecks: 'rust', tyres: 'paint', bales: 'rust', brazier: 'rust',
+};
+
+function drawScrap(g: G, scrap: Scrap): void {
+  outOf(SCRAP_MADE[scrap.kind], () => { drawKind(g, scrap); });
+}
+
+function drawKind(g: G, { kind, box: { c0, r0 } }: Scrap): void {
   switch (kind) {
     case 'aerial': drawAerial(g, c0, r0); return;
     case 'turbine': drawTurbineTower(g, c0, r0); return;

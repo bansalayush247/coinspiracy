@@ -2,7 +2,7 @@
 // trees, and the props that make each one itself. The island scene and the ferry crossing both draw from here.
 import Phaser from 'phaser';
 import { drawPalm, drawPalmShadow } from '../beach/beachArt.js';
-import { boardLabel, drawDepartureBoard, drawPierDeck, drawPierKit, type PierSpec } from '../ferry/ferryDock.js';
+import { boardLabel, departureBoard, pierDeck, pierKit, type PierSpec } from '../ferry/ferryDock.js';
 import { ART_SCALE, TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { mix } from '../game/palette.js';
 import { COUNCIL_CIRCLE, GATE_PIER, beyondBuilding, coastScale, gatePiers, inSea, islandProps, islandSpot, lagoonStones, type IslandProp, type Spot } from './islandLayout.js';
@@ -25,10 +25,11 @@ const DUSK = 0x3b2752;
 const EARTH = 0x8a5f3a;
 /** How far the island's sand bank drops to the waterline, in art units. */
 export const BANK = 12;
+const FOAM = { steps: 260, flecks: 5 } as const;
 /** Sea props nearer the back than this (x + y) lie behind the island, under its ground. */
 export const SEA_BACK = 40;
 /** The island jetty as a pier: boards out to the ferry berthed along its east side. */
-export const ISLAND_PIER: PierSpec = { ...ISLAND_JETTY.pier, berth: 'east', water: BANK };
+export const ISLAND_PIER: PierSpec = { ...ISLAND_JETTY.pier, berth: 'east', water: BANK, picture: 'island' };
 
 /** A world point in the island's screen space, `z` art units up. */
 export function p(x: number, y: number, z = 0): Point {
@@ -161,25 +162,36 @@ export function drawIslandGround(g: G, island: PreviewIslandId): void {
   drawPaths(g, theme);
 }
 
-/** The wash along the camera-facing shore: a thin sheet with a lacy white front, `surgeAt` (0-1) up the beach at an angle. */
+// How far the wash's edge strays from an even curve, and how wide its lip of froth is (nothing in places), as shares of the coast.
+const ragged = (a: number): number => 0.0016 * Math.sin(a * 61) + 0.0012 * Math.sin(a * 137 + 1.7) + 0.0008 * Math.sin(a * 263 + 0.4);
+const lip = (a: number, surge: number): number => 0.0004 + 0.0034 * Math.max(0, 0.35 + 0.4 * Math.sin(a * 23 + surge * 2) + 0.35 * Math.sin(a * 71 - surge)) ** 1.5;
+
+/** The wash along the camera-facing shore: a thin sheet of water with broken froth at its front, `surgeAt` (0-1) up the beach at an angle. */
 export function drawShoreFoam(g: G, surgeAt: (a: number) => number = () => 0.5): void {
-  const steps = 150;
   const mid = Math.atan2(1 / DRAW_RADIUS.y, 1 / DRAW_RADIUS.x);
-  let last: { foot: Point; front: Point; far: Point } | null = null;
-  for (let i = 0; i <= steps; i++) {
-    const a = mid + (i / steps - 0.5) * Math.PI;
+  let last: { foot: Point; front: Point; froth: Point; lip: Point; far: Point } | null = null;
+  for (let i = 0; i <= FOAM.steps; i++) {
+    const a = mid + (i / FOAM.steps - 0.5) * Math.PI;
     const surge = surgeAt(a);
-    const taper = Phaser.Math.SmoothStep(Math.sin((i / steps) * Math.PI), 0, 0.6);
-    const out = 0.998 + (0.01 + 0.024 * surge) * taper;
-    const here = { foot: shorePoint(a, 0.998), front: shorePoint(a, out), far: shorePoint(a, out + 0.03 * taper) };
+    const taper = Phaser.Math.SmoothStep(Math.sin((i / FOAM.steps) * Math.PI), 0, 0.6);
+    const out = 0.998 + (0.01 + 0.024 * surge + ragged(a)) * taper;
+    const wide = lip(a, surge) * taper;
+    const here = { foot: shorePoint(a, 0.998), front: shorePoint(a, out), froth: shorePoint(a, out - wide * 2.6), lip: shorePoint(a, out - wide), far: shorePoint(a, out + 0.03 * taper) };
     if (last !== null) {
-      fan(g, 0xe6f8f6, [last.foot, here.foot, here.front, last.front], 0.3 * taper);
-      fan(g, 0xbfeaec, [last.front, here.front, here.far, last.far], 0.2 * taper);
-      g.lineStyle((1.6 + 1.6 * surge) * S, 0xfbffff, 0.92 * taper);
-      g.lineBetween(last.front.x, last.front.y, here.front.x, here.front.y);
-      if (taper === 1 && hash(i, 51) > 0.45) {
-        g.fillStyle(0xffffff, 0.85);
-        g.fillEllipse(here.front.x + (hash(i, 52) - 0.5) * 12 * S, here.front.y - hash(i, 53) * 5 * S, (2 + hash(i, 54) * 2.6) * S, (1.2 + hash(i, 55) * 1.4) * S);
+      const strength = (0.45 + 0.55 * surge) * taper;
+      fan(g, 0xe6f8f6, [last.foot, here.foot, here.front, last.front], 0.16 * taper);
+      fan(g, 0xbfeaec, [last.front, here.front, here.far, last.far], 0.16 * taper);
+      fan(g, 0xf4fbf9, [last.froth, here.froth, here.front, last.front], 0.3 * strength);
+      fan(g, 0xffffff, [last.lip, here.lip, here.front, last.front], 0.8 * strength);
+      for (let j = 0; j < FOAM.flecks; j++) {
+        const n = i * FOAM.flecks + j;
+        if (hash(n, 51) > 0.3 + 0.6 * strength) continue;
+        const back = hash(n, 52) ** 1.8;
+        const at = shorePoint(a + (hash(n, 53) * Math.PI) / FOAM.steps, out + (back * 0.05 - 0.004) * taper);
+        const r = (0.5 + 1.2 * hash(n, 54) ** 2) * S;
+        g.fillStyle(0xffffff, (0.25 + 0.5 * strength) * (1 - 0.75 * back));
+        g.fillTriangle(at.x - r, at.y, at.x, at.y - r * 0.6, at.x + r, at.y);
+        g.fillTriangle(at.x - r, at.y, at.x, at.y + r * 0.6, at.x + r, at.y);
       }
     }
     last = here;
@@ -1184,11 +1196,11 @@ export function seaBehind(prop: IslandProp): boolean {
   return inSea(prop) && prop.x + prop.y < SEA_BACK;
 }
 
-// One layer of an island seen from the ferry: what the game draws, and the picture that replaces it, if one does.
-interface CoastLayer {
-  readonly draw: (g: G) => void;
-  readonly image?: (pictures: IslandPictures) => Phaser.GameObjects.Image | null;
-}
+// One layer of an island seen from the ferry: what the game draws, and the picture that replaces it, if one does; or a
+// piece of the jetty, which sees to its own picture.
+type CoastLayer =
+  | { readonly draw: (g: G) => void; readonly image?: (pictures: IslandPictures) => Phaser.GameObjects.Image | null }
+  | { readonly make: () => Phaser.GameObjects.Container };
 
 // Everything on an island from back to front, as the ferry passes it.
 function coastLayers(scene: Phaser.Scene, island: PreviewIslandId): readonly CoastLayer[] {
@@ -1211,17 +1223,10 @@ function coastLayers(scene: Phaser.Scene, island: PreviewIslandId): readonly Coa
     { draw: (g) => { drawIslandBuilding(g, island); }, image: (pictures) => pieceImage(scene, pictures, BUILDING_PIECE) },
     { draw: (g) => { drawIslandCables(g, island); } },
     { draw: (g) => { drawIslandLandmark(g, island); }, image: flat },
-    { draw: (g) => { drawPierDeck(g, ISLAND_PIER); } },
+    { make: () => pierDeck(scene, ISLAND_PIER) },
     ...standing.filter(({ part }) => !beyondBuilding(island, part)).map(({ layer }) => layer),
-    {
-      draw: (g) => {
-        drawPierKit(g, ISLAND_PIER);
-        g.save();
-        g.translateCanvas(sign.x, sign.y);
-        drawDepartureBoard(g);
-        g.restore();
-      },
-    },
+    { make: () => pierKit(scene, ISLAND_PIER) },
+    { make: () => departureBoard(scene).setPosition(sign.x, sign.y) },
   ];
 }
 
@@ -1235,7 +1240,13 @@ export function buildIslandCoast(scene: Phaser.Scene, island: PreviewIslandId): 
   const fill = (pictures: IslandPictures | null): void => {
     model.removeAll(true);
     let g: G | null = null;
-    for (const { draw, image } of layers) {
+    for (const layer of layers) {
+      if ('make' in layer) {
+        model.add(layer.make());
+        g = null;
+        continue;
+      }
+      const { draw, image } = layer;
       if (pictures !== null && image !== undefined) {
         const picture = image(pictures);
         if (picture === null) continue;

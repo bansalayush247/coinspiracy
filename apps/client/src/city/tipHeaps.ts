@@ -3,6 +3,7 @@
 import { rng } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
+import { outOf } from '../game/solid.js';
 import { ROUND, at, drum, fill, groundShadow, mound, rod, slab, tyre, type G, type V3 } from './scrapShapes.js';
 
 const S = ART_SCALE;
@@ -407,8 +408,8 @@ export function drawHeap(g: G, c: number, r: number): void {
   g.translateCanvas(foot.x * (1 - HEAP_SCALE), foot.y * (1 - HEAP_SCALE));
   g.scaleCanvas(HEAP_SCALE, HEAP_SCALE);
   groundShadow(g, x + 0.06, y, HEAP_RADIUS * 1.04, HEAP_RADIUS * 0.98, 0.24);
-  mound(g, x, y, HEAP_RADIUS * 1.04, 0.1, shade(EARTH[kind], 0.12), rand, 13);
-  const rise = mound(g, x, y, HEAP_RADIUS * 0.9, HEAP_HEIGHT[kind] * 0.8, EARTH[kind], rand, 11);
+  earthen(g, x, y, HEAP_RADIUS * 1.04, 0.1, shade(EARTH[kind], 0.12), rand, 13);
+  const rise = earthen(g, x, y, HEAP_RADIUS * 0.9, HEAP_HEIGHT[kind] * 0.8, EARTH[kind], rand, 11);
   litter(g, x, y, HEAP_RADIUS * 0.84, rise, rand, 30);
   const items = [...itemsOf(kind, rand, TREASURES.has(`${String(c)},${String(r)}`))].map((placed) => (mirrored(c, r) ? swapped(placed) : placed));
   for (const [item, dx, dy, yaw] of items.sort((a, b) => a[1] + a[2] - b[1] - b[2])) {
@@ -441,9 +442,12 @@ function heather(g: G, x: number, y: number, radius: number, rise: (dx: number, 
   }
 }
 
+// A mound of soil and whatever else has rotted down in it.
+const earthen: typeof mound = (...heap) => outOf('earth', () => mound(...heap));
+
 function boulder(g: G, x: number, y: number, size: number, rand: () => number, color = 0x9a948e): void {
   groundShadow(g, x + size * 0.2, y, size * 1.02, size * 0.9, 0.2);
-  const rise = mound(g, x, y, size, size * 0.95, color, rand, 7, 0, 'boulder');
+  const rise = outOf('stone', () => mound(g, x, y, size, size * 0.95, color, rand, 7, 0, 'boulder'));
   for (let i = 0; i < 5; i++) {
     const a = Math.PI * (0.4 + rand() * 0.9);
     const d = size * rand() * 0.6;
@@ -492,8 +496,10 @@ function menhir(g: G, x: number, y: number, rise: (dx: number, dy: number) => nu
   const z = rise(0, 0) - 0.06;
   const south = [at(x - 0.17, y + 0.12, z), at(x + 0.17, y + 0.12, z), at(x + 0.15, y + 0.1, z + 1.02), at(x + 0.03, y + 0.06, z + 1.46), at(x - 0.09, y + 0.07, z + 1.36), at(x - 0.17, y + 0.11, z + 0.9)];
   const east = [at(x + 0.17, y + 0.12, z), at(x + 0.17, y - 0.14, z), at(x + 0.13, y - 0.12, z + 1.1), at(x + 0.03, y + 0.06, z + 1.46), at(x + 0.15, y + 0.1, z + 1.02)];
-  fill(g, shade(stone, 0.4), east);
-  fill(g, lit(stone, 0.12), south);
+  outOf('stone', () => {
+    fill(g, shade(stone, 0.4), east);
+    fill(g, lit(stone, 0.12), south);
+  });
   fill(g, lit(stone, 0.34), [at(x - 0.17, y + 0.11, z + 0.9), at(x - 0.09, y + 0.07, z + 1.36), at(x - 0.06, y + 0.08, z + 0.94)], 0.8);
   const ring = at(x + 0.0, y + 0.12, z + 0.74);
   for (const [k, color] of [[6.4, 0x7a736c], [4.6, 0xb3aca2], [3, 0x746d66]] as const) {
@@ -535,9 +541,11 @@ function relic(g: G, x: number, y: number, rise: (dx: number, dy: number) => num
 // A gas vent from the old tip below: a concrete collar, a steel pipe with a cowl and a yellow warning plate.
 function vent(g: G, x: number, y: number, rise: (dx: number, dy: number) => number): void {
   const z = rise(0, 0) - 0.08;
-  drum(g, x, y, z, 0.24, 0.16, 0xb4aea2);
-  drum(g, x, y, z + 0.16, 0.075, 0.74, 0x8f9aa2);
-  drum(g, x, y, z + 0.94, 0.15, 0.04, 0x75818a);
+  outOf('concrete', () => { drum(g, x, y, z, 0.24, 0.16, 0xb4aea2); });
+  outOf('steel', () => {
+    drum(g, x, y, z + 0.16, 0.075, 0.74, 0x8f9aa2);
+    drum(g, x, y, z + 0.94, 0.15, 0.04, 0x75818a);
+  });
   const cap = at(x, y, z + 1.14);
   const brim = at(x, y, z + 0.98);
   for (const [k, color] of [[1, 0x98a4ac], [-1, 0x66717a]] as const) fill(g, color, [{ x: brim.x - k * 0.15 * ROUND, y: brim.y }, { x: brim.x, y: brim.y + 0.075 * ROUND }, cap]);
@@ -561,7 +569,7 @@ export function drawHummock(g: G, c: number, r: number): void {
   const y = r + 0.5;
   groundShadow(g, x + 0.05, y, 0.52, 0.48, 0.2);
   if (kind === 'stones') {
-    mound(g, x, y, 0.5, 0.14, TURF, rand, 12);
+    earthen(g, x, y, 0.5, 0.14, TURF, rand, 12);
     boulder(g, x - 0.12, y - 0.14, 0.27, rand);
     boulder(g, x + 0.2, y - 0.02, 0.2, rand, 0xa69c90);
     heather(g, x - 0.1, y + 0.24, 0.2, () => 0.06, rand, 12);
@@ -569,7 +577,7 @@ export function drawHummock(g: G, c: number, r: number): void {
     return;
   }
   const high = kind === 'heather' ? 0.46 : kind === 'gorse' ? 0.36 : 0.24;
-  const rise = mound(g, x, y, 0.5, high, TURF, rand, 12);
+  const rise = earthen(g, x, y, 0.5, high, TURF, rand, 12);
   if (kind === 'heather') {
     heather(g, x, y, 0.47, rise, rand, 64);
     return;
@@ -623,10 +631,12 @@ export function drawSkip(g: G, c: number, r: number): void {
   plank(0xb07c4c, 0.5)(g, [x + 0.02, y - 0.16, h * 0.9], 0.3, rand);
   const south = (u: number, z: number): Pt2 => at(x + u * (bx + (tx - bx) * z), y + by + (ty - by) * z, z * h);
   const east = (v: number, z: number): Pt2 => at(x + bx + (tx - bx) * z, y - v * (by + (ty - by) * z), z * h);
-  fill(g, shade(paint, 0.42), [east(-1, 0), east(1, 0), east(1, 1), east(-1, 1)]);
-  fill(g, lit(paint, 0.04), [south(-1, 0), south(1, 0), south(1, 1), south(-1, 1)]);
-  for (const u of [-0.62, 0, 0.62]) fill(g, shade(paint, 0.14), [south(u - 0.05, 0), south(u + 0.05, 0), south(u + 0.05, 1), south(u - 0.05, 1)]);
-  for (const v of [-0.4, 0.4]) fill(g, shade(paint, 0.54), [east(v - 0.06, 0), east(v + 0.06, 0), east(v + 0.06, 1), east(v - 0.06, 1)]);
+  outOf('rust', () => {
+    fill(g, shade(paint, 0.42), [east(-1, 0), east(1, 0), east(1, 1), east(-1, 1)]);
+    fill(g, lit(paint, 0.04), [south(-1, 0), south(1, 0), south(1, 1), south(-1, 1)]);
+    for (const u of [-0.62, 0, 0.62]) fill(g, shade(paint, 0.14), [south(u - 0.05, 0), south(u + 0.05, 0), south(u + 0.05, 1), south(u - 0.05, 1)]);
+    for (const v of [-0.4, 0.4]) fill(g, shade(paint, 0.54), [east(v - 0.06, 0), east(v + 0.06, 0), east(v + 0.06, 1), east(v - 0.06, 1)]);
+  });
   for (const [u, z, k] of [[-0.8, 0.12, 0.16], [0.3, 0.06, 0.2], [0.78, 0.2, 0.12]] as const) fill(g, 0x9c5432, [south(u - k, z), south(u + k, z - 0.04), south(u + k * 0.6, z + 0.2), south(u - k * 0.5, z + 0.16)], 0.8);
   for (const [a, b] of [[south(-1, 1), south(1, 1)], [east(-1, 1), east(1, 1)], [at(x - tx, y - ty, h), at(x - tx, y + ty, h)], [at(x - tx, y - ty, h), at(x + tx, y - ty, h)]] as const) {
     g.lineStyle(2.6 * S, shade(paint, 0.1), 1);

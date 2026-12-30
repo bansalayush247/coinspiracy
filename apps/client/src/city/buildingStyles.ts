@@ -3,12 +3,16 @@ import { CITY_BUILDINGS, frontDoorBySeed, shopTradeOf, type CityBuilding, type D
 import { dice, type G, type Rect } from './facadeKit.js';
 import { HOME_STYLES as FIRST_HOMES } from './homeStyles.js';
 import { LATER_HOMES, MORE_HOME_STYLES } from './moreHomeStyles.js';
-import { OFFICE_STYLES, type OfficeStyle } from './officeStyles.js';
+import { LATER_OFFICES, MORE_OFFICE_STYLES } from './moreOfficeStyles.js';
+import { OFFICE_STYLES as FIRST_OFFICES } from './officeStyles.js';
+import { RARE_HOME_STYLES } from './rareHomeStyles.js';
 import { SHOP_STYLES, type ShopStyle } from './shopStyles.js';
 import { glimpseOf } from './windowGlimpses.js';
 
-const HOME_STYLES = { ...FIRST_HOMES, ...MORE_HOME_STYLES } as const;
+const HOME_STYLES = { ...FIRST_HOMES, ...MORE_HOME_STYLES, ...RARE_HOME_STYLES } as const;
 type HomeStyle = keyof typeof HOME_STYLES;
+const OFFICE_STYLES = { ...FIRST_OFFICES, ...MORE_OFFICE_STYLES } as const;
+type OfficeStyle = keyof typeof OFFICE_STYLES;
 
 /** The name of one way of building. */
 export type BuildingStyle = HomeStyle | ShopStyle | OfficeStyle;
@@ -42,7 +46,7 @@ function choicesFor({ kind, district }: CityBuilding): readonly BuildingStyle[] 
 
 const apart = (a: CityBuilding, b: CityBuilding): number => Math.hypot(a.box.c0 + a.box.c1 - b.box.c0 - b.box.c1, a.box.r0 + a.box.r1 - b.box.r0 - b.box.r1) / 2;
 
-const later: Readonly<Partial<Record<BuildingStyle, readonly HomeStyle[]>>> = LATER_HOMES;
+const later: Readonly<Partial<Record<BuildingStyle, readonly BuildingStyle[]>>> = { ...LATER_HOMES, ...LATER_OFFICES };
 
 let chosen: ReadonlyMap<number, Styled> | null = null;
 

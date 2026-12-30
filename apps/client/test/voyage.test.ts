@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { tileAt } from '@byzantine-council/shared';
 import { FERRY_ISLANDS, FERRY_TUNING, ferryMap } from '@byzantine-council/shared/city';
 import { FERRY_PORTS } from '../src/ferry/routes.js';
-import { HEADINGS, legFor, lookFrom, shipAt, voyageAt } from '../src/ferry/voyage.js';
+import { worldToScreen } from '../src/game/iso.js';
+import { HEADINGS, cruisePace, legFor, lookFrom, shipAt, sightOf, voyageAt } from '../src/ferry/voyage.js';
 
 const STEPS = Array.from({ length: 201 }, (_, i) => i / 200);
 const KINDS = ['out', 'in'] as const;
@@ -34,6 +35,12 @@ describe('voyageAt', () => {
   it('holds full speed through the mist', () => {
     expect(voyageAt(0.499).speed).toBe(1);
     expect(voyageAt(0.501).speed).toBe(1);
+  });
+
+  it('sails through the mist at the pace it is said to cruise at', () => {
+    const step = 0.001;
+    const tiles = (voyageAt(0.48).along - voyageAt(0.48 - step).along) * FERRY_TUNING.sail.legTiles;
+    expect(tiles / ((step * FERRY_TUNING.tripMs) / 1000)).toBeCloseTo(cruisePace(), 3);
   });
 
   it('clamps progress outside the crossing', () => {
@@ -81,5 +88,35 @@ describe('legs', () => {
       expect(lookFrom(legFor(port, 'out'), 0).y).toBeLessThan(0);
       expect(lookFrom(legFor(port, 'in'), 1).y).toBeLessThan(0);
     }
+  });
+});
+
+describe('sightOf', () => {
+  const SCREENS = [[1422, 889], [749, 1620]] as const;
+
+  it('takes in all the camera sees at every moment of a leg', () => {
+    for (const [width, height] of SCREENS) {
+      for (const port of FERRY_PORTS) {
+        for (const kind of KINDS) {
+          const leg = legFor(port, kind);
+          const sight = sightOf(leg, width, height);
+          for (const k of STEPS) {
+            const [at, look] = [shipAt(leg, k), lookFrom(leg, k)];
+            const eye = worldToScreen(at.x + look.x, at.y + look.y);
+            expect(eye.x - width / 2).toBeGreaterThan(sight.left - 1);
+            expect(eye.x + width / 2).toBeLessThan(sight.right + 1);
+            expect(eye.y - height / 2).toBeGreaterThan(sight.top - 1);
+            expect(eye.y + height / 2).toBeLessThan(sight.bottom + 1);
+          }
+        }
+      }
+    }
+  });
+
+  it('is no larger than the camera and its path need', () => {
+    const leg = legFor('city', 'out');
+    const { left, right } = sightOf(leg, 1000, 1000);
+    const path = worldToScreen(FERRY_TUNING.sail.legTiles, 0).x;
+    expect(right - left).toBeLessThan(1000 + path * 1.5);
   });
 });

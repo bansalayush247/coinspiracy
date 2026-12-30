@@ -2,6 +2,7 @@
 // few at a time as the car comes near, the sharpest under its bonnet. Every spot shows the best picture that is ready, so
 // nothing is ever missing.
 import { CITY_HEIGHT, CITY_WIDTH, tipPartAt } from '@byzantine-council/shared/city';
+import { boardsRunSouth } from '../city/deckArt.js';
 import { dockFloorAt } from '../city/docksGround.js';
 import { parkGround, seaLayer } from '../city/cityArt.js';
 import { isShallowsBeach } from '../city/cityBeach.js';
@@ -54,7 +55,7 @@ function easel(side: number): Easel {
 
 function kindAt(c: number, r: number): number {
   if (isWet(c, r)) return GROUND_KINDS.water;
-  if (isDeck(c, r)) return isMole(c, r) ? GROUND_KINDS.concrete : isRoadBridge(c, r) ? GROUND_KINDS.asphalt : GROUND_KINDS.planks;
+  if (isDeck(c, r)) return isMole(c, r) ? GROUND_KINDS.concrete : isRoadBridge(c, r) ? GROUND_KINDS.asphalt : boardsRunSouth(c, r) ? GROUND_KINDS.crossPlanks : GROUND_KINDS.planks;
   if (isShallowsBeach(c, r) || isSeafrontDeck(c, r)) return GROUND_KINDS.sand;
   if (isStreet(c, r)) return GROUND_KINDS.asphalt;
   if (dockFloorAt(c, r)) return GROUND_KINDS.concrete;
@@ -83,7 +84,7 @@ export class DriveGround {
   readonly #wide: readonly Piece[];
   readonly #sharp: readonly Piece[];
   readonly #easels: ReadonlyMap<Grade, Easel>;
-  readonly #painter = new GroundPainter();
+  readonly #painter: GroundPainter;
   readonly #out: GroundPatch[] = [];
   #whole: GpuPicture | null = null;
   #ready = false;
@@ -92,6 +93,7 @@ export class DriveGround {
 
   constructor(host: GroundHost, quality: 'high' | 'low') {
     this.#host = host;
+    this.#painter = new GroundPainter(quality === 'low');
     this.#grades = GROUND_GRADES[quality];
     const { wide, sharp } = this.#grades;
     this.#easels = new Map([wide, sharp].map((grade) => [grade, easel(grade.size * grade.px)]));

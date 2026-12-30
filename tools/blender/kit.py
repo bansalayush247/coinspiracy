@@ -732,8 +732,11 @@ def camera(at, target, lens=50, blur=0.0):
     return part
 
 
-def render(path, width, height, samples, quality=84, clear=False):
-    """Renders the scene to a WebP file, with see-through sky if `clear`."""
+def render(path, width, height, samples, quality=84, clear=False, plain=False, bounces=2):
+    """Renders the scene to a WebP file, with see-through sky if `clear` and its colours as they are if `plain`.
+
+    `bounces` is how often light may turn inside smoke, mist or cloud.
+    """
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -749,12 +752,13 @@ def render(path, width, height, samples, quality=84, clear=False):
     scene.cycles.use_denoising = True
     scene.cycles.seed = 7
     scene.cycles.sample_clamp_indirect = 4
-    scene.cycles.volume_bounces = 2
+    scene.cycles.volume_bounces = bounces
+    scene.cycles.max_bounces = max(12, bounces)
     scene.render.resolution_x = width
     scene.render.resolution_y = height
     scene.render.resolution_percentage = 100
-    scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.view_settings.view_transform = "Standard" if plain else "AgX"
+    scene.view_settings.look = "None" if plain else "AgX - Medium High Contrast"
     scene.render.image_settings.file_format = "WEBP"
     scene.render.image_settings.color_mode = "RGBA" if clear else "RGB"
     scene.render.image_settings.quality = quality

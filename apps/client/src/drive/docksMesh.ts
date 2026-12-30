@@ -7,6 +7,7 @@ import { AFLOAT, drawAfloat, drawMooringLines } from '../city/docksLife.js';
 import { FORKLIFT, forkliftAt, gantryAt } from '../city/gantryCycle.js';
 import { drawBreakwaterRocks, drawQuayKit, quayFixtures } from '../city/quayArt.js';
 import type { G } from '../city/scrapShapes.js';
+import { outOf } from '../game/solid.js';
 import { CRANE_LEGS, drawBoxShip, drawCraneBox, drawCraneLeg, drawCraneTop, drawCraneTrolley, terminalParts } from '../city/terminalArt.js';
 import { KERB_RISE, SEA_LEVEL } from './types.js';
 
@@ -19,6 +20,9 @@ const MOMENT = 9;
 const ROCKS_IN = 4;
 // The docks' yards are level with the pavement round them.
 const YARD = KERB_RISE;
+
+// The terminal's ship and machines are painted steel all over, but for what says otherwise.
+const steel = (draw: (g: G) => void) => (g: G): void => { outOf('steel', () => { draw(g); }); };
 
 /**
  * Adds whatever of the docks stands in one block of the city, a piece at a time. `here` tells whether a tile lies in the
@@ -38,7 +42,8 @@ export function* addDocks(cx: number, cy: number, here: (c: number, r: number) =
     solid((g) => { drawGear(g, gear); }, 0, 0, YARD);
     yield;
   }
-  for (const { x, y, draw } of quayFixtures()) if (at(x, y)) solid(draw, 0, 0, ground(x, y));
+  // Their lamps are models.
+  for (const { x, y, draw } of quayFixtures(false)) if (at(x, y)) solid(draw, 0, 0, ground(x, y));
   yield;
   for (let r = cy * CHUNK; r < (cy + 1) * CHUNK; r++) for (let c = cx * CHUNK; c < (cx + 1) * CHUNK; c++) if (onDocks(c, r)) solid((g) => { drawQuayKit(g, c, r); }, 0, 0, 0);
   yield;
@@ -49,20 +54,20 @@ export function* addDocks(cx: number, cy: number, here: (c: number, r: number) =
   }
   for (const { draw, area: [, , x1, y1] } of terminalParts()) {
     if (!at(x1, y1)) continue;
-    solid(draw, 0, 0, YARD);
+    solid(steel(draw), 0, 0, YARD);
     yield;
   }
   if (here(BERTH.c1, BERTH.r1)) {
-    solid(drawBoxShip, 0, 0, SEA_LEVEL);
+    solid(steel(drawBoxShip), 0, 0, SEA_LEVEL);
     yield;
     const moment = gantryAt(MOMENT);
-    for (const leg of CRANE_LEGS) solid((g) => { drawCraneLeg(g, moment.x, leg); }, 0, 0, YARD);
-    solid((g) => { drawCraneTop(g, moment.x); }, 0, 0, YARD);
+    for (const leg of CRANE_LEGS) solid(steel((g) => { drawCraneLeg(g, moment.x, leg); }), 0, 0, YARD);
+    solid(steel((g) => { drawCraneTop(g, moment.x); }), 0, 0, YARD);
     yield;
-    solid((g) => { drawCraneTrolley(g, moment); }, 0, 0, YARD);
+    solid(steel((g) => { drawCraneTrolley(g, moment); }), 0, 0, YARD);
     for (const [i, { x, y, z }] of moment.boxes.entries()) solid((g) => { drawCraneBox(g, [x, y, z], i === 0 ? 0 : 1); }, 0, 0, y > BERTH.r0 ? SEA_LEVEL : YARD);
     const { x, forks } = forkliftAt(0);
-    solid((g) => { drawForklift(g, { x, y: FORKLIFT.lane, dir: 1, forks }); }, 0, 0, YARD);
+    solid(steel((g) => { drawForklift(g, { x, y: FORKLIFT.lane, dir: 1, forks }); }), 0, 0, YARD);
     yield;
   }
   for (const [i, { x, y }] of AFLOAT.entries()) if (at(x, y)) solid((g) => { drawAfloat(g, i); }, x, y, SEA_LEVEL);

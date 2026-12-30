@@ -6,7 +6,7 @@ import { P } from '../beach/beachArt.js';
 import { rng } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
-import { solidOf, type Spot } from '../game/solid.js';
+import { outOf, solidOf, type Spot } from '../game/solid.js';
 import { addModernCar } from './carArt.js';
 import { ROUND, TALL, at, drum, fill, groundShadow, mound, rod, slab, toned, tyre, type FaceBrush, type G, type Pt, type V3 } from './scrapShapes.js';
 import { letters } from './strokeFont.js';
@@ -127,7 +127,7 @@ export function drawBaler(g: G, c0: number, r0: number): void {
   const [x, y] = [c0 + 1, r0 + 1];
   const paint = 0x547a5c;
   groundShadow(g, x + 0.08, y, 1.1, 0.96, 0.26);
-  slab(g, { at: [x, y, 0], size: [1.86, 1.76, 0.1] }, 0x9d968c);
+  outOf('concrete', () => { slab(g, { at: [x, y, 0], size: [1.86, 1.76, 0.1] }, 0x9d968c); });
   slab(g, { at: [x - 0.68, y - 0.1, 0.1], size: [0.36, 1.2, 0.56] }, 0x4d5a66, ({ side, quad, disc }) => {
     if (side === 'south') {
       quad(0.2, 0.3, 0.8, 0.8, 0x33404b);
@@ -454,8 +454,10 @@ export function drawAerial(g: G, c: number, r: number): void {
   const wide = (z: number): number => 0.25 - 0.18 * (z / top);
   groundShadow(g, x + 0.06, y, 0.5, 0.42, 0.24);
   for (const stay of [[x + 1.9, y - 0.72, 0.14], [x - 0.78, y + 1.9, 0.14]] as const) rod(g, [x, y, top * 0.8], stay, 0.8, 0x4a4650, 0.8);
-  slab(g, { at: [x, y, 0], size: [0.74, 0.74, 0.12] }, 0xa8a196, ({ side, quad }) => {
-    if (side === 'top') quad(0.1, 0.1, 0.32, 0.2, 0x7b8a58, 0.7);
+  outOf('concrete', () => {
+    slab(g, { at: [x, y, 0], size: [0.74, 0.74, 0.12] }, 0xa8a196, ({ side, quad }) => {
+      if (side === 'top') quad(0.1, 0.1, 0.32, 0.2, 0x7b8a58, 0.7);
+    });
   });
   const leg = (sx: number, sy: number, z: number): V3 => [x + sx * wide(z), y + sy * wide(z), z + 0.12];
   const band = (i: number): number => (i % 2 === 0 ? 0xb8473b : 0xe8e1d3);
@@ -511,7 +513,7 @@ const turbineHub = (c: number, r: number): V3 => [c + 0.5 + Math.cos(TURBINE.yaw
 export function drawTurbineTower(g: G, c: number, r: number): void {
   const [x, y] = [c + 0.5, r + 0.5];
   groundShadow(g, x + 0.1, y, 0.46, 0.4, 0.22);
-  drum(g, x, y, 0, 0.34, 0.07, 0xa8a196);
+  outOf('concrete', () => { drum(g, x, y, 0, 0.34, 0.07, 0xa8a196); });
   const steps = 8;
   const ring = (k: number, i: number): Pt => {
     const p = at(x, y, 0.07 + (TURBINE.height - 0.07) * k);
@@ -599,13 +601,16 @@ export function drawSalvageShed(g: G, b: CityBuilding, x0: number, y0: number, x
     for (let i = 0; i < count; i++) {
       const tin = SHEETS[(i * 5 + seed) % SHEETS.length] ?? 0xa4664a;
       const [a, e] = [from + i * step, from + (i + 1) * step];
-      face(a, e, 4, high, dark > 0 ? shade(tin, dark) : lit(tin, 0.05));
+      outOf(i % 3 === 2 ? 'rust' : 'ribbed', () => { face(a, e, 4, high, dark > 0 ? shade(tin, dark) : lit(tin, 0.05)); });
+      if (solidOf(g) !== null) continue;
       for (let k = 1; k < 5; k++) face(a + (step * k) / 5 - 0.008, a + (step * k) / 5 + 0.008, 4, high, shade(tin, dark + 0.18), 0.7, 0.012);
       face(a, e, 4, 9 + ((i * 7 + seed) % 5) * 2, shade(RUST, dark), 0.75, 0.014);
     }
   };
-  fill(g, shade(0x9d968c, 0.4), [P(x1 + 0.06, y1 + 0.06, 0), P(x1 + 0.06, y0, 0), P(x1 + 0.06, y0, 6), P(x1 + 0.06, y1 + 0.06, 6)]);
-  fill(g, 0x9d968c, [P(x0, y1 + 0.06, 0), P(x1 + 0.06, y1 + 0.06, 0), P(x1 + 0.06, y1 + 0.06, 6), P(x0, y1 + 0.06, 6)]);
+  outOf('concrete', () => {
+    fill(g, shade(0x9d968c, 0.4), [P(x1 + 0.06, y1 + 0.06, 0), P(x1 + 0.06, y0, 0), P(x1 + 0.06, y0, 6), P(x1 + 0.06, y1 + 0.06, 6)]);
+    fill(g, 0x9d968c, [P(x0, y1 + 0.06, 0), P(x1 + 0.06, y1 + 0.06, 0), P(x1 + 0.06, y1 + 0.06, 6), P(x0, y1 + 0.06, 6)]);
+  });
   sheets(x0, x1, 9, 1, south, 0);
   sheets(y0, y1, 6, 4, east, 0.36);
   // Two wide windows lit from inside: odds and ends on shelves to the left, second-hand robes on a rail to the right.
@@ -655,7 +660,7 @@ export function drawSalvageShed(g: G, b: CityBuilding, x0: number, y0: number, x
     else fill(g, color, spots.map((q) => P(...q)), alpha);
   };
   roof(shade(tin, 0.24), [[x0 - over, y0 - over, high], [x1 + over, y0 - over, high], [x1 + over, cy, high + rise], [x0 - over, cy, high + rise]]);
-  fill(g, shade(SHEETS[2], 0.34), [P(x1, y0, high), P(x1, y1, high), P(x1, cy, high + rise)]);
+  outOf('ribbed', () => { fill(g, shade(SHEETS[2], 0.34), [P(x1, y0, high), P(x1, y1, high), P(x1, cy, high + rise)]); });
   const onRoof = (u: number, v: number, up = 0): Spot => [x0 - over + (x1 - x0 + 2 * over) * u, cy + (y1 + over - cy) * v, high + rise * (1 - v) + up];
   const slope = (u: number, v: number): Pt => P(...onRoof(u, v));
   roof(lit(tin, 0.16), [onRoof(0, 1), onRoof(1, 1), onRoof(1, 0), onRoof(0, 0)]);

@@ -14,33 +14,38 @@ export type GroundSheet = 'asphalt' | 'concrete' | 'paving' | 'planks' | 'sand' 
 
 const URLS: Readonly<Record<GroundSheet, string>> = { asphalt, concrete, paving, planks, sand, turf, water };
 const SHEETS = Object.keys(URLS) as readonly GroundSheet[];
-// How many tiles one sheet covers each way.
-const TILES = 8;
+/** How many tiles one sheet covers each way. */
+export const SHEET_TILES = 8;
 
-let loaded: ReadonlyMap<GroundSheet, HTMLImageElement> = new Map();
-let coming: Promise<boolean> | null = null;
+const loaded = new Map<GroundSheet, HTMLImageElement>();
+const coming = new Map<GroundSheet, Promise<boolean>>();
 
-/** Fetches the sheets once; true if they came, so that ground painted before can be painted again. */
-export function loadGroundSheets(): Promise<boolean> {
-  coming ??= Promise.all(
-    SHEETS.map(async (name) => {
-      const image = new Image();
-      image.src = URLS[name];
-      await image.decode();
-      return [name, image] as const;
-    }),
-  ).then(
-    (all) => {
-      loaded = new Map(all);
+function load(name: GroundSheet): Promise<boolean> {
+  const known = coming.get(name);
+  if (known !== undefined) return known;
+  const image = new Image();
+  image.src = URLS[name];
+  const arriving = image.decode().then(
+    () => {
+      loaded.set(name, image);
       return true;
     },
     () => {
-      coming = null;
+      coming.delete(name);
       return false;
     },
   );
-  return coming;
+  coming.set(name, arriving);
+  return arriving;
 }
+
+/** Fetches the sheets wanted, each only once; true if they all came, so that ground painted before can be painted again. */
+export async function loadGroundSheets(wanted: readonly GroundSheet[] = SHEETS): Promise<boolean> {
+  return (await Promise.all(wanted.map(load))).every(Boolean);
+}
+
+/** True once the sheets wanted have all arrived. */
+export const hasGroundSheets = (wanted: readonly GroundSheet[] = SHEETS): boolean => wanted.every((name) => loaded.has(name));
 
 /** Lays the sheets over `size` by `size` tiles from `c0`, `r0`, in tile units; does nothing until they have arrived. */
 export function layGroundSheets(ctx: Ctx, c0: number, r0: number, size: number, sheetAt: (c: number, r: number) => GroundSheet | null): void {
@@ -62,7 +67,7 @@ export function layGroundSheets(ctx: Ctx, c0: number, r0: number, size: number, 
     const image = loaded.get(sheet);
     const pattern = image === undefined ? null : ctx.createPattern(image, 'repeat');
     if (image === undefined || pattern === null) continue;
-    pattern.setTransform(new DOMMatrix().scale(TILES / image.naturalWidth));
+    pattern.setTransform(new DOMMatrix().scale(SHEET_TILES / image.naturalWidth));
     ctx.fillStyle = pattern;
     ctx.fill(path);
   }

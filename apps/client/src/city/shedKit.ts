@@ -5,7 +5,7 @@ import { rng } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
-import { solidOf } from '../game/solid.js';
+import { outOf, solidOf, type Material } from '../game/solid.js';
 import { fill, type G, type Pt } from './scrapShapes.js';
 import { letters, lettersAspect } from './strokeFont.js';
 
@@ -17,6 +17,8 @@ const ALONG = 39;
 
 /** One visible wall: `from` and `to` are its ends in tiles, heights are in art pixels, and colours take its light. */
 export interface Face {
+  /** True in 3D, where whatever a wall is made of shows its own courses, ribs and seams. */
+  readonly real: boolean;
   readonly from: number;
   readonly to: number;
   readonly at: (u: number, z: number, out?: number) => Pt;
@@ -50,7 +52,7 @@ function face(g: G, from: number, to: number, light: (c: number) => number, at: 
     a(...args);
     b(...args);
   };
-  return { from, to, at, poly: both(near.poly, back.poly), quad: both(near.quad, back.quad), line: both(near.line, back.line), jut: both(near.jut, back.jut), words: both(near.words, back.words) };
+  return { real: true, from, to, at, poly: both(near.poly, back.poly), quad: both(near.quad, back.quad), line: both(near.line, back.line), jut: both(near.jut, back.jut), words: both(near.words, back.words) };
 }
 
 // In 3D the paint of a wall runs this far past its corners, in tiles, to meet the next wall's.
@@ -63,6 +65,7 @@ function oneFace(g: G, from: number, to: number, light: (c: number) => number, a
     fill(g, light(color), pts.map(([u, z]) => at(u, z, out)), alpha);
   };
   return {
+    real: solidOf(g) !== null,
     from,
     to,
     at,
@@ -107,14 +110,22 @@ export function wallsOf(g: G, { x0, y0, x1, y1 }: Plan): { readonly south: Face;
 
 /** A footing of concrete round the two walls. */
 export function footing(f: Face, high = 6, color = 0x8b867e): void {
-  f.quad(f.from - 0.02, f.to + 0.02, 0, high, color, 1, 0.03);
-  f.quad(f.from - 0.02, f.to + 0.02, high - 1.2, high, lit(color, 0.24), 1, 0.032);
+  outOf('concrete', () => {
+    f.quad(f.from - 0.02, f.to + 0.02, 0, high, color, 1, 0.03);
+    f.quad(f.from - 0.02, f.to + 0.02, high - 1.2, high, lit(color, 0.24), 1, 0.032);
+  });
+}
+
+// One flat stretch of wall that shows what it is made of; true where that is all there is to draw.
+function plainly(f: Face, made: Material, z0: number, z1: number, color: number): boolean {
+  outOf(made, () => { f.quad(f.from, f.to, z0, z1, color); });
+  return f.real;
 }
 
 /** A wall of bricks: courses, a scatter of darker and paler ones, and damp rising from the ground. */
 export function brickwork(f: Face, z0: number, z1: number, color: number, seed: number): void {
+  if (plainly(f, 'brick', z0, z1, color)) return;
   const rand = rng(seed * 97 + 3);
-  f.quad(f.from, f.to, z0, z1, color);
   const step = quality.current === 'low' ? 8 : 4;
   for (let z = z0 + step; z < z1; z += step) f.quad(f.from, f.to, z - 0.35, z + 0.35, shade(color, 0.26), 0.55, 0.012);
   const bricks = Math.round((f.to - f.from) * (quality.current === 'low' ? 4 : 10));
@@ -129,8 +140,8 @@ export function brickwork(f: Face, z0: number, z1: number, color: number, seed: 
 
 /** A wall of corrugated sheet, rust creeping up from the bottom edge. */
 export function corrugated(f: Face, z0: number, z1: number, color: number, seed: number, pitch = 0.15): void {
+  if (plainly(f, 'ribbed', z0, z1, color)) return;
   const rand = rng(seed * 61 + 5);
-  f.quad(f.from, f.to, z0, z1, color);
   const step = quality.current === 'low' ? pitch * 2 : pitch;
   for (let u = f.from + step * 0.4; u < f.to - 0.04; u += step) {
     f.quad(u, u + step * 0.32, z0, z1, shade(color, 0.17), 1, 0.012);
@@ -146,7 +157,7 @@ export function corrugated(f: Face, z0: number, z1: number, color: number, seed:
 
 /** A wall of overlapping boards. */
 export function weatherboard(f: Face, z0: number, z1: number, color: number): void {
-  f.quad(f.from, f.to, z0, z1, color);
+  if (plainly(f, 'boards', z0, z1, color)) return;
   for (let z = z0 + 4.2; z < z1; z += 4.2) {
     f.quad(f.from, f.to, z - 0.9, z, shade(color, 0.42), 0.9, 0.012);
     f.quad(f.from, f.to, z, z + 0.6, lit(color, 0.22), 0.7, 0.012);
@@ -155,7 +166,7 @@ export function weatherboard(f: Face, z0: number, z1: number, color: number): vo
 
 /** A wall of smooth insulated panels with a seam between each. */
 export function panels(f: Face, z0: number, z1: number, color: number): void {
-  f.quad(f.from, f.to, z0, z1, color);
+  plainly(f, 'steel', z0, z1, color);
   const count = Math.max(1, Math.round((f.to - f.from) / 0.75));
   for (let i = 1; i < count; i++) {
     const u = f.from + ((f.to - f.from) * i) / count;
@@ -208,6 +219,10 @@ export function archedWindow(f: Face, mid: number, half: number, sill: number, s
 
 /** A steel roller shutter in its frame, with a hazard-striped foot and posts to keep lorries off the jambs. */
 export function rollerDoor(f: Face, mid: number, half: number, high: number, color: number, label?: string): void {
+  outOf('steel', () => { shutter(f, mid, half, high, color, label); });
+}
+
+function shutter(f: Face, mid: number, half: number, high: number, color: number, label?: string): void {
   f.quad(mid - half - 0.09, mid + half + 0.09, 0, high + 5, 0x3a3f47, 1, 0.02);
   f.quad(mid - half, mid + half, 0, high, color, 1, 0.028);
   for (let z = 4; z < high; z += 4) {
@@ -222,11 +237,15 @@ export function rollerDoor(f: Face, mid: number, half: number, high: number, col
 
 /** A pair of timber doors hung on strap hinges, in a frame. */
 export function bayDoors(f: Face, mid: number, half: number, base: number, high: number, color: number): void {
+  outOf('planks', () => { hungDoors(f, mid, half, base, high, color); });
+}
+
+function hungDoors(f: Face, mid: number, half: number, base: number, high: number, color: number): void {
   f.quad(mid - half - 0.07, mid + half + 0.07, base, base + high + 3, shade(color, 0.5), 1, 0.02);
   for (const [a, e] of [[mid - half, mid - 0.015], [mid + 0.015, mid + half]] as const) {
     f.quad(a, e, base, base + high, color, 1, 0.028);
     const planks = Math.max(2, Math.round((e - a) / 0.13));
-    for (let i = 1; i < planks; i++) f.quad(a + ((e - a) * i) / planks - 0.006, a + ((e - a) * i) / planks + 0.006, base, base + high, shade(color, 0.32), 1, 0.03);
+    for (let i = 1; i < planks && !f.real; i++) f.quad(a + ((e - a) * i) / planks - 0.006, a + ((e - a) * i) / planks + 0.006, base, base + high, shade(color, 0.32), 1, 0.03);
     for (const k of [0.16, 0.78]) f.quad(a, e, base + high * k, base + high * k + 1.8, 0x2e2a2c, 1, 0.032);
   }
   f.quad(mid + 0.04, mid + 0.07, base + high * 0.44, base + high * 0.56, 0xd9a440, 1, 0.034);
@@ -247,7 +266,7 @@ export function canopy(f: Face, a: number, e: number, z: number, out: number, co
   f.quad(a, e, z - 9, z, 0x1f1a28, 0.24, 0.036);
   const posts = Math.max(1, Math.round((e - a) / 1.3));
   for (let i = 0; i <= posts; i++) f.line(a + 0.06 + ((e - a - 0.12) * i) / posts, z - 12, a + 0.06 + ((e - a - 0.12) * i) / posts, z, 1.5, 0x3a3f47, 1, 0.04);
-  f.jut(a, e, z, z + 3.4, out, color, lit(color, 0.26));
+  outOf('steel', () => { f.jut(a, e, z, z + 3.4, out, color, lit(color, 0.26)); });
 }
 
 /** A number or letter in a painted roundel. */
@@ -290,6 +309,8 @@ export function hoist(f: Face, mid: number, z: number, drop: number, color: numb
 
 /** A plane of roof between four corners, so things can be laid on it by how far along (0 to 1) and down it they are. */
 export interface Slope {
+  /** As for a wall. */
+  readonly real: boolean;
   readonly quad: (u0: number, v0: number, u1: number, v1: number, color: number, alpha?: number) => void;
   readonly line: (u0: number, v0: number, u1: number, v1: number, width: number, color: number, alpha?: number) => void;
 }
@@ -309,6 +330,7 @@ export function slope(g: G, ridgeA: Corner, ridgeB: Corner, eaveB: Corner, eaveA
   };
   quad(0, 0, 1, 1, color);
   return {
+    real: solidOf(g) !== null,
     quad,
     line: (u0, v0, u1, v1, width, c, alpha = 1) => {
       const [a, b] = [point(u0, v0), point(u1, v1)];
@@ -318,8 +340,15 @@ export function slope(g: G, ridgeA: Corner, ridgeB: Corner, eaveB: Corner, eaveA
   };
 }
 
+/** Covers a roof plane in the real thing, in 3D; true where that is all there is to draw. */
+export function covered(s: Slope, made: Material, color: number): boolean {
+  if (s.real) outOf(made, () => { s.quad(0, 0, 1, 1, color); });
+  return s.real;
+}
+
 /** Sheeting on a roof plane: ribs from ridge to eave and a lap half way down. */
 export function sheeting(s: Slope, color: number, ribs: number): void {
+  if (covered(s, 'seams', color)) return;
   const count = quality.current === 'low' ? Math.round(ribs / 2) : ribs;
   for (let i = 1; i < count; i++) s.quad(i / count - 0.09 / count, 0, i / count + 0.09 / count, 1, shade(color, 0.22), 0.8);
   s.quad(0, 0.5, 1, 0.512, shade(color, 0.3), 0.7);
@@ -328,6 +357,7 @@ export function sheeting(s: Slope, color: number, ribs: number): void {
 
 /** Slates on a roof plane: courses, with the odd one slipped or replaced. */
 export function slates(s: Slope, color: number, seed: number, courses = 11): void {
+  if (covered(s, 'slates', color)) return;
   const rand = rng(seed * 53 + 1);
   for (let i = 1; i < courses; i++) s.quad(0, i / courses - 0.006, 1, i / courses + 0.006, shade(color, 0.3), 0.7);
   for (let i = 0; i < 26; i++) {

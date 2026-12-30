@@ -4,6 +4,7 @@ import { CONTAINER_STACKS, type ContainerStack, type LooseCargo } from '@byzanti
 import { rng } from '../game/groundPaint.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
+import { outOf, solidOf } from '../game/solid.js';
 import { at, drum, fill, groundShadow, rod, slab, toned, type FaceBrush, type G, type V3 } from './scrapShapes.js';
 import { letters, lettersAspect } from './strokeFont.js';
 
@@ -42,8 +43,10 @@ function longSide({ quad, put }: FaceBrush, g: G, long: number, { paint, name, i
   const ribs = quality.current === 'low' ? Math.round(long * 4) : Math.round(long * 8);
   const [u0, u1] = [0.05 / long, 1 - 0.05 / long];
   const step = (u1 - u0) / ribs;
+  // Up close the ribs, the scars and the rust are real.
+  const real = solidOf(g) !== null;
   if (reefer !== true) {
-    for (let i = 0; i < ribs; i++) {
+    for (let i = 0; i < ribs && !real; i++) {
       const u = u0 + i * step;
       quad(u + step * 0.52, 0.09, u + step * 0.94, 0.91, shade(paint, 0.2));
       quad(u + step * 0.1, 0.09, u + step * 0.2, 0.91, lit(paint, 0.18));
@@ -54,7 +57,8 @@ function longSide({ quad, put }: FaceBrush, g: G, long: number, { paint, name, i
   for (const u of [0, 1 - 0.045 / long]) quad(u, 0, u + 0.045 / long, 1, lit(paint, 0.06));
   for (let i = 0; i < 2; i++) {
     const u = rand() * 0.86;
-    quad(u, 0.08, u + 0.05 + rand() * 0.08, 0.13 + rand() * 0.07, RUST, 0.6);
+    const [across, high] = [rand(), rand()];
+    if (!real) quad(u, 0.08, u + 0.05 + across * 0.08, 0.13 + high * 0.07, RUST, 0.6);
   }
   if (name === '') return;
   const high = 0.33;
@@ -105,13 +109,16 @@ function roof({ quad }: FaceBrush, long: number, paint: number): void {
 /** One container, `long` tiles from end to end: the middle of its underside, its livery and, turned by `yaw`, how it lies. */
 export function drawContainerBox(g: G, middle: V3, long: number, livery: Livery, seed: number, yaw = 0): void {
   const rand = rng(seed * 733 + 11);
-  slab(g, { at: middle, size: [long, BOX.wide, BOX.high], yaw }, livery.paint, (face) => {
+  const fittings = (face: FaceBrush): void => {
     if (face.side === 'south' || face.side === 'north') longSide(face, g, long, livery, rand);
     else if (face.side === 'east' || face.side === 'west') doorEnd(face, livery);
     else if (face.side === 'top') roof(face, long, livery.paint);
     if (face.side === 'top' || face.side === 'under') return;
     const across = face.side === 'south' || face.side === 'north' ? long : BOX.wide;
     for (const u of [0, 1 - 0.1 / across]) for (const v of [0, 0.92]) face.quad(u, v, u + 0.1 / across, v + 0.08, 0x55585e);
+  };
+  outOf(livery.reefer === true ? 'steel' : 'ribbed', () => {
+    slab(g, { at: middle, size: [long, BOX.wide, BOX.high], yaw }, livery.paint, (face) => { outOf('steel', () => { fittings(face); }); });
   });
 }
 
@@ -137,13 +144,15 @@ const DRUMS = [0x2f6fa0, 0xb5452f, 0x3f7a55, 0xd09a34, 0x2f6fa0] as const;
 
 function drums(g: G, x: number, y: number): void {
   groundShadow(g, x + 0.05, y, 0.48, 0.44, 0.24);
-  slab(g, { at: [x, y, 0], size: [0.86, 0.86, 0.1] }, 0xa98254, planks);
+  outOf('wood', () => { slab(g, { at: [x, y, 0], size: [0.86, 0.86, 0.1] }, 0xa98254, planks); });
   const spots: readonly (readonly [number, number])[] = [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]];
   for (const [i, [dx, dy]] of spots.entries()) {
     const color = DRUMS[(i + Math.floor(x)) % DRUMS.length] ?? 0x2f6fa0;
-    drum(g, x + dx, y + dy, 0.1, 0.185, 0.2, color);
-    drum(g, x + dx, y + dy, 0.3, 0.195, 0.025, lit(color, 0.2));
-    drum(g, x + dx, y + dy, 0.325, 0.185, 0.2, color, shade(color, 0.06));
+    outOf('steel', () => {
+      drum(g, x + dx, y + dy, 0.1, 0.185, 0.2, color);
+      drum(g, x + dx, y + dy, 0.3, 0.195, 0.025, lit(color, 0.2));
+      drum(g, x + dx, y + dy, 0.325, 0.185, 0.2, color, shade(color, 0.06));
+    });
   }
 }
 
@@ -154,6 +163,10 @@ function planks({ side, quad }: FaceBrush): void {
 }
 
 function crate(g: G, middle: V3, size: V3, yaw: number, wood: number): void {
+  outOf('wood', () => { woodenBox(g, middle, size, yaw, wood); });
+}
+
+function woodenBox(g: G, middle: V3, size: V3, yaw: number, wood: number): void {
   slab(g, { at: middle, size, yaw }, wood, ({ side, quad, put }) => {
     if (side === 'top') {
       for (const v of [0.24, 0.49, 0.74]) quad(0, v, 1, v + 0.025, shade(wood, 0.3));
@@ -175,7 +188,9 @@ function crates(g: G, x: number, y: number): void {
 
 function pallets(g: G, x: number, y: number): void {
   groundShadow(g, x + 0.05, y, 0.48, 0.44, 0.22);
-  for (let i = 0; i < 4; i++) slab(g, { at: [x - 0.04 + (i % 2) * 0.03, y - 0.06, i * 0.11], size: [0.8, 0.78, 0.1], yaw: (i - 1.5) * 0.03 }, i % 2 === 0 ? 0xb58e60 : 0xa37d52, planks);
+  outOf('wood', () => {
+    for (let i = 0; i < 4; i++) slab(g, { at: [x - 0.04 + (i % 2) * 0.03, y - 0.06, i * 0.11], size: [0.8, 0.78, 0.1], yaw: (i - 1.5) * 0.03 }, i % 2 === 0 ? 0xb58e60 : 0xa37d52, planks);
+  });
   // Sacks of something, under a net, on the top pallet.
   const rand = rng(Math.round(x * 31 + y * 17));
   for (const [dx, dy, z] of [[-0.2, -0.2, 0], [0.16, -0.22, 0], [-0.18, 0.12, 0], [0.18, 0.1, 0], [-0.02, -0.06, 0.14]] as const) {
@@ -187,10 +202,10 @@ function pallets(g: G, x: number, y: number): void {
 
 function reel(g: G, x: number, y: number): void {
   groundShadow(g, x + 0.05, y, 0.48, 0.44, 0.24);
-  drum(g, x, y, 0, 0.42, 0.09, 0xb08a5c);
+  outOf('wood', () => { drum(g, x, y, 0, 0.42, 0.09, 0xb08a5c); });
   drum(g, x, y, 0.09, 0.27, 0.36, 0x2f3038);
   for (const z of [0.16, 0.24, 0.32]) drum(g, x, y, z, 0.285, 0.03, 0x43454f);
-  drum(g, x, y, 0.45, 0.42, 0.09, 0xb08a5c, 0xc6a173);
+  outOf('wood', () => { drum(g, x, y, 0.45, 0.42, 0.09, 0xb08a5c, 0xc6a173); });
   for (const a of [0.3, 1.35, 2.4]) rod(g, [x - Math.cos(a) * 0.38, y - Math.sin(a) * 0.38, 0.545], [x + Math.cos(a) * 0.38, y + Math.sin(a) * 0.38, 0.545], 1, 0x7c5c3a, 0.8);
   drum(g, x, y, 0.54, 0.07, 0.02, 0x4a3a2c, 0x3b2d22);
 }

@@ -144,6 +144,13 @@ export function buildPerson({ robe, wear, costume }: PersonLook, facing: 1 | -1,
   return out.finish();
 }
 
+/** Builds the soft shade on the ground round somebody's feet. */
+export function buildFootShade(): MeshData | null {
+  const out = new MeshWriter();
+  addShade(out, 0.02, 0, 0.014, 0.34, 0.3, 0.42);
+  return out.finish();
+}
+
 /** Builds the arms someone holds out of their robe, as flat as the rest of them. */
 export function buildReaches(reaches: readonly Reach[], robe: GuardianColors): MeshData | null {
   const pen = new SolidPen().draw((g) => {

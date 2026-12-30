@@ -141,10 +141,16 @@ describe('response checks', () => {
     ['no-store', { ...ok, cacheControl: 'private, no-store' }, '/assets/index-AbCd1234.js', false],
     ['Vary: *', { ...ok, vary: 'Accept-Encoding, *' }, '/assets/index-AbCd1234.js', false],
     ['a missing content type', { ...ok, contentType: null }, '/assets/index-AbCd1234.js', false],
-    ['an unknown extension', { ...ok, contentType: 'application/octet-stream' }, '/assets/blob-AbCd1234.bin', false],
+    ['an unknown extension', { ...ok, contentType: 'application/octet-stream' }, '/assets/blob-AbCd1234.dat', false],
+    ['an HTML error page under a model name', { ...ok, contentType: 'text/html; charset=utf-8' }, '/assets/car-taxi-AbCd1234.bin', false],
     ['a sniffable text type', { ...ok, contentType: 'text/plain' }, '/assets/index-AbCd1234.js', false],
   ] as const)('refuses %s', (_label, facts, path, isPage) => {
     expect(isCacheableResponse(facts, path, isPage)).toBe(false);
+  });
+
+  it('keeps the street models, and only as plain bytes', () => {
+    expect(isCacheableResponse({ ...ok, contentType: 'application/octet-stream' }, '/assets/car-taxi-AbCd1234.bin', false)).toBe(true);
+    expect(contentTypeFits('/assets/car-taxi-AbCd1234.bin', 'text/javascript', false)).toBe(false);
   });
 
   it('reads the media type case-insensitively and ignores parameters', () => {

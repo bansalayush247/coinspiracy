@@ -1,15 +1,17 @@
 // Ambient life for Port Concord: cars that keep their lane, stop at red lights, for anyone in the road and for player
 // cars, and ships that sail the harbour and the open sea. Drawn on each screen alone; nothing here touches the game state.
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import type { Vec2 } from '@byzantine-council/shared';
 import { CAR_HALF_LENGTH, CAR_HALF_WIDTH, CAR_LANES, COLLISION_TUNING, SHIP_ROUTES, boxesOverlap, greenFor, lanePoint, type CarPose, type GroundBox, type Lane, type ShipRoute } from '@byzantine-council/shared/city';
 import type { CarSeen, ShipSeen } from '../drive/around.js';
 import { ART_SCALE, worldToScreen } from '../game/iso.js';
+import { FoamPieces } from '../game/seaFoam.js';
 import { CAR_PAINTS, carHalfLength, carHalfWidth, type CarStyle } from './carArt.js';
 import { makeCar, type CarPicture } from './carPictures.js';
-import { SHIP_HULLS, drawShip, type ShipHeading } from './shipArt.js';
-import { drawWake } from './shipWake.js';
-import { WAKE, extendPath, wakePoints } from './wakePath.js';
+import { SHIP_HULLS, type ShipHeading } from './shipArt.js';
+import { makeShip, type ShipPicture } from './shipPictures.js';
+import { layWake } from './shipWake.js';
+import { WAKE, extendPath } from './wakePath.js';
 
 const CAR_SPEED = 2.8;
 const CAR_ACCEL = 5;
@@ -38,7 +40,8 @@ interface Car {
 }
 
 interface Ship {
-  readonly g: Phaser.GameObjects.Graphics;
+  readonly g: ShipPicture['g'];
+  readonly steer: ShipPicture['steer'];
   readonly route: ShipRoute;
   leg: number;
   pos: Vec2;
@@ -63,7 +66,7 @@ export class Traffic {
   readonly #ships: Ship[] = [];
   readonly #rand = seeded(20_130_103);
   readonly #byLane = new Map<Lane, Car[]>();
-  readonly #wakes: Phaser.GameObjects.Graphics;
+  readonly #wakes: FoamPieces;
   #wakeAt = -Infinity;
 
   constructor(
@@ -84,13 +87,13 @@ export class Traffic {
       this.#addCar(lane, s, CAR_PAINTS[(i * 5) % CAR_PAINTS.length] ?? 0xd9534f, style, len, carHalfWidth(style));
     }
     // Wakes lie on the water under every ship.
-    this.#wakes = new Phaser.GameObjects.Graphics(scene).setDepth(-2.6);
-    layer.add(this.#wakes);
+    this.#wakes = new FoamPieces(scene);
+    layer.add(this.#wakes.root.setDepth(-2.6));
     SHIP_ROUTES.forEach((route, i) => {
-      const g = new Phaser.GameObjects.Graphics(scene);
+      const { g, steer } = makeShip(scene, route.kind, i, 'e');
       layer.add(g);
       const start = route.points[0] ?? { x: 0, y: 0 };
-      this.#ships.push({ g, route, leg: 0, pos: { ...start }, heading: null, seed: i, phase: i * 1.3, path: [{ ...start }] });
+      this.#ships.push({ g, steer, route, leg: 0, pos: { ...start }, heading: null, seed: i, phase: i * 1.3, path: [{ ...start }] });
     });
   }
 
@@ -131,7 +134,7 @@ export class Traffic {
       if (!shown) continue;
       const bob = this.reduced ? 0 : Math.sin(time / 600 + ship.phase) * 1.5 * ART_SCALE;
       ship.g.setPosition(s.x, s.y + bob).setDepth(this.depthOf(ship.pos.x, ship.pos.y));
-      if (redrawWakes) drawWake(this.#wakes, wakePoints([ship.pos, ...ship.path], hull.length), hull.beam, hull.length, this.reduced ? 0 : time / 1000);
+      if (redrawWakes) layWake(this.#wakes, [ship.pos, ...ship.path], hull.beam, hull.length);
     }
   }
 
@@ -139,9 +142,9 @@ export class Traffic {
   seen(cars: CarSeen[], ships: ShipSeen[]): void {
     for (const car of this.#cars) {
       const alpha = Math.min(1, Math.min(Math.abs(car.s - car.lane.from), Math.abs(car.lane.to - car.s)) / FADE, car.shown);
-      if (alpha > 0) cars.push({ ...lanePoint(car.lane, car.s), heading: laneHeading(car.lane), color: car.color, style: car.style, occupied: false, alpha });
+      if (alpha > 0) cars.push({ who: car, ...lanePoint(car.lane, car.s), heading: laneHeading(car.lane), color: car.color, style: car.style, occupied: true, alpha });
     }
-    for (const { route, seed, pos, heading } of this.#ships) ships.push({ kind: route.kind, seed, x: pos.x, y: pos.y, heading: SHIP_TURN[heading ?? 'e'] });
+    for (const { route, seed, pos, heading } of this.#ships) ships.push({ who: route, kind: route.kind, seed, x: pos.x, y: pos.y, heading: SHIP_TURN[heading ?? 'e'] });
   }
 
   // For browser tests: where the ships are and how many cars are on screen.
@@ -156,7 +159,7 @@ export class Traffic {
   destroy(): void {
     for (const c of this.#cars) c.g.destroy();
     for (const s of this.#ships) s.g.destroy();
-    this.#wakes.destroy();
+    this.#wakes.root.destroy();
     this.#cars.length = 0;
     this.#ships.length = 0;
     this.#byLane.clear();
@@ -247,7 +250,7 @@ export class Traffic {
       const heading: ShipHeading = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'e' : 'w') : dy >= 0 ? 's' : 'n';
       if (heading !== ship.heading) {
         ship.heading = heading;
-        drawShip(ship.g, ship.route.kind, heading, ship.seed, false);
+        ship.steer(heading);
       }
       if (dist <= budget) {
         ship.pos = { ...target };

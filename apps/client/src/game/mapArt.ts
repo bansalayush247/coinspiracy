@@ -383,7 +383,7 @@ function drawTree(g: G, seed: number): void {
 }
 
 export interface Swaying {
-  readonly g: Phaser.GameObjects.Graphics;
+  readonly g: Phaser.GameObjects.Graphics | Phaser.GameObjects.Container;
   readonly phase: number;
   // Taller things sway more.
   readonly amount: number;

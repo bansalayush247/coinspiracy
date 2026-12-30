@@ -1,5 +1,35 @@
 # Changelog
 
+## 30 December 2026
+
+### Street view, made real
+- Walking and driving now happen in real sunlight. Buildings, trees, awnings, cars and people throw their own soft
+  shadows, which grow long at sunset, and it is darker under eaves and in narrow streets. On Low graphics the shadows
+  are painted on, as before.
+- Walls, roofs, roads and pavements are real brick, stone, timber, slate, tiles and asphalt that you can walk up to, with
+  worn edges, stains under the sills and moss where it is damp.
+- Every tree is grown leaf by leaf, and no two are the same: oaks, birches, spruces, pines, palms, orange trees and
+  cherries in blossom. Flower beds, hedges and window boxes are real plants too, and all of them move in the wind.
+- Rain falls in the street, not only on the windscreen. The road turns dark and wet, puddles mirror the sky and the
+  houses, and every drop leaves a ring.
+- The people you meet are real figures now, in heavy robes that swing as they walk. Each has a face, hair and things at
+  the belt, and the townsfolk wear the hats, scarves and baskets of their jobs. They wave, cheer and dance with their arms
+  and hands.
+- What you buy is modelled down to the stitches: every hat, pair of glasses, hair style and surfboard has a shape of its
+  own. Put on a hat and your hood goes down.
+- Cars and ships are detailed models from every side. Wheels steer and roll, there is a driver at the wheel, lamps have
+  glass, and boats ride the swell.
+- Each part of the town has its own street lamps, from old lanterns to steel masts, and the bridges and piers have theirs.
+  They light up at dusk.
+- Look through a window and there is a furnished room behind it, or a shop with its goods on the shelves, sometimes with
+  somebody inside.
+- The clouds are real heaps of cloud, lit by the sun from the side it is on, and grey when it rains.
+
+### Fixed
+- In the Brave browser the game often picked Low graphics by chance. It now starts on High there, unless your browser is
+  set to save data. You can still choose Low in Settings.
+- A shop sign in the distance could flicker while you walked or drove past.
+
 ## 29 December 2026
 
 ### New pictures for the menu and the Chronicle
@@ -10,13 +40,46 @@
   asks for less motion.
 
 ### Port Concord, made real
-- Seen from above, most of the city's buildings are now detailed pictures, with the rest to follow: brick, slate, clay tiles and glass, with rooms
-  behind the windows and shade under the eaves. Streets, paving, grass, sand, rivers and the sea have real surfaces too.
+- Seen from above, the city's buildings are now detailed pictures: brick, slate, clay tiles and glass, with rooms behind
+  the windows and shade under the eaves. Streets, paving, grass, sand, rivers and the sea have real surfaces too.
+- The parks and beaches have grown up: broad trees, pines, poplars, blossom and four kinds of palm, eight different
+  flower beds, weathered rocks and parasols. No two alike stand side by side.
+- Bridges are built of real stone, with arches, piers and lamps, or of old timber with rope between the posts. Waves break
+  along the beaches in uneven foam.
 - The Mint Hall and the hospital are rebuilt: the Mint has a columned porch and a dome over its vault, the hospital a
   tiled tower, a roof garden and a helipad.
+- Gullmoor tip has a proper gatehouse yard: a wire fence, a bin lorry on the weighbridge, a forklift, skips heaped with
+  bottles, card, cans and cuttings, and Mags' cabin with its hatch open.
 - No more look-alikes. Eighteen homes, shops and offices that shared a shape with another now have one of their own,
   among them a riad, a tea house, a round tower and an office with a clock over its corner.
 - Cars are seven different models, from a pickup with a roll bar to a van with a ladder, and the traffic has drivers.
+
+### Inside the buildings
+- Thirty-six rooms are furnished like real ones, each different from the next: shops full of their own goods, offices,
+  the hospital ward, the Mint Hall with its vault, and homes with their own beds, kitchens and curtains.
+- The arcade has three different machines: a pinball table, a driving cabinet and one built for two. Each lights up as
+  you play it.
+- When you cook at home, the kettle, pot and pan each have their own ring on the hob and go back to it.
+
+### Ships, sea and islands
+- The ferries, the freighter, the steamer and the liner are detailed models. They sail on real water,
+  leave a wake that spreads and fades, and their funnels smoke.
+- The ferry piers have weathered planks, mooring posts and a proper departures board.
+- The explorer islands have been rebuilt from the shore up, each with its own buildings, plants, rocks and jetty.
+- Sailing home now shows the ferry coming in along the same Port Concord you step off into. Before, the street came into
+  view too early and hid the last part of the trip.
+- The fishing boats at the Reef Docks are eight different boats, each with its own nets, pots and gear on deck.
+
+### Beach Town, made real
+- The seven stalls are built of timber, tin and canvas and stocked with their own goods, from surfboards to coffee cups.
+  Your hut has a thatched roof and a porch, and the gardens, the promenade and the lighthouse are rebuilt in detail.
+- Palms, rocks, parasols and torches each come in several designs, and the tide leaves driftwood, weed, shells and
+  starfish along the shore. The water is clear over the shallows, and torches light the sand around them at night.
+
+### Fixed
+- In Beach Town, someone standing in front of your hut or a landmark is no longer cut off as if they were behind it.
+- Notes about the sky no longer pop up behind the ferry card; they wait until you are ashore.
+- The sand at the end of Saltmarket's beach road no longer has a dark patch of asphalt showing through.
 
 ## 25 December 2026
 

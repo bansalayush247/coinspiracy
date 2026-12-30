@@ -397,6 +397,15 @@ export function drawPot(g: Ink, color: number, broth: number): void {
   oval(g, light(broth, 0.4), -3, -10.4, 5, 1, 0.8);
 }
 
+/** The lid of a pot, drawn `up` above the pot's foot, where it lies when the pot is closed. */
+export function drawLid(g: Ink, color: number, up: number): void {
+  g.clear();
+  oval(g, dark(color), 0, 0.6 - up, 18.6, 5.4);
+  oval(g, color, 0, -0.4 - up, 18.6, 5.4);
+  oval(g, light(color, 0.3), -1.6, -1.2 - up, 11, 2.8);
+  oval(g, INK, 0, -3 - up, 3.6, 3);
+}
+
 /** A ladle hanging down from the hand that holds it at the origin. */
 export function drawLadle(g: Ink, full: boolean): void {
   g.clear();

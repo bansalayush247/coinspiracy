@@ -37,7 +37,7 @@ import { makeCar, type CarPicture } from './carPictures.js';
 import { CarPredictor, type DriveInput, type NumberedDrive } from './carPrediction.js';
 import { Traffic } from './traffic.js';
 import { drawFerryDock } from '../ferry/ferryDock.js';
-import { addBridgePropsForTile } from '../game/bridgeArt.js';
+import { addBridgePropsForTile } from '../game/bridgePictures.js';
 import { Surf } from './surf.js';
 import { drawDecks } from './deckArt.js';
 import { DOCK_SOLIDS, dockOwns, dockPieces } from './docksArt.js';
@@ -47,9 +47,9 @@ import { drawBreakwaterRocks, drawQuays } from './quayArt.js';
 import { tipOwns, tipPieces } from './gullmoorArt.js';
 import { drawShoreRocks, drawTipVerge } from './gullmoorGround.js';
 import { TipLife } from './gullmoorLife.js';
-import { CITY_SEA, buildingFront, cityOverview, drawContainer, drawEntranceMarker, drawFlowerBed, drawStreetMarkings, drawVaultMark, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
+import { CITY_SEA, buildingFront, cityOverview, drawContainer, drawEntranceMarker, drawStreetMarkings, drawVaultMark, hasFlowerBed, makeCoinTexture, paintChunk } from './cityArt.js';
 import { loadGroundSheets } from './groundSheets.js';
-import { dropPictures, showBuilding, showGreenery, showLamp } from './cityPictures.js';
+import { dropPictures, keepPictures, showBuilding, showFlowerBed, showGreenery, showLamp, showPiece } from './cityPictures.js';
 import { landmarkTop } from './landmarkStyles.js';
 import { PILE_FACE, PILE_SPOTS, pileOf } from './coinPile.js';
 import { isCityBridgeRailExcluded, isSeafrontDeck, seafrontColumn } from './citySeafront.js';
@@ -316,7 +316,7 @@ export class CityScene extends Phaser.Scene {
 
   create(data?: { mission?: boolean }): void {
     this.#reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.#ocean = addOcean(this, 'city-ocean', CITY_SEA);
+    this.#ocean = addOcean(this, 'city-ocean', CITY_SEA, CITY_MAP);
     cityOverview(this);
     this.#ground = this.add.layer().setDepth(0);
     void loadGroundSheets().then((came) => {
@@ -575,7 +575,14 @@ export class CityScene extends Phaser.Scene {
     const cars: CarSeen[] = [];
     const ships: ShipSeen[] = [];
     const people: PersonSeen[] = [];
-    for (const c of this.#cars.values()) if (c !== mine) cars.push({ x: c.pos.x, y: c.pos.y, heading: c.heading, color: c.color, style: styleForColor(c.color), occupied: c.driver !== '', alpha: 1 });
+    for (const c of this.#cars.values()) {
+      if (c === mine) continue;
+      const driver = this.#avatars.get(c.driver);
+      cars.push({
+        who: c, x: c.pos.x, y: c.pos.y, heading: c.heading, color: c.color, style: styleForColor(c.color), occupied: c.driver !== '', alpha: 1,
+        ...(driver === undefined ? {} : { robe: robeColors(driver.seat, driver.wear).lit }),
+      });
+    }
     this.#traffic?.seen(cars, ships);
     this.#docks?.seen(ships);
     const { ship } = FERRY_TUNING.stops.city;
@@ -1197,6 +1204,7 @@ export class CityScene extends Phaser.Scene {
 
   #load(key: string): void {
     if (this.#chunks.has(key)) return;
+    keepPictures(key);
     const [cx = 0, cy = 0] = key.split(',').map(Number);
     const painted = paintChunk(this, cx, cy);
     const ground = this.add.image(painted.x, painted.y, painted.key).setOrigin(0).setScale(1 / painted.scale);
@@ -1255,6 +1263,10 @@ export class CityScene extends Phaser.Scene {
         };
         if (t === 'T') {
           prop(stand(showGreenery(this, c, r)), 65, 122);
+        } else if (hasFlowerBed(c, r)) {
+          // A bed is a hand's height, so it lies under everyone who walks by.
+          const g = stand(showFlowerBed(this, c, r)).setDepth(-1);
+          boxes.push({ g, left: foot.x - TILE_W / 2, right: foot.x + TILE_W / 2, top: foot.y - TILE_H, bottom: foot.y + TILE_H / 2 });
         } else if (t === 'L') {
           const g = stand(showLamp(this));
           boxes.push({ g, left: foot.x - 12 * ART_SCALE, right: foot.x + 40 * ART_SCALE, top: foot.y - 140 * ART_SCALE, bottom: foot.y + 8 * ART_SCALE });
@@ -1271,7 +1283,7 @@ export class CityScene extends Phaser.Scene {
             r,
             // No rails at the ferry landing, nor along the promenade where it is beach.
             isCityBridgeRailExcluded,
-            (g, _d, minX, maxX, minY, maxY) => {
+            (g, minX, maxX, minY, maxY) => {
               props.push(g);
               boxes.push({ g, left: minX, right: maxX, top: minY, bottom: maxY });
             },
@@ -1280,7 +1292,11 @@ export class CityScene extends Phaser.Scene {
       }
     }
     for (const piece of [...tipPieces(cx, cy, sortDepth), ...dockPieces(cx, cy, sortDepth)]) {
-      const g = add(piece.depth, piece.draw);
+      const g = piece.picture === undefined ? add(piece.depth, piece.draw) : showPiece(this, piece.picture, piece.draw).setDepth(piece.depth);
+      if (piece.picture !== undefined) {
+        this.#entities.add(g);
+        props.push(g);
+      }
       const { left, right, top, bottom, depth, faded, spill = 0, peak } = piece;
       boxes.push({ g, left: left - spill, right: right + spill, top: top - spill, bottom });
       if (faded === null) continue;
@@ -1300,18 +1316,6 @@ export class CityScene extends Phaser.Scene {
     const street = new Phaser.GameObjects.Graphics(this);
     drawStreetMarkings(street, cx, cy);
     flat(street, -2);
-    // Flower beds are a hand's height, so one graphics object under everything else holds a whole chunk's worth.
-    const beds = new Phaser.GameObjects.Graphics(this);
-    let planted = false;
-    for (let r = cy * CHUNK; r < (cy + 1) * CHUNK; r++) {
-      for (let c = cx * CHUNK; c < (cx + 1) * CHUNK; c++) {
-        if (!hasFlowerBed(c, r)) continue;
-        drawFlowerBed(beds, c, r);
-        planted = true;
-      }
-    }
-    if (planted) flat(beds, -1);
-    else beds.destroy();
     for (const [draw, depth, across] of FLAT_LAYERS) {
       const size = CHUNK / across;
       for (let i = 0; i < across * across; i++) {

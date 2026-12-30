@@ -11,6 +11,7 @@ export interface ScreenPt {
 export type Material =
   | 'paint' | 'glow' | 'glass' | 'metal'
   | 'brick' | 'boards' | 'ashlar' | 'concrete' | 'stucco' | 'planks' | 'tiles' | 'slates' | 'seams' | 'curtain'
+  | 'ribbed' | 'steel' | 'rust' | 'stone' | 'wood' | 'earth'
   | 'room' | 'shop';
 
 /**
@@ -74,6 +75,22 @@ export function withWorldPoints(seen: Witness, draw: () => void): void {
     witness = before;
   }
 }
+
+let atHand: Material | null = null;
+
+/** Runs `draw` with whatever solid things it draws made of `made`, unless they say otherwise; the city view looks the same. */
+export function outOf<T>(made: Material, draw: () => T): T {
+  const before = atHand;
+  atHand = made;
+  try {
+    return draw();
+  } finally {
+    atHand = before;
+  }
+}
+
+/** What solid things are being made of at the moment, or null if nobody said. */
+export const madeNow = (): Material | null => atHand;
 
 /** Called by the projection for each point, with where it stands: tiles east and south, art pixels up. */
 export function tellWorldPoint(p: ScreenPt, x: number, y: number, z: number): void {

@@ -1,10 +1,12 @@
 // Turns recorded shapes into triangles for the graphics card: what was painted later wins over what it was painted on,
 // faint paint is mixed into the surface under it, and the sides the city view never shows are finished like those it does.
 import { lit, mix, shade } from '../game/palette.js';
-import type { Finish } from '../game/solid.js';
-import { packColor, packMaterial, packTraits, type Layer, type MeshWriter } from './mesh.js';
+import type { Finish, Material } from '../game/solid.js';
+import { MATERIALS, alongWay, packColor, packHouse, packMaterial, packTraits, packWall, packWay, type Layer, type MeshWriter } from './mesh.js';
+import { addSprig } from './plants.js';
 import { normalOf, type Block, type Patch, type Rod, type Shape, type Sticker } from './solidPen.js';
 import type { V3 } from './types.js';
+import { sheetUnder } from './wallShader.js';
 
 /** Where a drawing is set down in the world, in tiles, and how far it is turned about its own origin, in radians. */
 export interface Placing {
@@ -45,18 +47,24 @@ const metal = packTraits(0, 0, 0, 0.22);
 // How much of the sky a window with a room behind it mirrors.
 const PANE_SHINE = 0.5;
 
-function traitsFor({ made, lit: on = false, glimpse }: Finish): number {
+function traitsFor({ made, lit: on = false, glimpse }: Finish, way = 0): number {
   if (made === 'paint') return plain;
   if (made === 'glow') return glowing;
   if (made === 'glass') return glassy;
   if (made === 'metal') return metal;
   if (made === 'room' || made === 'shop') return packMaterial(made, on === 'some' ? 0.5 : on ? 1 : 0, PANE_SHINE, glimpse ?? (made === 'shop' ? 'goods' : 'home'));
-  return packMaterial(made, 0, made === 'curtain' ? PANE_SHINE : 0);
+  return packMaterial(made, 0, made === 'curtain' ? PANE_SHINE : 0, way);
 }
+
+// What shows through faint paint laid over it.
+const isCovering = (made: Material | undefined): made is Material => made !== undefined && made in MATERIALS && made !== 'room' && made !== 'shop' && made !== 'curtain';
 
 // Window glass is the bluish paint on a wall, as long as the piece is no bigger than a pane.
 const PANE = { most: 1.3 } as const;
 const isGlass = (c: number): boolean => (c & 255) > ((c >> 16) & 255) + 10 && ((c >> 8) & 255) > ((c >> 16) & 255) && (c & 255) - ((c >> 16) & 255) < 90;
+
+// The first coat under everything painted on a spot.
+const baseOf = (me: Laid): Laid => (me.over === null ? me : baseOf(me.over));
 
 const isLight = (c: number): boolean => ((c >> 16) & 255) > 244 && ((c >> 8) & 255) > 165 && ((c >> 16) & 255) - (c & 255) > 80;
 
@@ -71,6 +79,10 @@ export interface Laid {
   lift: number;
   color: number;
   alpha: number;
+  /** The wall whose material shows through it, where it is faint paint. */
+  on: Laid | null;
+  /** What it was painted on. */
+  over: Laid | null;
 }
 
 const least = (pts: readonly V3[], k: 0 | 1 | 2): number => pts.reduce((m, p) => Math.min(m, p[k]), Infinity);
@@ -138,6 +150,8 @@ export function* layPaint(patches: readonly Patch[]): Generator<undefined, Laid[
       lift: 0,
       color: patch.color,
       alpha: patch.alpha,
+      on: null,
+      over: null,
     };
     let top: Laid | null = null;
     const tiles = squares(me, 2, SLANTING);
@@ -152,9 +166,11 @@ export function* layPaint(patches: readonly Patch[]): Generator<undefined, Laid[
         if (top === null || under.order > top.order) top = under;
       }
     }
+    me.over = top;
     if (me.alpha < 0.97 && top !== null && top.alpha >= 0.97 && inside(me, top)) {
       me.color = mix(top.color, me.color, me.alpha);
       me.alpha = 1;
+      me.on = top.on ?? top;
     }
     for (const key of own) {
       const mates = shelves.get(key);
@@ -211,14 +227,21 @@ export function* solidSteps(out: MeshWriter, shapes: readonly Shape[], { x, y, z
   const put = (p: V3): V3 => [x + p[0] * c - p[1] * s, y + p[0] * s + p[1] * c, z + p[2]];
   const laid = yield* layPaint(shapes.filter((shape): shape is Patch => shape.kind === 'patch'));
   yield;
+  const house = houseOf(put([0, 0, 0]), laid);
   for (const [i, me] of laid.entries()) {
-    addPatch(out, me, put, traits);
+    addPatch(out, me, put, traits, house);
     if (i % (AT_ONCE * 3) === AT_ONCE * 3 - 1) yield;
   }
+  if (traits === undefined) addDrips(out, laid, put);
+  yield;
   const coats = new Map<string, number>();
   for (const shape of shapes) {
     if (shape.kind === 'rod') addRod(out, shape, put, traits);
     if (shape.kind !== 'sticker') continue;
+    if (shape.grows !== undefined && traits === undefined) {
+      addSprig(out, { at: put(shape.at), radius: Math.hypot(...(shape.pts[0] ?? [0, 0])), color: shape.color, flower: shape.grows === 'flower' });
+      continue;
+    }
     const key = shape.at.map((v) => Math.round(v * 20)).join();
     const coat = (coats.get(key) ?? 0) + 1;
     coats.set(key, coat);
@@ -226,23 +249,90 @@ export function* solidSteps(out: MeshWriter, shapes: readonly Shape[], { x, y, z
   }
 }
 
-function addPatch(out: MeshWriter, { patch, n, lo, hi, lift, color, alpha }: Laid, put: (p: V3) => V3, traitsOf: Placing['traits']): void {
+// A number of its own for whatever is being built, by where it stands, so that no two show the same stretch of a material.
+const HOUSES = 97;
+const houseOf = ([x, y]: V3, [first]: readonly Laid[]): number => Math.abs(Math.round((x + (first?.lo[0] ?? 0)) * 37 + (y + (first?.lo[1] ?? 0)) * 101)) % HOUSES;
+
+// Rain leaves runs of dirt under a window's sill: how far down the wall at most, how much past the window, and the dirt.
+const DRIPS = { long: 0.62, least: 0.12, past: 0.03, under: 0.02, color: 0x39322b, alpha: 0.5 } as const;
+// Windows this near below one another share a sill, so only the lowest drips.
+const SAME_WINDOW = 0.12;
+
+const along = ({ n }: Laid): 0 | 1 => (Math.abs(n[0]) > Math.abs(n[1]) ? 1 : 0);
+
+function addDrips(out: MeshWriter, laid: readonly Laid[], put: (p: V3) => V3): void {
+  const upright = laid.filter(({ n }) => Math.abs(n[2]) < 0.05);
+  const windows = upright.filter(({ patch }) => patch.finish?.made === 'room');
+  if (windows.length === 0) return;
+  const walls = upright.filter(({ patch, alpha }) => alpha >= 0.97 && patch.body && isCovering(patch.finish?.made));
+  const traits = packMaterial('drips');
+  const paint = packColor(DRIPS.color, DRIPS.alpha);
+  for (const w of windows) {
+    const [u, v] = [along(w), along(w) === 0 ? 1 : 0] as const;
+    const faces = (other: Laid): boolean => along(other) === u && Math.abs(other.lo[v] - w.lo[v]) < SAME_WINDOW && other.n[v] * w.n[v] > 0;
+    const middle = (w.lo[u] + w.hi[u]) / 2;
+    if (windows.some((o) => o !== w && faces(o) && o.lo[u] < middle && o.hi[u] > middle && o.hi[2] < w.lo[2] + 0.01 && o.hi[2] > w.lo[2] - SAME_WINDOW)) continue;
+    const head = w.lo[2] - DRIPS.under;
+    const wall = walls.find((o) => faces(o) && o.lo[u] < w.lo[u] && o.hi[u] > w.hi[u] && o.lo[2] < head - DRIPS.least && o.hi[2] > head);
+    if (wall === undefined) continue;
+    const [from, to, foot] = [w.lo[u] - DRIPS.past, w.hi[u] + DRIPS.past, Math.max(wall.lo[2], head - DRIPS.long)];
+    const first = out.size;
+    for (const [across, down] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
+      const place = from + (to - from) * across;
+      const face = wall.patch.pts[0]?.[v] ?? wall.lo[v];
+      const [x, y, z] = put(u === 0 ? [place, face, head + (foot - head) * down] : [face, place, head + (foot - head) * down]);
+      out.vertex(x, y, z, across, down, wall.lift + COAT / 2, paint, traits);
+    }
+    out.triangle(first, first + 1, first + 2, 'clear');
+    out.triangle(first, first + 2, first + 3, 'clear');
+  }
+}
+
+// Which way a wall faces, and how far its courses are moved along: none at all for a flat one, so that whatever is painted
+// over a wall lines up with it, while the sides of something round each take over where the one before left off.
+function wayOf({ patch: { pts, round }, n }: Pick<Laid, 'patch' | 'n'>, made: Material | undefined, put: (p: V3) => V3): { readonly way: number; readonly moved: number } {
+  const [from, to] = [put([0, 0, 0]), put(n)];
+  const [x, y] = [to[0] - from[0], to[1] - from[1]];
+  const [a, b] = pts;
+  if (round === undefined || made === undefined || a === undefined || b === undefined) return { way: packWall(x, y), moved: 0 };
+  const way = packWay(x, y);
+  const [ax, ay] = alongWay(way);
+  const foot = put([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2]]);
+  // The courses round it come out in whole pieces, so that they meet where they began.
+  const { tiles: [wide = 1], laid: [pieces = 0] } = sheetUnder(made);
+  const piece = pieces > 0 ? wide / pieces : 0;
+  const girth = piece > 0 ? Math.max(1, Math.round(round.girth / piece)) * piece : round.girth;
+  return { way, moved: round.share * girth - (foot[0] * ax + foot[1] * ay) };
+}
+
+function addPatch(out: MeshWriter, me: Laid, put: (p: V3) => V3, traitsOf: Placing['traits'], house: number): void {
+  const { patch, n, lo, hi, lift, color, alpha, on } = me;
   const upright = Math.abs(n[2]) < 0.5;
   // What lies on the ground itself has to win over it.
   const low = !upright && hi[2] < 0.03 ? 0.008 : 0;
   const lamp = !patch.body && upright && isLight(color) && hi[0] - lo[0] < 2.5 && hi[1] - lo[1] < 2.5;
   const size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-  const pane = !patch.body && upright && size > 0.1 && size < PANE.most && isGlass(color);
   const { finish } = patch;
-  const traits = traitsOf?.(color) ?? (finish !== undefined ? traitsFor(finish) : lamp ? glowing : pane ? glassy : plain);
+  // On something bluish itself, blue paint says nothing about glass.
+  const base = baseOf(me);
+  const telling = patch.stuff === undefined || (base !== me && !isGlass(base.patch.color));
+  const pane = !patch.body && upright && size > 0.1 && size < PANE.most && isGlass(color) && telling;
+  const under = on?.patch.finish?.made ?? on?.patch.stuff;
+  const stuff = isCovering(under) ? under : alpha < 0.97 ? undefined : patch.stuff;
+  const own = traitsOf?.(color);
+  const seen: Finish = finish ?? { made: lamp ? 'glow' : pane ? 'glass' : stuff ?? 'paint' };
+  const { way, moved } = wayOf(on ?? { patch, n }, seen.made, put);
+  const traits = own ?? traitsFor(seen, way);
   const paint = packColor(color, alpha);
   const { left = 0, floor = 0, cell = 0 } = finish ?? {};
-  const inRoom = finish?.made === 'room' || finish?.made === 'shop';
-  const along = Math.abs(n[0]) > Math.abs(n[1]) ? 1 : 0;
+  const inRoom = seen.made === 'room' || seen.made === 'shop';
+  const made = own === undefined && isCovering(seen.made);
+  const side = Math.abs(n[0]) > Math.abs(n[1]) ? 1 : 0;
+  const top = put([0, 0, hi[2]])[2];
   const first = out.size;
   for (const p of patch.pts) {
     const [px, py, pz] = put(patch.body && upright && p[2] < 1e-3 ? [p[0], p[1], p[2] - ROOTS] : p);
-    out.vertex(px, py, pz + low, inRoom ? p[along] - left + cell : 0, inRoom ? p[2] - floor : 0, lift + low, paint, traits);
+    out.vertex(px, py, pz + low, inRoom ? p[side] - left + cell : made ? packHouse(house, moved) : 0, inRoom ? p[2] - floor : made ? top : 0, lift + low, paint, traits);
   }
   const layer: Layer = alpha < 0.97 ? 'clear' : size < FINE ? 'fine' : 'solid';
   if (patch.bent && patch.pts.length > 3) {

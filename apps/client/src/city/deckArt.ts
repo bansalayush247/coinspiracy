@@ -154,6 +154,9 @@ function seafrontTimber(g: G, cx: number, cy: number): boolean {
   return any;
 }
 
+/** Whether the boards of a timber deck run north to south, across the way people walk it. */
+export const boardsRunSouth = (c: number, r: number): boolean => dockDeckAt(c, r) === 'jetty' || walkedEastWest(c, r);
+
 /** Whether a tile is a pier or bridge drawn here: not the beach promenade, and not the docks, which lay their own. */
 const ownDeck = (c: number, r: number): boolean => at(c, r) === '=' && dockDeckAt(c, r) === null && !isSeafrontDeck(c, r);
 

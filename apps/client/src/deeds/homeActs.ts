@@ -1,16 +1,18 @@
 // Life at home, acted out: a nap under the quilt while the room goes dark, and cooking at the stove, from the first
 // flame to the last bite.
 import type { Furniture } from '@byzantine-council/shared/city';
+import { VESSEL_COLORS } from '../city/interiorArt.js';
+import type { Lifted } from '../city/roomPictures.js';
 import { P, fan } from '../game/isoShapes.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
 import type { Act, Cue } from './act.js';
-import { easeBack, easeIn, easeOut, hump, lerp, part, smooth, track, type Clock } from './clock.js';
-import { drawBowl, drawCup, drawFlame, drawJam, drawKettle, drawKnife, drawLadle, drawPan, drawPot, drawToast } from './goods.js';
+import { easeIn, easeOut, hump, lerp, part, smooth, track, type Clock } from './clock.js';
+import { drawBowl, drawCup, drawFlame, drawJam, drawKettle, drawKnife, drawLadle, drawLid, drawPan, drawPot, drawToast } from './goods.js';
 import { oval, stroke, type Ink } from './ink.js';
 import { poseOf, type Place } from './poses.js';
 import { meal } from './shopActs.js';
-import { thrown, type Spot3, type Stage } from './stage.js';
+import { thrown, type Cutout, type Prop, type Spot3, type Stage } from './stage.js';
 
 const S = ART_SCALE;
 
@@ -104,18 +106,29 @@ export function napAct(stage: Stage, c: Clock, place: Place, bed: Bed, heal: () 
   };
 }
 
-/** The stove a dish is made on: the ring it stands on, and the worktop beside it. */
+/** The stove a dish is made on. */
 export interface Stove {
+  /** The ring that what the dish is made in stands on, before and after as well. */
   readonly ring: Spot3;
+  /** The worktop the dish is served on. */
   readonly side: Spot3;
+  /** Where the pot's lid is laid meanwhile. */
+  readonly rest: Spot3;
   readonly depth: number;
+  /** The room's own picture of what is taken up, or null to have it drawn. */
+  lifted(what: Lifted): Cutout | null;
 }
 
-const COPPER = 0xc8604a;
-const PAN_POT = 0x3f5a7a;
+// How large the drawn vessels are made to stand in for those of the furniture, and how high the pot's rim is.
+const DRAWN = Object.freeze({ kettle: 1, pan: 0.72, pot: 0.78 });
+const RIM = 9.6;
 const BROTH = 0xe8a04a;
 const TEA = 0xc9803a;
 const TEACUP = 0xbfe0d6;
+const LID_SHADE = 0x0c0a10;
+
+// How far a ring's light reaches, and how strong it is: kept to the glass, for on a vessel beside it orange light turns enamel grey.
+const FIRELIGHT = { size: 1.3, alpha: 0.24 } as const;
 
 // The blue ring of fire under a pan, with the light it throws.
 function burner(stage: Stage, stove: Stove): (on: number, ms: number) => void {
@@ -123,7 +136,7 @@ function burner(stage: Stage, stove: Stove): (on: number, ms: number) => void {
   const light = stage.glow(0xffa860);
   return (on, ms) => {
     fire.show(on > 0.02).put(stove.ring, stove.depth + 1);
-    light.show(on > 0.02).put({ ...stove.ring, z: stove.ring.z + 4 }, stove.depth + 0.9).look(0, 2.6 + Math.sin(ms / 60) * 0.12, 0.3 * on);
+    light.show(on > 0.02).put({ ...stove.ring, z: stove.ring.z + 4 }, stove.depth + 0.9).look(0, FIRELIGHT.size + Math.sin(ms / 60) * 0.06, FIRELIGHT.alpha * on);
     if (on <= 0.02) return;
     const g = fire.node;
     g.clear();
@@ -151,10 +164,15 @@ function drawStream(g: Ink, from: { x: number; y: number }, to: { x: number; y: 
   if (b >= 1) oval(g, mix(color, 0xffffff, 0.3), to.x / S, to.y / S, 3.4, 1.2, 0.8);
 }
 
+// Puts something down out of the guardian's hand, `k` of the way there: over their robe first, then where it is put.
+function setDown(stage: Stage, prop: Prop, to: Spot3, k: number, depth: number): void {
+  prop.put(thrown(stage.hand(), to, smooth(k), k < 1 ? 7 : 0), k < 0.5 ? stage.depth + 1 : depth).look(0).show(k > 0);
+}
+
 /** A pot of tea: the kettle boils, the pot is swirled, a cup is poured and drunk. */
 export function teaAct(stage: Stage, c: Clock, place: Place, stove: Stove, made: () => void): Act {
   const fire = burner(stage, stove);
-  const kettle = stage.prop((g) => { drawKettle(g, COPPER); });
+  const kettle = stage.lifted(stove.lifted('kettle'), stove.ring, stove.depth + 3, (g) => { drawKettle(g, VESSEL_COLORS.kettle); }, DRAWN.kettle);
   const stream = stage.prop(undefined, true);
   const cup = stage.prop((g) => { drawCup(g, TEA, 0, TEACUP); });
   const eat = meal(stage, c, { draw: (g, e) => { drawCup(g, TEA, 1 - e / 3, TEACUP); }, both: false, drink: true, crumbs: TEA, steams: true, hold: { x: -2, y: 4 } }, 'sip', 0.16);
@@ -173,7 +191,7 @@ export function teaAct(stage: Stage, c: Clock, place: Place, stove: Stove, made:
       const a = swirl * Math.PI * 4;
       const tip = hump(part(pour, 0.04, 0.9));
       const at = thrown(stove.ring, { ...stove.side, z: stove.side.z + 15 }, smooth(part(pour, 0, 0.22)) * (1 - smooth(part(pour, 0.84, 1))), 0);
-      kettle.put({ ...at, z: at.z + 1 + lift * 5 }, stove.depth + 3).look(Math.sin(c.ms / 26) * 0.035 * shake + Math.sin(a) * 0.12 * lift * (pour > 0 ? 0 : 1) - 0.62 * Math.min(1, tip * 1.4), easeBack(part(boil, 0, 0.14))).show(true);
+      kettle.put({ ...at, z: at.z + lift * 5 }, stove.depth + 3).look(Math.sin(c.ms / 26) * 0.035 * shake + Math.sin(a) * 0.12 * lift * (pour > 0 ? 0 : 1) - 0.62 * Math.min(1, tip * 1.4));
       const level = Math.round(part(pour, 0.22, 0.8) * 10) / 10;
       if (level !== filled && sip <= 0) {
         filled = level;
@@ -181,7 +199,7 @@ export function teaAct(stage: Stage, c: Clock, place: Place, stove: Stove, made:
       }
       const k = kettle.node;
       const bowl = stove.side;
-      cup.put(bowl, stove.depth + 2).look(0, easeBack(part(swirl, 0.5, 0.75))).show(swirl > 0.5);
+      setDown(stage, cup, bowl, part(swirl, 0.5, 0.75), stove.depth + 2);
       const c0 = cup.node;
       drawStream(stream.node, { x: k.x - 12 * S, y: k.y - 3 * S }, { x: c0.x, y: c0.y - 7 * S }, TEA, part(pour, 0.2, 0.84));
       stream.node.setDepth(1).setVisible(true);
@@ -211,7 +229,7 @@ export function teaAct(stage: Stage, c: Clock, place: Place, stove: Stove, made:
 /** Toast and jam: the bread fries, flips high in the air, and is spread with jam. */
 export function toastAct(stage: Stage, c: Clock, place: Place, stove: Stove, made: () => void): Act {
   const fire = burner(stage, stove);
-  const pan = stage.prop((g) => { drawPan(g); });
+  const pan = stage.lifted(stove.lifted('pan'), stove.ring, stove.depth + 2, (g) => { drawPan(g); }, DRAWN.pan);
   const bread = stage.prop();
   const jam = stage.prop((g) => { drawJam(g); });
   const knife = stage.prop((g) => { drawKnife(g); });
@@ -227,8 +245,7 @@ export function toastAct(stage: Stage, c: Clock, place: Place, stove: Stove, mad
       const bite = c.t('bite');
       fire(part(fry, 0.05, 0.2) * (1 - part(flip, 0.94, 1)), c.ms);
       const toss = track(flip, [[0, 0], [0.14, -2], [0.26, 5], [0.5, 1], [0.84, 0], [0.9, -1.4], [1, 0]]);
-      pan.put({ ...stove.ring, z: stove.ring.z + 1 + toss }, stove.depth + 2).look(-0.05 * toss, easeBack(part(fry, 0, 0.14))).show(spread < 0.2);
-      if (spread >= 0.2) pan.show(false);
+      pan.put({ ...stove.ring, z: stove.ring.z + toss }, stove.depth + 2).look(-0.05 * toss);
       if (bite > 0.16) {
         eat.tick(bread);
         jam.show(false);
@@ -244,16 +261,22 @@ export function toastAct(stage: Stage, c: Clock, place: Place, stove: Stove, mad
       }
       const air = part(flip, 0.24, 0.84);
       const flat = 0.34;
-      const inPan = { ...stove.ring, z: stove.ring.z + 4 + toss };
+      const inPan = { ...stove.ring, z: stove.ring.z + 2.6 + toss };
+      const laid = part(fry, 0.05, 0.18);
       const up = spread > 0 ? smooth(part(spread, 0.02, 0.24)) : 0;
       const at = thrown(inPan, { ...stove.side, z: stove.side.z + 1 }, up, 9);
       const spin = air > 0 && air < 1 ? Math.cos(air * Math.PI * 3) : 1;
-      bread.put({ ...at, z: at.z + hump(air) * 34 }, stove.depth + 4);
-      bread.node.setRotation(air > 0 && air < 1 ? Math.sin(air * Math.PI * 2) * 0.35 : 0).setScale(1, Math.max(flat * (air > 0 && air < 1 ? 1.6 : 1) * Math.abs(spin), 0.1) + up * 0.66).setAlpha(1).setVisible(fry > 0.16);
-      jam.put({ x: stove.side.x + 0.24, y: stove.side.y - 0.1, z: stove.side.z }, stove.depth + 2).look(0, easeBack(part(spread, 0, 0.16))).show(spread > 0);
+      if (laid < 1) bread.put(thrown(stage.hand(), inPan, smooth(laid), 9), laid < 0.5 ? stage.depth + 1 : stove.depth + 4);
+      else bread.put({ ...at, z: at.z + hump(air) * 34 }, stove.depth + 4);
+      bread.node.setRotation(air > 0 && air < 1 ? Math.sin(air * Math.PI * 2) * 0.35 : 0).setScale(1, Math.max(flat * (air > 0 && air < 1 ? 1.6 : 1) * Math.abs(spin), 0.1) + up * 0.66).setAlpha(1).setVisible(laid > 0);
+      // The jar and the knife come out of the guardian's hand, and go back into it.
+      const away = 1 - smooth(part(bite, 0, 0.16));
+      setDown(stage, jam, { x: stove.side.x + 0.24, y: stove.side.y - 0.1, z: stove.side.z }, part(spread, 0, 0.16) * away, stove.depth + 2);
       const b = bread.node;
       const a = spread * Math.PI * 6;
-      knife.pin(b.x + (7 + Math.cos(a) * 4) * S, b.y - (7 + Math.sin(a) * 2.6) * S, stove.depth + 5).look(-0.5 + Math.sin(a) * 0.16).show(spread > 0.24 && spread < 0.98);
+      const held = stage.figure.hand('near');
+      const reach = smooth(part(spread, 0.18, 0.3)) * away;
+      knife.pin(lerp(held.x, b.x + (7 + Math.cos(a) * 4) * S, reach), lerp(held.y, b.y - (7 + Math.sin(a) * 2.6) * S, reach), reach < 0.5 ? stage.depth + 1 : stove.depth + 5).look(-0.5 + Math.sin(a) * 0.16).show(reach > 0);
       if (c.ms > spit && fry > 0.25 && flip < 0.95 && air <= 0) {
         spit = c.ms + 150;
         stage.spit({ ...stove.ring, z: stove.ring.z + 4 }, 0xffe0a0, 2);
@@ -285,7 +308,7 @@ const GREENS = [0x6ab04a, 0xff9a5a, 0xf2e6c0, 0x8ac85a, 0xe0574b] as const;
 /** Noodle soup: vegetables into the pot, a long stir, and a ladle into a bowl. */
 export function soupAct(stage: Stage, c: Clock, place: Place, stove: Stove, made: () => void): Act {
   const fire = burner(stage, stove);
-  const pot = stage.prop((g) => { drawPot(g, PAN_POT, BROTH); });
+  const pot = stage.lifted(stove.lifted('pot'), stove.ring, stove.depth + 2, (g) => { drawPot(g, VESSEL_COLORS.pot, BROTH); }, DRAWN.pot);
   const ladle = stage.prop((g) => { drawLadle(g, false); });
   const bowl = stage.prop();
   const roots = GREENS.map((col) => stage.prop((g) => {
@@ -293,6 +316,8 @@ export function soupAct(stage: Stage, c: Clock, place: Place, stove: Stove, made
     oval(g, col, 0, 0, 3.8, 3.2);
   }));
   const bubbles = stage.prop();
+  const lidShade = stage.prop((g) => { oval(g, LID_SHADE, 0, 0.8, 16, 7.6, 0.5); });
+  const lid = stage.lifted(stove.lifted('lid'), stove.ring, stove.depth + 4, (g) => { drawLid(g, VESSEL_COLORS.pot, RIM / DRAWN.pot); }, DRAWN.pot);
   const eat = meal(stage, c, { draw: (g, e) => { drawBowl(g, BROTH, 1 - e / 3, 0x5fb3a8, true); }, both: true, drink: true, crumbs: BROTH, steams: true, hold: { x: 0, y: 5 } }, 'slurp', 0.16);
   let level = -1;
   let scoop: boolean | null = null;
@@ -306,38 +331,44 @@ export function soupAct(stage: Stage, c: Clock, place: Place, stove: Stove, made
       const ladling = c.t('ladle');
       const slurp = c.t('slurp');
       fire(part(simmer, 0.02, 0.14) * (1 - part(ladling, 0.7, 0.9)), c.ms);
-      const rim = { ...stove.ring, z: stove.ring.z + 11 };
-      pot.put({ ...stove.ring, z: stove.ring.z + 1 }, stove.depth + 2).look(Math.sin(c.ms / 40) * 0.008 * simmer, easeBack(part(simmer, 0, 0.1))).show(slurp < 0.5);
+      const rim = { ...stove.ring, z: stove.ring.z + RIM };
+      pot.put(stove.ring, stove.depth + 2).look(Math.sin(c.ms / 40) * 0.008 * simmer * (1 - part(slurp, 0, 0.1)));
+      const off = smooth(part(simmer, 0, 0.09)) * (1 - smooth(part(slurp, 0.22, 0.38)));
+      lid.put(thrown(stove.ring, { ...stove.rest, z: stove.rest.z - RIM }, off, 12), stove.depth + 4).look(0.16 * hump(off));
+      lidShade.put(stove.rest, stove.depth + 1).look(0, 1, part(off, 0.7, 1)).show(off > 0.7);
       roots.forEach((root, i) => {
         const k = part(simmer, (drops[i] ?? 0) - 0.12, drops[i] ?? 0);
         root.show(k > 0 && k < 1);
         if (k > 0 && k < 1) root.put(thrown(stage.hand(), rim, k, 14), stove.depth + 5).look(k * 6 + i);
       });
       const g = bubbles.node;
-      bubbles.put(rim, stove.depth + 3).show(slurp < 0.5);
+      bubbles.put(rim, stove.depth + 3).show(off > 0.4);
       g.clear();
       for (let i = 0; i < 6; i++) {
         const t = (c.ms / 620 + i * 0.37) % 1;
-        const x = Math.cos(i * 2.3) * 5.4;
-        oval(g, mix(BROTH, 0xfff4dc, 0.5), x, Math.sin(i * 1.7) * 1.3, 2.4 * hump(t), 1.5 * hump(t), 0.9);
+        const x = Math.cos(i * 2.3) * 4;
+        oval(g, mix(BROTH, 0xfff4dc, 0.5), x, 1 + Math.sin(i * 1.7), 2 * hump(t), 1.2 * hump(t), 0.9);
       }
       const a = stir * Math.PI * 6;
       const over = part(ladling, 0.42, 0.72);
       const side = { ...stove.side, z: stove.side.z + 20 };
       const dip = track(ladling, [[0, 0], [0.2, -4], [0.42, 7]]);
-      const tool = ladling > 0 ? thrown({ ...rim, z: rim.z + 12 + dip }, side, smooth(over), 6) : { ...rim, x: rim.x + Math.cos(a) * 0.07, y: rim.y + Math.sin(a) * 0.05, z: rim.z + 11 };
+      const working = ladling > 0 ? thrown({ ...rim, z: rim.z + 12 + dip }, side, smooth(over), 6) : { ...rim, x: rim.x + Math.cos(a) * 0.05, y: rim.y + Math.sin(a) * 0.04, z: rim.z + 11 };
+      // The ladle, too, is the guardian's: out of the hand to stir with, and back when the bowl is full.
+      const inHand = 1 - smooth(part(stir, 0, 0.1)) + smooth(part(ladling, 0.88, 1));
+      const tool = thrown(working, stage.hand(), inHand, 0);
       const full = ladling > 0.24 && ladling < 0.8;
       if (full !== scoop) {
         scoop = full;
         drawLadle(ladle.node, full);
       }
-      ladle.put(tool, stove.depth + (ladling > 0.3 ? 5 : 1.9)).look(Math.sin(a) * 0.2 * (ladling > 0 ? 0 : 1) + 0.7 * hump(part(ladling, 0.7, 0.96))).show(stir > 0 && ladling < 0.98);
+      ladle.put(tool, inHand > 0.5 ? stage.depth + 1 : stove.depth + 5).look(Math.sin(a) * 0.2 * (ladling > 0 ? 0 : 1) + 0.7 * hump(part(ladling, 0.7, 0.96))).show(stir > 0 && ladling < 1);
       const now = Math.round(part(ladling, 0.74, 0.92) * 8) / 8;
       if (now !== level && slurp <= 0) {
         level = now;
         drawBowl(bowl.node, BROTH, now, 0x5fb3a8, now > 0.4);
       }
-      bowl.put(stove.side, stove.depth + 3).look(0, easeBack(part(stir, 0.7, 0.95))).show(stir > 0.7);
+      setDown(stage, bowl, stove.side, part(stir, 0.7, 0.95), stove.depth + 3);
       if (c.ms > puff && simmer > 0.2 && slurp < 0.3) {
         puff = c.ms + 170;
         stage.steam({ ...rim, z: rim.z + 4 }, 1);

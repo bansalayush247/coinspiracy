@@ -2,10 +2,11 @@
 // guardian goes for it, and the act itself.
 import { toDenominations, type CitadelMap, type Vec2 } from '@byzantine-council/shared';
 import { getItem, priceOf, type CatalogItem } from '@byzantine-council/shared/economy';
-import { MINT_HALL, barberSeats, roomMap, spotAt, toLocal, toWorld, type Deed, type Furniture, type Piece, type RoomKind, type RoomLayout, type RoomSpot } from '@byzantine-council/shared/city';
+import { MINT_HALL, barberSeats, roomMap, spotAt, toLocal, toWorld, type Deed, type Furniture, type Piece, type RoomKind, type RoomLayout, type RoomSpot, type Dish } from '@byzantine-council/shared/city';
 import { findPath } from '@byzantine-council/shared/pathfinding';
 import { buildingFront } from '../city/cityArt.js';
-import { TOPS, quiltOf, stoveOf, type PieceState } from '../city/interiorArt.js';
+import { TOPS, quiltOf, stoveOf, type OnPiece, type PieceState, type Vessel } from '../city/interiorArt.js';
+import type { Lifted } from '../city/roomPictures.js';
 import { VAULT_MOUTH } from '../city/vaultGateArt.js';
 import { poseOf as headingPose } from '../game/facing.js';
 import type { Wear } from '../game/guardianArt.js';
@@ -19,7 +20,7 @@ import type { Npc } from './npc.js';
 import type { Place, Turn } from './poses.js';
 import { bellAct, breatheAct, candleAct, diyaAct, patchUpAct } from './quietActs.js';
 import { chairAct, eatAct, gearAct, orderAct, trimAct, wearAct, type Counter, type Purchase } from './shopActs.js';
-import type { Spot3, Stage } from './stage.js';
+import type { Cutout, Spot3, Stage } from './stage.js';
 import { chatAct, dressAct, noticeAct, playAct, readAct, tradeAct, watchAct } from './windowActs.js';
 
 /** A room as a deed sees it. */
@@ -41,6 +42,8 @@ export interface RoomSet {
   on(f: Furniture, along: number, out: number, z: number): Spot3;
   depth(f: Furniture): number;
   redraw(f: Furniture, state: PieceState): void;
+  /** The picture of something taken up off a piece, or null when it has to be drawn. */
+  lifted(f: Furniture, what: Lifted): Cutout | null;
 }
 
 /** A deed set up and ready to play: the act, and the depth the guardian is drawn at while they sit or lie in furniture. */
@@ -50,6 +53,9 @@ export interface Staged {
 }
 
 const STANDING = Object.freeze({ dx: 0, dy: 0, lift: 0 });
+
+// What each dish is made in.
+const COOKED_IN: Readonly<Record<Dish, Vessel>> = Object.freeze({ tea: 'kettle', toast: 'pan', soup: 'pot' });
 
 /** The notes that went over the counter and the change that came back, as the buyer knows them. */
 export interface BoughtWith {
@@ -108,10 +114,13 @@ export function roomAct(deed: Deed, stage: Stage, c: Clock, set: RoomSet, extras
       return { act: napAct(stage, c, { ...place, seat: at }, { f: piece, corner, quilt: quiltOf(piece, set.seed), depth: seatDepth }, done), seatDepth };
     }
     case 'cook': {
-      const { hob, side } = stoveOf(piece, set.layout);
-      const stove: Stove = { ring: set.on(piece, hob.along, hob.out, TOPS.hob), side: set.on(piece, side.along, side.out, TOPS.hob), depth: set.depth(piece) };
-      set.redraw(piece, { cleared: true });
+      const vessel = COOKED_IN[deed.dish];
+      const { rings, side, rest } = stoveOf(piece, set.layout);
+      const at = (p: OnPiece): Spot3 => set.on(piece, p.along, p.out, TOPS.hob);
+      const stove: Stove = { ring: at(rings[vessel]), side: at(side), rest: at(rest), depth: set.depth(piece), lifted: (what) => set.lifted(piece, what) };
       const act = deed.dish === 'tea' ? teaAct(stage, c, place, stove, done) : deed.dish === 'toast' ? toastAct(stage, c, place, stove, done) : soupAct(stage, c, place, stove, done);
+      // What is cooked with leaves the furniture's own picture in the moment the act shows it in the same place.
+      set.redraw(piece, { taken: vessel });
       return standing({ ...act, end: () => {
         set.redraw(piece, {});
       } });

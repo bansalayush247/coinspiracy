@@ -44,6 +44,10 @@ export const isRoadBridge = (c: number, r: number): boolean => bridgeKindAt(CITY
 /** Whether a deck of the docks is solid stone or concrete down to the sea bed: the two moles and the breakwater. */
 export const isMole = (c: number, r: number): boolean => ['mole', 'wall'].includes(dockDeckAt(c, r) ?? '');
 
+/** Whether a tile touches the ferry's landing, which closes its own edges. */
+export const atLanding = (c: number, r: number): boolean =>
+  c + 1 >= FERRY_LANDING.left && c <= FERRY_LANDING.left + FERRY_LANDING.width && r + 1 >= FERRY_LANDING.top && r <= FERRY_LANDING.top + FERRY_LANDING.height;
+
 /** Whether a tile is a bridge, a pier or a jetty. The seafront's boards do not count: they lie buried in sand, except over the river. */
 export const isDeck = (c: number, r: number): boolean => tileAt(c, r) === '=' && (!isSeafrontDeck(c, r) || seafrontColumn(c)?.bridge === true);
 

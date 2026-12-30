@@ -1,29 +1,45 @@
-// What a ferry under way does to the sea and the air round it: the wake it leaves along its course, the bow wave
-// folding off its sides, spray at the bow, smoke from the funnel, and the gulls that follow it.
+// What a ferry under way does to the sea and the air round it: the churned wash astern, the waves its bow folds off to
+// either side, spray at the stem, smoke from the funnel, and the gulls that follow it.
 import type Phaser from 'phaser';
 import type { Vec2 } from '@byzantine-council/shared';
 import { drawFlyingGull } from '../game/gullArt.js';
 import { P } from '../beach/beachArt.js';
 import { SHIP_HULLS, type ShipHeading } from '../city/shipArt.js';
+import { FOAM_STAGES } from '../game/foamPaint.js';
 import { ART_SCALE } from '../game/iso.js';
+import { FoamPieces } from '../game/seaFoam.js';
 import { HEADINGS } from './voyage.js';
 
 type G = Phaser.GameObjects.Graphics;
 
 const S = ART_SCALE;
-const FOAM = 0xf4fbfb;
-const PALE = 0xcdeeee;
-// The funnel's top on the drawn ferry: tiles ahead of the middle, and height in art units.
-const FUNNEL = { along: -0.73, z: 50 };
+// The funnel's top: tiles ahead of the middle, and height in art units.
+const FUNNEL = { along: -0.7, z: 47 };
 const GRAVITY = 80;
-const SMOKE_EVERY = 0.045;
 const WIND = { x: 0.42, y: -0.1 };
-// The wake: how far the pale track behind the stern reaches in tiles, how often the ship leaves foam as it sails, and
-// how fast the crests of the V run out sideways for each tile the ship moves ahead.
-const TRACK = 8;
-const FOAM_EVERY = 0.085;
-const CREST_EVERY = 0.17;
-const SPREAD = 0.31;
+// Smoke: seconds between puffs, their width in world pixels at first and how many times wider they end, and their rise.
+const SMOKE = { every: 0.075, wide: 40, grow: 4.8, alpha: 0.62, rise: 24, settle: 6, life: [1.7, 2.9], turn: 0.5, tint: 0xf1edea } as const;
+// The wash: tiles the ship sails between patches, sizes as shares of the beam, seconds a patch lasts, and its strength.
+const WASH = { every: 0.26, across: 1.05, spread: 0.9, life: [1, 2.7], alpha: 0.76, stage: 0.9 } as const;
+// Water left pale by the air beaten into it, under and round the wash.
+const HAZE = { every: 0.42, across: 1.35, spread: 1, life: [1.8, 3], alpha: 0.8, tint: 0xa4e0e4 } as const;
+// The waves of the V: how fast they run out for each tile the ship moves ahead, and their size in tiles and world pixels.
+const ARMS = { every: 0.3, pace: 0.31, long: 1.35, longer: 1.3, thick: 50, thicker: 30, life: [2, 3.2], alpha: 0.9, foamy: 0.55 } as const;
+// The foam the bow turns over, which slides aft along the hull as the ship moves on.
+const BOW = { gap: 0.3, reach: 0.8, across: 0.42, spread: 0.45, alpha: 0.95 } as const;
+const SPRAY = { rate: 60, most: 70 } as const;
+// The share of a patch's width that shows any foam to either side of its middle, and how far from a pier waves reach full height.
+const SEEN = 0.4;
+const LEE = 0.7;
+// A ferry met at full speed has been sailing for a while: this many seconds of it are played through at once, in short steps.
+const BEFORE = { seconds: 3.4, step: 0.08 } as const;
+
+const hash = (n: number): number => {
+  const s = Math.sin(n * 12.9898) * 43758.5453;
+  return s - Math.floor(s);
+};
+const between = ([from, to]: readonly [number, number]): number => from + (to - from) * Math.random();
+const anyPick = (): number => Math.floor(Math.random() * 64);
 
 interface Drop {
   x: number;
@@ -36,16 +52,27 @@ interface Drop {
   readonly near: boolean;
 }
 
-interface Foam {
+interface Patch {
+  readonly x: number;
+  readonly y: number;
+  age: number;
+  readonly life: number;
+  readonly size: number;
+  readonly pick: number;
+}
+
+interface Wave {
   x: number;
   y: number;
   age: number;
   readonly vx: number;
   readonly vy: number;
   readonly life: number;
+  /** Which way the crest lies on the water. */
+  readonly lie: Vec2;
+  /** 1 for the bow's own waves, less for the smaller ones off the stern. */
   readonly size: number;
-  /** How steeply a crest slants off the course; 0 for a patch of foam. */
-  readonly slant: number;
+  readonly pick: number;
 }
 
 interface Puff {
@@ -55,6 +82,15 @@ interface Puff {
   age: number;
   readonly life: number;
   readonly size: number;
+  readonly pick: number;
+}
+
+/** A pier's boards or a strip of beach, in tiles from the berth: no foam or wave may lie over it. */
+export interface Shore {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
 }
 
 /** The ferry's pose for one frame: its place in tiles, its heading and how fast it goes, 0 to 1. */
@@ -68,15 +104,23 @@ export interface ShipPose {
 
 /** The moving things round a ferry at sea, drawn under and over the ship; call `draw` every frame. */
 export class ShipMotion {
-  readonly #wake: G;
+  readonly #wake: FoamPieces;
+  readonly #bow: FoamPieces;
+  readonly #plume: FoamPieces;
   readonly #under: G;
   readonly #over: G;
   readonly #length: number;
   readonly #beam: number;
-  #path: Vec2[] = [];
-  #foam: Foam[] = [];
-  #foamAt = 0;
-  #crestAt = 0;
+  #shores: readonly Shore[] = [];
+  #last: Vec2 | null = null;
+  #pace = 0;
+  #sailed = 0;
+  #haze: Patch[] = [];
+  #wash: Patch[] = [];
+  #waves: Wave[] = [];
+  #washIn = 0;
+  #hazeIn = 0;
+  #waveIn = 0;
   #drops: Drop[] = [];
   #puffs: Puff[] = [];
   #smokeIn = 0;
@@ -84,156 +128,164 @@ export class ShipMotion {
   constructor(scene: Phaser.Scene, readonly scale: number) {
     this.#length = SHIP_HULLS.ferry.length * scale;
     this.#beam = SHIP_HULLS.ferry.beam * scale;
-    this.#wake = scene.add.graphics().setDepth(2);
-    this.#under = scene.add.graphics().setDepth(2.1);
+    const pieces = (depth: number): FoamPieces => {
+      const made = new FoamPieces(scene);
+      scene.add.existing(made.root.setDepth(depth));
+      return made;
+    };
+    this.#wake = pieces(2);
+    this.#bow = pieces(2.1);
+    this.#under = scene.add.graphics().setDepth(2.2);
+    this.#plume = pieces(4.9);
     this.#over = scene.add.graphics().setDepth(5);
   }
 
-  /** Forgets the course so far, as when the ferry comes out of the mist on its next leg. */
-  reset(): void {
-    this.#path = [];
-    this.#foam = [];
-    this.#foamAt = 0;
-    this.#crestAt = 0;
+  /** Forgets the course so far, as when the ferry comes out of the mist on its next leg, off these `shores`. A
+   * ferry already doing `pace` tiles a second then has the wake and smoke of its last few seconds behind it. */
+  reset(shores: readonly Shore[], pace = 0): void {
+    this.#pace = pace;
+    this.#shores = shores;
+    this.#last = null;
+    this.#haze = [];
+    this.#wash = [];
+    this.#waves = [];
+    this.#washIn = 0;
+    this.#hazeIn = 0;
+    this.#waveIn = 0;
     this.#drops = [];
     this.#puffs = [];
   }
 
   /** Moves everything on by `dt` seconds to time `t` and draws it round the ship. */
   draw(pose: ShipPose, t: number, dt: number): void {
-    const last = this.#path[0];
-    const moved = last === undefined ? 0 : Math.hypot(pose.at.x - last.x, pose.at.y - last.y);
-    if (last === undefined || moved > 0.01) this.#path.unshift(pose.at);
-    this.#wake.clear();
-    this.#track();
-    this.#shedFoam(pose, moved, dt);
+    if (this.#last === null && dt > 0 && this.#pace > 0) {
+      const { x, y } = HEADINGS[pose.heading];
+      for (let ago: number = BEFORE.seconds; ago > 0; ago -= BEFORE.step) {
+        this.#sail({ ...pose, at: { x: pose.at.x - x * ago * this.#pace, y: pose.at.y - y * ago * this.#pace } }, BEFORE.step);
+      }
+    }
+    this.#sail(pose, dt);
+    this.#layWake();
+    this.#bowWave(pose);
+    this.#laySmoke();
     this.#under.clear();
-    this.#bowWave(pose, t);
     this.#over.clear();
     this.#spray(pose, dt);
-    this.#smoke(pose, dt);
     this.#gulls(pose, t);
   }
 
-  // A spot in the ship's own frame, `u` tiles ahead of its middle and `v` to one side, in world pixels.
-  #spot(pose: ShipPose, u: number, v: number, z = 0): { x: number; y: number } {
-    const d = HEADINGS[pose.heading];
-    return P(pose.at.x + d.x * u - d.y * v, pose.at.y + d.y * u + d.x * v, z);
+  // Moves the wake and the smoke on by `dt` seconds, with the ship now at `pose`.
+  #sail(pose: ShipPose, dt: number): void {
+    const moved = this.#last === null || dt <= 0 ? 0 : Math.hypot(pose.at.x - this.#last.x, pose.at.y - this.#last.y);
+    this.#last = pose.at;
+    this.#sailed += moved;
+    this.#leaveWash(pose, moved);
+    this.#leaveWaves(pose, moved, dt);
+    this.#smoke(pose, dt);
+    for (const w of this.#waves) {
+      w.x += w.vx * dt;
+      w.y += w.vy * dt;
+    }
+    for (const list of [this.#haze, this.#wash, this.#waves]) for (const item of list) item.age += dt;
+    this.#haze = this.#haze.filter((p) => p.age < p.life);
+    this.#wash = this.#wash.filter((p) => p.age < p.life);
+    this.#waves = this.#waves.filter((w) => w.age < w.life);
   }
 
-  // The pale, churned track the propellers leave, widening and sinking back into the sea behind the stern.
-  #track(): void {
-    const g = this.#wake;
-    const stern = this.#length * 0.47;
-    const from = { arc: 0, x: 0, y: 0, nx: 0, ny: 0, set: false };
-    let arc = 0;
-    for (let i = 1; i < this.#path.length; i++) {
-      const a = this.#path[i - 1];
-      const b = this.#path[i];
-      if (a === undefined || b === undefined) continue;
-      const seg = Math.hypot(b.x - a.x, b.y - a.y);
-      arc += seg;
-      if (arc < stern) continue;
-      if (arc > stern + TRACK) {
-        this.#path.length = i + 1;
-        break;
-      }
-      if (seg === 0) continue;
-      const nx = -(b.y - a.y) / seg;
-      const ny = (b.x - a.x) / seg;
-      if (!from.set) Object.assign(from, { arc, x: b.x, y: b.y, nx, ny, set: true });
-      if (arc - from.arc < 0.16) continue;
-      const k0 = (from.arc - stern) / TRACK;
-      const k1 = (arc - stern) / TRACK;
-      for (const [share, alpha] of [[1, 0.1], [0.72, 0.12], [0.42, 0.16]] as const) {
-        const w0 = this.#beam * share * (0.36 + 0.3 * Math.sqrt(k0));
-        const w1 = this.#beam * share * (0.36 + 0.3 * Math.sqrt(k1));
-        const p = P(from.x + from.nx * w0, from.y + from.ny * w0);
-        const q = P(from.x - from.nx * w0, from.y - from.ny * w0);
-        const r = P(b.x - nx * w1, b.y - ny * w1);
-        const s = P(b.x + nx * w1, b.y + ny * w1);
-        g.fillStyle(PALE, alpha * (1 - k0) ** 1.4);
-        g.fillTriangle(p.x, p.y, q.x, q.y, r.x, r.y);
-        g.fillTriangle(p.x, p.y, r.x, r.y, s.x, s.y);
-      }
-      Object.assign(from, { arc, x: b.x, y: b.y, nx, ny });
+  // A spot in the ship's own frame, `u` tiles ahead of its middle and `v` to one side, in tiles.
+  #beside(pose: ShipPose, u: number, v: number): Vec2 {
+    const d = HEADINGS[pose.heading];
+    return { x: pose.at.x + d.x * u - d.y * v, y: pose.at.y + d.y * u + d.x * v };
+  }
+
+  // How far a spot on the water lies from the nearest shore, in tiles; 0 on the shore itself.
+  #room(at: Vec2): number {
+    return Math.min(...this.#shores.map(({ left, top, right, bottom }) => Math.hypot(Math.max(left - at.x, 0, at.x - right), Math.max(top - at.y, 0, at.y - bottom))));
+  }
+
+  // The water the propellers churn up: patches left where the stern passes, under the hull at first so none pops up.
+  #leaveWash(pose: ShipPose, moved: number): void {
+    this.#washIn += moved;
+    this.#hazeIn += moved;
+    for (; this.#washIn > WASH.every; this.#washIn -= WASH.every) {
+      const aside = (Math.random() + Math.random() - 1) * this.#beam * 0.3;
+      const at = this.#beside(pose, -this.#length * 0.42 - Math.random() * 0.15, aside);
+      this.#wash.push({ ...at, age: 0, life: between(WASH.life), size: this.#beam * WASH.across * (0.75 + Math.random() * 0.45), pick: anyPick() });
+    }
+    for (; this.#hazeIn > HAZE.every; this.#hazeIn -= HAZE.every) {
+      this.#haze.push({ ...this.#beside(pose, -this.#length * 0.36, 0), age: 0, life: between(HAZE.life), size: this.#beam * HAZE.across, pick: anyPick() });
     }
   }
 
-  // Foam left on the water as the ship moves ahead: boiling patches behind the stern, and a ladder of small crests off
-  // each side that run outward as they fade, which is what draws the V.
-  #shedFoam(pose: ShipPose, moved: number, dt: number): void {
+  // The waves that run out from the bow and, smaller, from the stern: seen together they draw the V behind the ship.
+  #leaveWaves(pose: ShipPose, moved: number, dt: number): void {
     const d = HEADINGS[pose.heading];
-    const leave = (u: number, v: number, out: number, life: number, size: number, slant: number): void => {
-      this.#foam.push({ x: pose.at.x + d.x * u - d.y * v, y: pose.at.y + d.y * u + d.x * v, age: 0, vx: -d.y * out, vy: d.x * out, life, size, slant });
-    };
-    this.#foamAt += dt > 0 ? moved : 0;
-    this.#crestAt += dt > 0 ? moved : 0;
-    while (this.#foamAt > FOAM_EVERY) {
-      this.#foamAt -= FOAM_EVERY;
-      for (let i = 0; i < 5; i++) {
-        const v = (Math.random() + Math.random() - 1) * this.#beam * 0.46;
-        leave(-this.#length * 0.48 - Math.random() * 0.2, v, v * 0.16, 0.8 + Math.random() * 2.1, 1.2 + Math.random() ** 2 * 4, 0);
-      }
-    }
-    while (this.#crestAt > CREST_EVERY) {
-      this.#crestAt -= CREST_EVERY;
-      const pace = (dt > 0 ? moved / dt : 0) * SPREAD;
+    this.#waveIn += moved;
+    for (; this.#waveIn > ARMS.every; this.#waveIn -= ARMS.every) {
+      const pace = (dt > 0 ? moved / dt : 0) * ARMS.pace;
       for (const side of [-1, 1]) {
         if (side === pose.quay) continue;
-        leave(this.#length * (0.18 + Math.random() * 0.05), side * this.#beam * (0.52 + Math.random() * 0.1), side * pace * (0.9 + Math.random() * 0.2), 1.6 + Math.random() * 1.3, 0.5 + Math.random() * 0.75, side * (0.4 + Math.random() * 0.4));
-        leave(-this.#length * (0.44 + Math.random() * 0.05), side * this.#beam * 0.42, side * pace * (0.75 + Math.random() * 0.2), 1 + Math.random(), 0.3 + Math.random() * 0.4, side * (0.4 + Math.random() * 0.4));
+        for (const [u, v, size] of [[0.2, 0.42, 1], [-0.42, 0.3, 0.6]] as const) {
+          const out = side * pace * (0.92 + Math.random() * 0.16);
+          const slant = -side * ARMS.pace * (1.05 + Math.random() * 0.5);
+          this.#waves.push({
+            ...this.#beside(pose, this.#length * (u + Math.random() * 0.04), side * this.#beam * v),
+            age: 0,
+            vx: -d.y * out,
+            vy: d.x * out,
+            life: between(ARMS.life) * (0.5 + 0.5 * size),
+            lie: { x: d.x - d.y * slant, y: d.y + d.x * slant },
+            size: size * (0.85 + Math.random() * 0.3),
+            pick: anyPick(),
+          });
+        }
       }
     }
-    const g = this.#wake;
-    for (const foam of this.#foam) {
-      foam.age += dt;
-      const k = foam.age / foam.life;
-      if (k >= 1) continue;
-      foam.x += foam.vx * dt;
-      foam.y += foam.vy * dt;
-      const at = P(foam.x, foam.y);
-      if (foam.slant === 0) {
-        g.fillStyle(0xffffff, 0.42 * (1 - k) ** 1.4);
-        g.fillEllipse(at.x, at.y, foam.size * S * 2 * (1 + k * 1.3), foam.size * S * (1 + k * 1.3), 16);
-        continue;
-      }
-      // Each crest lies at a steeper slant than the V's arm, so the arm reads as a row of waves and not as a line.
-      const half = (0.24 + 0.34 * k) * foam.size;
-      const turn = foam.slant;
-      const a = P(foam.x + (d.x + d.y * turn) * half, foam.y + (d.y - d.x * turn) * half);
-      const b = P(foam.x - (d.x + d.y * turn) * half, foam.y - (d.y - d.x * turn) * half);
-      const fade = Math.min(1, k * 7) * (1 - k) ** 1.2;
-      blade(g, a, b, 5.5 * S * foam.size, PALE, 0.3 * fade);
-      blade(g, a, b, 2.4 * S * foam.size, FOAM, 0.6 * fade);
-    }
-    this.#foam = this.#foam.filter((foam) => foam.age < foam.life);
   }
 
-  // The wave the bow pushes aside: a bright ridge that leaves the stem, runs aft along the hull and melts away.
-  #bowWave(pose: ShipPose, t: number): void {
-    const g = this.#under;
+  #layWake(): void {
+    const pieces = this.#wake;
+    pieces.clear();
+    for (const p of this.#haze) {
+      const k = p.age / p.life;
+      pieces.patch('smoke', p.pick, p, Math.min(p.size * (1 + HAZE.spread * k), this.#room(p) / SEEN), HAZE.alpha * Math.min(1, k * 8) * (1 - k) ** 1.2, 0, HAZE.tint);
+    }
+    for (const w of this.#waves) {
+      const k = w.age / w.life;
+      const alpha = ARMS.alpha * Math.min(1, k * 5, this.#room(w) / LEE) * (1 - k) ** 0.9;
+      const long = (ARMS.long + ARMS.longer * k) * w.size;
+      const thick = (ARMS.thick + ARMS.thicker * k) * w.size;
+      // The crest stops breaking as the wave runs out: its foam fades off the smooth wave under it.
+      const foamy = Math.max(0, 1 - k / ARMS.foamy);
+      pieces.wave('ripple', w.pick & ~1, w, w.lie, long, thick, alpha * (1 - foamy));
+      pieces.wave('crest', w.pick & ~1, w, w.lie, long, thick, alpha * foamy);
+    }
+    for (const p of this.#wash) {
+      const k = p.age / p.life;
+      const wide = Math.min(p.size * (1 + WASH.spread * k), this.#room(p) / SEEN);
+      pieces.patch('wash', p.pick, p, wide, WASH.alpha * (1 - k) ** 0.9, WASH.stage + k * (FOAM_STAGES - WASH.stage));
+    }
+  }
+
+  // The wave the bow turns over: foam thickest at the stem, left behind on the water while the hull slides past it.
+  #bowWave(pose: ShipPose): void {
+    const pieces = this.#bow;
+    pieces.clear();
     const { speed } = pose;
     if (speed < 0.05) return;
-    const bow = this.#length * 0.47;
-    const steps = 40;
-    const reach = this.#length * 0.82;
-    const ridge = (k: number): number => this.#beam * (0.05 + 0.56 * Math.min(1, k * 2.7) ** 0.6 + 0.16 * k);
-    const wide = (k: number): number => this.#beam * 0.17 * Math.sin(Math.min(1, 0.1 + k * 0.9) * Math.PI) * (0.85 + 0.15 * Math.sin(k * 23 - t * 6));
+    const reach = this.#length * BOW.reach;
+    const first = Math.floor(this.#sailed / BOW.gap);
     for (const side of [-1, 1]) {
-      for (let i = 0; i < steps; i++) {
-        const k0 = i / steps;
-        const k1 = (i + 1) / steps;
-        const fade = speed * (1 - k0) ** 1.1;
-        for (const [inner, outer, color, alpha] of [[-0.9, 1.7, PALE, 0.2], [-0.2, 1, FOAM, 0.62]] as const) {
-          const a = this.#spot(pose, bow - k0 * reach, side * (ridge(k0) + wide(k0) * inner));
-          const b = this.#spot(pose, bow - k1 * reach, side * (ridge(k1) + wide(k1) * inner));
-          const c = this.#spot(pose, bow - k1 * reach, side * (ridge(k1) + wide(k1) * outer));
-          const e = this.#spot(pose, bow - k0 * reach, side * (ridge(k0) + wide(k0) * outer));
-          g.fillStyle(color, alpha * fade);
-          g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
-          g.fillTriangle(a.x, a.y, c.x, c.y, e.x, e.y);
-        }
+      for (let i = 0; i * BOW.gap < reach; i++) {
+        const id = first - i;
+        const back = this.#sailed - id * BOW.gap;
+        const k = back / reach;
+        if (k >= 1) continue;
+        const ridge = this.#beam * (0.06 + 0.45 * Math.min(1, k * 2.6) ** 0.6 + 0.14 * k);
+        const jitter = 0.85 + 0.3 * hash(id * 3.7 + side);
+        const at = this.#beside(pose, this.#length * 0.46 - back, side * ridge * (0.94 + 0.12 * hash(id + side * 0.3)));
+        const size = this.#beam * (BOW.across + BOW.spread * k) * (0.5 + 0.5 * Math.min(1, k * 8)) * jitter;
+        pieces.patch('wash', Math.floor(hash(id * 1.9 + side) * 64), at, size, BOW.alpha * speed * Math.min(1, k * 14) * (1 - k) ** 0.9, k * 3.4);
       }
     }
   }
@@ -242,8 +294,8 @@ export class ShipMotion {
   #spray(pose: ShipPose, dt: number): void {
     const d = HEADINGS[pose.heading];
     if (dt > 0 && pose.speed > 0.35) {
-      const wanted = pose.speed * 75 * dt;
-      for (let i = 0; i < Math.floor(wanted + Math.random()) && this.#drops.length < 90; i++) {
+      const wanted = pose.speed * SPRAY.rate * dt;
+      for (let i = 0; i < Math.floor(wanted + Math.random()) && this.#drops.length < SPRAY.most; i++) {
         const side = Math.random() < 0.5 ? -1 : 1;
         const back = Math.random() ** 1.6 * 0.2;
         const u = this.#length * (0.48 - back);
@@ -259,7 +311,7 @@ export class ShipMotion {
           vx: d.x * on - d.y * out,
           vy: d.y * on + d.x * out,
           vz: (7 + Math.random() * 15) * pose.speed,
-          size: 0.45 + Math.random() * 0.65,
+          size: 0.25 + Math.random() ** 2 * 0.5,
           near: x + y > 0,
         });
       }
@@ -274,32 +326,38 @@ export class ShipMotion {
     for (const drop of this.#drops) {
       const at = P(drop.x, drop.y, drop.z);
       const g = drop.near ? this.#over : this.#under;
-      g.fillStyle(0xffffff, 0.85);
+      g.fillStyle(0xffffff, 0.3 + drop.size * 0.7);
       g.fillCircle(at.x, at.y, drop.size * S);
     }
   }
 
-  // Thin smoke leaving the funnel, carried off by the wind and left behind by the ship.
+  // Smoke leaving the funnel, carried off by the wind and left behind by the ship, wider and thinner as it goes.
   #smoke(pose: ShipPose, dt: number): void {
     const d = HEADINGS[pose.heading];
     this.#smokeIn -= dt;
     if (dt > 0 && this.#smokeIn <= 0) {
-      this.#smokeIn = SMOKE_EVERY;
+      this.#smokeIn = SMOKE.every;
       const u = FUNNEL.along * this.scale;
-      this.#puffs.push({ x: pose.at.x + d.x * u + (Math.random() - 0.5) * 0.1, y: pose.at.y + d.y * u + (Math.random() - 0.5) * 0.1, z: FUNNEL.z * this.scale + Math.random() * 3, age: 0, life: 1.4 + Math.random() * 1.1, size: 2.6 + Math.random() * 2.4 });
+      this.#puffs.push({ x: pose.at.x + d.x * u, y: pose.at.y + d.y * u, z: FUNNEL.z * this.scale + Math.random() * 3, age: 0, life: between(SMOKE.life), size: SMOKE.wide * (0.8 + Math.random() * 0.4), pick: anyPick() });
     }
+    this.#puffs = this.#puffs.filter((puff) => puff.age + dt < puff.life);
     for (const puff of this.#puffs) {
       puff.age += dt;
       puff.x += WIND.x * dt;
       puff.y += WIND.y * dt;
-      puff.z += (20 - puff.age * 5) * dt;
+      puff.z += (SMOKE.rise - puff.age * SMOKE.settle) * dt;
     }
-    this.#puffs = this.#puffs.filter((puff) => puff.age < puff.life);
+  }
+
+  #laySmoke(): void {
+    const pieces = this.#plume;
+    pieces.clear();
     for (const puff of this.#puffs) {
       const k = puff.age / puff.life;
       const at = P(puff.x, puff.y, puff.z);
-      this.#over.fillStyle(0xe9e6e4, 0.17 * Math.min(1, k * 8) * (1 - k) ** 1.2);
-      this.#over.fillCircle(at.x, at.y, puff.size * S * (1 + k * 3.2));
+      const wide = puff.size * (1 + (SMOKE.grow - 1) * k ** 0.8);
+      const turn = (hash(puff.pick) - 0.5) * 2 * SMOKE.turn * (1 + k);
+      pieces.lay('smoke', puff.pick, at.x, at.y, { w: wide, h: wide, alpha: SMOKE.alpha * Math.min(1, k * 40) * (1 - k) ** 1.5, turn, tint: SMOKE.tint });
     }
   }
 
@@ -307,25 +365,10 @@ export class ShipMotion {
   #gulls(pose: ShipPose, t: number): void {
     for (let i = 0; i < 3; i++) {
       const a = t * (0.34 + i * 0.07) + i * 2.3;
-      const at = this.#spot(pose, -this.#length * 0.5 + Math.cos(a) * (2.6 + i * 0.8), Math.sin(a) * (2.3 + i * 0.7), 96 + i * 20 + Math.sin(t * 0.9 + i) * 8);
+      const over = this.#beside(pose, -this.#length * 0.5 + Math.cos(a) * (2.6 + i * 0.8), Math.sin(a) * (2.3 + i * 0.7));
+      const at = P(over.x, over.y, 96 + i * 20 + Math.sin(t * 0.9 + i) * 8);
       const beat = Math.sin(t * 0.7 + i * 1.9) > 0.1 ? Math.sin(t * 11 + i) * 0.75 : 0.28;
       drawFlyingGull(this.#over, at.x, at.y, (11 - i) * S, beat, -Math.sin(a) >= 0 ? 1 : -1);
     }
-  }
-}
-
-// A thin wave crest from `a` to `b`, widest in the middle and pointed at both ends.
-function blade(g: G, a: { x: number; y: number }, b: { x: number; y: number }, thick: number, color: number, alpha: number): void {
-  if (alpha < 0.01) return;
-  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const nx = (-(b.y - a.y) / len) * thick * 0.5;
-  const ny = ((b.x - a.x) / len) * thick * 0.5;
-  const at = (k: number, w: number): { x: number; y: number } => ({ x: a.x + (b.x - a.x) * k + nx * w, y: a.y + (b.y - a.y) * k + ny * w });
-  g.fillStyle(color, alpha);
-  const rim = [at(0.3, 0.85), at(0.6, 1), at(1, 0), at(0.6, -0.5), at(0.3, -0.4)];
-  for (let i = 0; i < rim.length - 1; i++) {
-    const p = rim[i];
-    const q = rim[i + 1];
-    if (p !== undefined && q !== undefined) g.fillTriangle(a.x, a.y, p.x, p.y, q.x, q.y);
   }
 }

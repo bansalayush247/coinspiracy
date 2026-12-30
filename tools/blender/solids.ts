@@ -1,8 +1,33 @@
 // Turns what the client's drawings record in 3D into plain shapes for tools/blender/solids.py.
 import { layPaint } from '../../apps/client/src/drive/solidBuild.js';
-import { normalOf, type Patch, type Shape } from '../../apps/client/src/drive/solidPen.js';
+import { SolidPen, normalOf, type Patch, type Shape } from '../../apps/client/src/drive/solidPen.js';
 import type { V3 } from '../../apps/client/src/drive/types.js';
+import { TALL } from '../../apps/client/src/game/iso.js';
 import { COLORS } from '../../apps/client/src/game/palette.js';
+
+// How many sides a round thing gets, so that its rim looks round up close.
+const ROUND_SIDES = 40;
+
+/** A pen that gives drums and cones enough sides to be rendered as round. */
+export class RoundPen extends SolidPen {
+  override drum(x: number, y: number, z0: number, height: number, foot: number, head: number, color: number, top: number | null): void {
+    const before = this.shapes.length;
+    super.drum(x, y, z0, height, foot, head, color, top);
+    const made = this.shapes.splice(before) as Patch[];
+    const lid = top !== null && head > 1e-4 ? made.pop() : undefined;
+    const at = (i: number, r: number, z: number): V3 => {
+      const a = (i / ROUND_SIDES) * Math.PI * 2;
+      return [x + Math.cos(a) * r, y + Math.sin(a) * r, z / TALL];
+    };
+    for (let i = 0; i < ROUND_SIDES; i++) {
+      const like = made[Math.floor((i / ROUND_SIDES) * made.length)];
+      if (like === undefined) continue;
+      const feet = [at(i, foot, z0), at(i + 1, foot, z0)];
+      this.shapes.push({ ...like, pts: head < 1e-4 ? [...feet, at(0, 0, z0 + height)] : [...feet, at(i + 1, head, z0 + height), at(i, head, z0 + height)] });
+    }
+    if (lid !== undefined) this.shapes.push({ ...lid, pts: Array.from({ length: ROUND_SIDES }, (_, i) => at(i, head, z0 + height)) });
+  }
+}
 
 const channels = (c: number): readonly number[] => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 

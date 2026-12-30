@@ -10,7 +10,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from chronicle import boat_hull
-from greens import pine, umbrella
+from greens import spruce, umbrella
 from harbour import barrel, bricks, crate, rods
 from kit import ball, blend, box, coin, drum, guardian, paint, place, rough_up, skin, slab, solid, stone, torus, tube
 from nature import broadleaf, cliff, cypress_tree, grass, leaves, palm_tree
@@ -66,7 +66,7 @@ def tree(prop, island, rng):
 
 
 def cone_tree(prop, island, rng):
-    boughs = pine(rng.randrange(9999), rng.choice((0, 1, 2)))[-1]
+    boughs = spruce(rng.randrange(9999), rng.choice((0, 1, 2)))[-1]
     boughs.data.materials[0] = paint(rng.choice((0x64905A, 0x739A52, 0x588866)), 0.55, kind="leaf")
     size, wide = 0.84 * prop.get("size", 1), rng.uniform(0.8, 1.12)
     return (size * wide, size * wide, size * rng.uniform(0.88, 1.2)), (0, 0, 0)

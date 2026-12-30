@@ -6,6 +6,7 @@ import { hex, rng, type Ctx } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
 import { clamp01, clouds, noise, ramp } from '../game/noise.js';
 import { lit, mix, shade } from '../game/palette.js';
+import { outOf } from '../game/solid.js';
 import { ROUND, at, fill, mound, type G } from './scrapShapes.js';
 
 const S = ART_SCALE;
@@ -453,8 +454,10 @@ export function drawShoreRocks(g: G, cx: number, cy: number): boolean {
   for (const { x, y, size, seed } of rocks) {
     const rand = rng(seed);
     const stone = [0x86838a, 0x9a938b, 0x777a86, 0xa1988d][seed % 4] ?? 0x86838a;
-    mound(g, x, y, size * 1.05, size * 0.3, mix(0x3b4a42, stone, 0.22), rand, 7, 0, 'boulder');
-    mound(g, x, y, size, size * (0.5 + rand() * 0.5), stone, rand, 5 + (seed % 3), size * 0.08, 'boulder');
+    outOf('stone', () => {
+      mound(g, x, y, size * 1.05, size * 0.3, mix(0x3b4a42, stone, 0.22), rand, 7, 0, 'boulder');
+      mound(g, x, y, size, size * (0.5 + rand() * 0.5), stone, rand, 5 + (seed % 3), size * 0.08, 'boulder');
+    });
   }
   return rocks.length > 0;
 }

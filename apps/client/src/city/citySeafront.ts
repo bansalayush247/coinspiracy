@@ -117,7 +117,7 @@ export function seafrontBeachDistance(x: number, y: number): number {
   return best;
 }
 
-interface SeafrontColumn {
+export interface SeafrontColumn {
   readonly c: number;
   readonly deck: number;
   readonly edge: readonly Vec2[];

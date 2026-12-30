@@ -5,24 +5,31 @@ import { pileOf } from '../city/coinPile.js';
 import type { Around, CarSeen, DriveScene, DriveSwitches, PersonSeen, ShipSeen, WalkScene } from './around.js';
 import { buildBlock } from './cityMesh.js';
 import { Cockpit, type CabinSheets } from './cockpit.js';
+import { Figures } from './figure.js';
 import { DriveGround, groundHeight } from './ground.js';
+import { LAMPS, lampKey, lampLooks, streetLamps } from './lamps.js';
 import { mirrorSight, toPage } from './lens.js';
 import { Head, SEAT } from './look.js';
-import { PERSON_SCALE, buildCar, buildCoins, buildPerson, buildReaches, buildShip, type PersonLook } from './movers.js';
+import type { Sculpted } from './sculptPass.js';
+import { SculptShelf } from './shelf.js';
+import { lookKey } from './dress.js';
+import { PERSON_SCALE, buildCar, buildCoins, buildFootShade, buildPerson, buildReaches, buildShip } from './movers.js';
 import { DriveRenderer } from './renderer.js';
 import { Skyline } from './skyline.js';
 import { drawMarks, type PersonMark, type PopMark } from './streetMarks.js';
+import { HungSigns } from './hungSigns.js';
 import { ferrySigns, paintSign, signBoards, signedDoors, type StreetSign } from './signs.js';
+import { Fleet, Garage, buildFoam, buildUnderCar, foamTurns } from './vehicles.js';
 import { WALK_NEAR, seenThrough, walkLens, type WalkCamera } from './walkCamera.js';
 import { cityTop } from './walkGround.js';
-import { SEA_LEVEL, type Board, type Daylight, type Eye, type FigurePose, type GpuMesh, type GpuPicture, type MeshData, type Placed, type Tag } from './types.js';
+import { SEA_LEVEL, type Board, type Daylight, type Eye, type FigurePose, type GpuMesh, type MeshData, type Placed, type Tag } from './types.js';
 
 type Making = Generator<undefined, MeshData | null>;
 
 // Milliseconds a frame may spend making things, while driving and before the view opens.
 const WORK_MS = { driving: 3, opening: 14 } as const;
 // How far off, in tiles, things are still drawn, and how near a sign is before it is painted.
-const REACH = { cars: 62, people: 34, drops: 30, ships: 130, signs: 70, names: 15 } as const;
+const REACH = { cars: 62, people: 34, drops: 30, ships: 130, lamps: 75, signs: 70, names: 15 } as const;
 // Every sign keeps a small picture for the distance, and those within `near` tiles a sharp one as well: how many canvas
 // pixels each of a board's own is painted with, and the most sharp ones kept.
 const SIGNS = { near: 20, kept: 30, small: 1.25, sharp: { high: 5, low: 2.5 } } as const;
@@ -65,14 +72,12 @@ interface Walk {
   seen: number;
 }
 
-interface HeldSign {
-  small: GpuPicture | null;
-  sharp: GpuPicture | null;
-  nearAt: number;
-}
-
+// The hour of the day as the page shows it.
+const daylightNow = (): Daylight => {
+  const hour = document.documentElement.dataset['daylight'];
+  return hour === 'sunset' || hour === 'dusk' ? hour : 'day';
+};
 const clamp = (v: number, most: number): number => Math.max(-most, Math.min(most, v));
-const lookKey = ({ robe, wear, costume }: PersonLook): string => `${String(robe.lit)}|${Object.values(wear).join()}|${costume === null ? '' : JSON.stringify(costume)}`;
 
 /** The car view over a pair of canvases: the city on one, the cabin on a clear one above it. */
 export class DriveView {
@@ -82,14 +87,19 @@ export class DriveView {
   readonly #calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   #ground: DriveGround;
   #skyline: Skyline;
+  #shelf: SculptShelf;
+  #figures: Figures;
+  readonly #garage = new Garage();
+  #fleet: Fleet;
   #blocks: Block[] = [];
   #models = new Map<string, Model>();
-  #signs = new Map<string, HeldSign>();
   readonly #boards: readonly StreetSign[];
+  #signs: HungSigns;
   readonly #walks = new WeakMap<object, Walk>();
   readonly #city: GpuMesh[] = [];
   readonly #things: Placed[] = [];
-  readonly #shown: Board[] = [];
+  readonly #sculpts: Sculpted[] = [];
+  #shown: readonly Board[] = [];
   readonly #tags: Tag[] = [];
   readonly #marks: PersonMark[] = [];
   // Arms made for this frame alone.
@@ -108,32 +118,45 @@ export class DriveView {
     this.#low = low;
     this.#boards = [...signedDoors().flatMap((door) => signBoards(door, groundHeight)), ...ferrySigns(groundHeight)];
     this.#ground = this.#begin();
+    this.#signs = this.#hang();
     this.#skyline = new Skyline(renderer);
+    this.#shelf = new SculptShelf(renderer);
+    this.#figures = new Figures(this.#shelf);
+    this.#fleet = new Fleet(renderer);
     renderer.onLost = () => {
       this.#lost = true;
     };
     renderer.onRestored = () => {
       this.#lost = false;
       this.#ground = this.#begin();
+      this.#signs = this.#hang();
       this.#skyline = new Skyline(renderer);
+      this.#shelf.close();
+      this.#shelf = new SculptShelf(renderer);
+      this.#figures = new Figures(this.#shelf);
+      this.#fleet = new Fleet(renderer);
     };
   }
 
   /** Opens the view, or returns null where the browser or the device cannot draw in 3D. `low` asks less of a slow one. */
   static open(city: HTMLCanvasElement, cabin: CabinSheets, low: boolean): DriveView | null {
-    const renderer = DriveRenderer.create(city);
+    const renderer = DriveRenderer.create(city, low);
     return renderer === null ? null : new DriveView(renderer, cabin, low);
   }
 
   // Starts making everything from nothing, at first and whenever the graphics card has been taken away and given back.
   #begin(): DriveGround {
     this.#models = new Map();
-    this.#signs = new Map();
     this.#blocks = [];
     for (let cy = 0; cy < CITY_HEIGHT / CHUNK; cy++) for (let cx = 0; cx < CITY_WIDTH / CHUNK; cx++) this.#blocks.push({ cx, cy, making: null, mesh: undefined });
     const ground = new DriveGround(this.#renderer, this.#low ? 'low' : 'high');
     this.#renderer.world(ground.world);
     return ground;
+  }
+
+  #hang(): HungSigns {
+    const { near, kept, small, sharp } = SIGNS;
+    return new HungSigns(this.#renderer, this.#boards, { far: REACH.signs, near, kept, small, sharp: sharp[this.#low ? 'low' : 'high'] }, paintSign);
   }
 
   /** Fits the view to a page of `w` by `h` CSS pixels on a screen with this many device pixels to each. */
@@ -164,7 +187,7 @@ export class DriveView {
   draw(scene: DriveScene, { headlights, radio, glance }: DriveSwitches, seconds: number): void {
     if (this.#lost) return;
     const root = document.documentElement.dataset;
-    const daylight: Daylight = root['daylight'] === 'sunset' || root['daylight'] === 'dusk' ? root['daylight'] : 'day';
+    const daylight = daylightNow();
     const raining = root['weather'] === 'rain';
     const { fov } = this.#cockpit;
     const { steer, throttle, speed } = scene;
@@ -184,6 +207,7 @@ export class DriveView {
       ground: this.#ground.patches(scene.x, scene.y, scene.heading + turn * GROUND_FOLLOWS),
       city: this.#city,
       things: this.#things,
+      sculpts: this.#sculpts,
       boards: this.#shown,
       mirrors: this.#cockpit.mirrors(turn).map(({ now, ahead }) => ({ glass: now.box, corners: now.corners, ...mirrorSight(seat, fov, ahead, this.#w) })),
     });
@@ -197,7 +221,7 @@ export class DriveView {
   stroll(scene: WalkScene, camera: WalkCamera, seconds: number): void {
     if (this.#lost) return;
     const root = document.documentElement.dataset;
-    const daylight: Daylight = root['daylight'] === 'sunset' || root['daylight'] === 'dusk' ? root['daylight'] : 'day';
+    const daylight = daylightNow();
     const dt = Math.max(0, Math.min(0.1, seconds - this.#last.seconds));
     this.#last = { seconds, speed: 0 };
     const floor = groundHeight(scene.x, scene.y);
@@ -216,6 +240,7 @@ export class DriveView {
       ground: this.#ground.patches(scene.x, scene.y, eye.heading),
       city: this.#city,
       things: this.#things,
+      sculpts: this.#sculpts,
       boards: this.#shown,
       mirrors: [],
     });
@@ -236,12 +261,14 @@ export class DriveView {
   // Finds everything that moves, and the signs, in the streets round somebody.
   #gather(scene: Around, eye: Eye, fov: number, horizon: number, seconds: number, inWay: (far: number) => number = () => 1): void {
     this.#things.length = 0;
+    this.#sculpts.length = 0;
     this.#tags.length = 0;
     this.#marks.length = 0;
     for (const arm of this.#arms) this.#renderer.free(arm);
     this.#arms.length = 0;
     for (const car of scene.cars) this.#addCar(car, eye, seconds);
     for (const ship of scene.ships) this.#addShip(ship, eye, seconds);
+    this.#addLamps(eye);
     for (const { x, y, amount } of scene.drops) {
       if (Math.hypot(x - eye.x, y - eye.y) > REACH.drops) continue;
       const model = this.#model(`coins ${String(pileOf(amount).stacks)} ${String(pileOf(amount).height)}`, function* (): Making {
@@ -252,11 +279,12 @@ export class DriveView {
     }
     for (const person of scene.people) this.#addPerson(person, eye, seconds, fov, horizon, inWay(Math.hypot(person.x - eye.x, person.y - eye.y)));
     this.#skyline.add(this.#things, eye.x, eye.y, seconds, this.#calm.matches);
-    this.#hangSigns(eye, seconds);
+    this.#shown = this.#signs.inSight(eye.x, eye.y, seconds);
   }
 
   /** Lets go of everything. */
   close(): void {
+    this.#shelf.close();
     this.#ground.destroy();
     this.#renderer.destroy();
   }
@@ -340,26 +368,61 @@ export class DriveView {
     if (model.mesh !== null && alpha * fade > 0.01) this.#things.push({ mesh: model.mesh, x, y, z, heading, scale, alpha: alpha * fade, ...(pose === undefined ? {} : { pose }) });
   }
 
-  #addCar({ x, y, heading, color, style, occupied, alpha }: CarSeen, eye: Eye, seconds: number): void {
+  #addCar(car: CarSeen, eye: Eye, seconds: number): void {
+    const { x, y, heading, color, style, occupied, alpha } = car;
     if (Math.hypot(x - eye.x, y - eye.y) > REACH.cars) return;
+    const floor = groundHeight(x, y);
+    const shown = this.#garage.car(this.#shelf, car, floor, seconds);
+    if (shown !== null) {
+      this.#sculpts.push(...shown.parts);
+      const under = this.#model(`under car ${style} ${String(occupied)}`, function* (): Making {
+        yield;
+        return buildUnderCar(style, occupied);
+      });
+      if (under !== null) this.#place(under, x, y, floor, heading, 1, alpha, seconds);
+      if (shown.there) return;
+    }
     const model = this.#model(`car ${style} ${String(color)} ${String(occupied)}`, () => buildCar(style, color, occupied));
-    if (model !== null) this.#place(model, x, y, groundHeight(x, y), heading, 1, alpha, seconds);
+    if (model !== null) this.#place(model, x, y, floor, heading, 1, alpha, seconds);
   }
 
-  #addShip({ kind, seed, x, y, heading, scale = 1, name = '' }: ShipSeen, eye: Eye, seconds: number): void {
+  #addShip(ship: ShipSeen, eye: Eye, seconds: number): void {
+    const { kind, seed, x, y, heading, scale = 1, name = '' } = ship;
     if (Math.hypot(x - eye.x, y - eye.y) > REACH.ships) return;
+    const calm = this.#calm.matches;
+    const shown = this.#fleet.ship(this.#shelf, ship, SEA_LEVEL, seconds, { calm, dark: daylightNow() === 'dusk' });
+    if (shown !== null) {
+      this.#sculpts.push(...shown.parts);
+      const { model: hull, going } = shown;
+      for (const { turn, alpha } of foamTurns(seconds, calm)) {
+        const foam = this.#model(`foam ${hull} ${String(going)} ${String(turn)}`, function* (): Making {
+          yield;
+          return buildFoam(hull, going, turn);
+        });
+        if (foam !== null) this.#place(foam, x, y, SEA_LEVEL, shown.heading, scale, alpha, seconds);
+      }
+      if (shown.there) return;
+    }
     const model = this.#model(`ship ${kind} ${String(seed)} ${name}`, () => buildShip(kind, seed, name));
-    const bob = this.#calm.matches ? 0 : Math.sin(seconds * 1.6 + seed * 1.3) * 0.02;
+    const bob = calm ? 0 : Math.sin(seconds * 1.6 + seed * 1.3) * 0.02;
     if (model !== null) this.#place(model, x, y, SEA_LEVEL + bob, heading, scale, 1, seconds);
   }
 
-  // `solid` is how much of them shows: the eye comes so close behind its own person that they have to step aside.
-  #addPerson(person: PersonSeen, eye: Eye, seconds: number, fov: number, horizon: number, solid = 1): void {
-    const { who, x, y, look, hop, down, name, accent, pose, reaches = [], showing = false } = person;
+  #addLamps(eye: Eye): void {
+    const daylight = daylightNow();
+    for (const lamp of streetLamps()) {
+      const { x, y, way, design, foot } = lamp;
+      if (Math.hypot(x - eye.x, y - eye.y) > REACH.lamps) continue;
+      const model = this.#shelf.get(LAMPS[design].model);
+      if (model !== null) this.#sculpts.push({ sculpt: model.sculpt, x, y, z: (foot > 0 ? 0 : groundHeight(x, y)) + foot, heading: way, scale: 1, alpha: 1, looks: this.#shelf.looks(model, lampKey(lamp, daylight), () => lampLooks(lamp, daylight)) });
+    }
+  }
+
+  // Adds somebody as a flat figure, until their models have come; false while even that is being made.
+  #addFlat({ who, x, y, look, hop, down, pose, reaches = [], showing = false, away = false }: PersonSeen, eye: Eye, seconds: number, floor: number, solid: number): boolean {
     const [dx, dy] = [x - eye.x, y - eye.y];
     const far = Math.hypot(dx, dy);
-    if (far > REACH.people || far < 0.2) return;
-    const walk = this.#walks.get(who) ?? { x, y, way: 0, movedAt: -Infinity, facing: 1, back: person.away === true, seen: eye.heading };
+    const walk = this.#walks.get(who) ?? { x, y, way: 0, movedAt: -Infinity, facing: 1, back: away, seen: eye.heading };
     this.#walks.set(who, walk);
     const [mx, my] = [x - walk.x, y - walk.y];
     if (Math.hypot(mx, my) > 0.02) Object.assign(walk, { x, y, way: Math.atan2(my, mx), movedAt: seconds });
@@ -369,10 +432,10 @@ export class DriveView {
     const along = (ux * dx + uy * dy) / far;
     const across = (uy * dx - ux * dy) / far;
     if (walking && Math.abs(along) > 0.25) walk.back = along > 0;
-    else if (!walking && person.away !== true) walk.back = false;
+    else if (!walking && !away) walk.back = false;
     // Whoever the view follows turns with it, away from the eye.
     if (walking) walk.seen = eye.heading;
-    else if (person.away === true && Math.cos(eye.heading - walk.seen) < TURNED) walk.back = true;
+    else if (away && Math.cos(eye.heading - walk.seen) < TURNED) walk.back = true;
     if (walking && Math.abs(across) > 0.2) walk.facing = across > 0 ? 1 : -1;
     const { facing } = walk;
     const back = walk.back && !showing && !down;
@@ -380,9 +443,8 @@ export class DriveView {
       yield;
       return buildPerson(look, facing, back);
     });
-    if (model === null) return;
+    if (model === null) return false;
     const bob = walking && !this.#calm.matches ? Math.abs(Math.sin(seconds * 9 + x)) * 0.025 : 0;
-    const floor = groundHeight(x, y);
     const held = { lean: 0, wide: 1, tall: 1, across: 0, up: 0, ...pose };
     this.#place(model, x, y, floor, 0, PERSON_SCALE, solid, seconds, { ...held, up: held.up + (hop + bob) / PERSON_SCALE });
     if (reaches.length > 0 && solid > 0.5) {
@@ -394,6 +456,22 @@ export class DriveView {
         this.#things.push({ mesh, x: x - (dx / far) * 0.02, y: y - (dy / far) * 0.02, z: floor, heading: 0, scale: PERSON_SCALE, alpha: 1 });
       }
     }
+    return true;
+  }
+
+  // `solid` is how much of them shows: the eye comes so close behind its own person that they have to step aside.
+  #addPerson(person: PersonSeen, eye: Eye, seconds: number, fov: number, horizon: number, solid = 1): void {
+    const { x, y, hop, down, name, accent } = person;
+    const far = Math.hypot(x - eye.x, y - eye.y);
+    if (far > REACH.people || far < 0.2) return;
+    const floor = groundHeight(x, y);
+    if (this.#figures.add(this.#sculpts, person, { eye, seconds, floor, solid, calm: this.#calm.matches })) {
+      const shade = this.#model('foot shade', function* (): Making {
+        yield;
+        return buildFootShade();
+      });
+      if (shade !== null) this.#place(shade, x, y, floor, 0, PERSON_SCALE, solid, seconds);
+    } else if (!this.#addFlat(person, eye, seconds, floor, solid)) return;
     const top = floor + hop + (down ? LYING_HIGH : HEAD_HIGH * PERSON_SCALE);
     const health = person.health ?? null;
     if (health !== null || down || person.shielded === true || person.talking === true) {
@@ -403,41 +481,5 @@ export class DriveView {
     if (name === null || far > REACH.names) return;
     const at = toPage(eye, fov, horizon, this.#w, this.#h, [x, y, top + NAME_OVER]);
     if (at !== null) this.#tags.push({ text: name, x: at.x, y: at.y - (health !== null ? 10 : 0), accent, alpha: Math.min(1, (REACH.names - far) / 3) });
-  }
-
-  // The boards in sight, painting at most one picture a frame and letting go of the sharp one not needed for longest.
-  #hangSigns(eye: Eye, seconds: number): void {
-    this.#shown.length = 0;
-    const near = this.#boards.flatMap((sign) => {
-      const [a, b] = sign.corners;
-      const far = Math.hypot((a[0] + b[0]) / 2 - eye.x, (a[1] + b[1]) / 2 - eye.y);
-      return far < REACH.signs ? [{ sign, far }] : [];
-    }).sort((p, q) => p.far - q.far);
-    let painted = false;
-    const paint = (sign: StreetSign, sharpness: number): GpuPicture | null => {
-      if (painted) return null;
-      painted = true;
-      return this.#renderer.picture(paintSign(sign, sharpness));
-    };
-    for (const { sign, far } of near) {
-      let held = this.#signs.get(sign.key);
-      if (held === undefined) {
-        held = { small: null, sharp: null, nearAt: -Infinity };
-        this.#signs.set(sign.key, held);
-      }
-      held.small ??= paint(sign, SIGNS.small);
-      if (far < SIGNS.near) {
-        held.nearAt = seconds;
-        held.sharp ??= paint(sign, SIGNS.sharp[this.#low ? 'low' : 'high']);
-      }
-      const picture = held.sharp ?? held.small;
-      if (picture !== null) this.#shown.push({ picture, corners: sign.corners });
-    }
-    const sharp = [...this.#signs.values()].filter((held) => held.sharp !== null);
-    if (sharp.length <= SIGNS.kept) return;
-    const oldest = sharp.reduce((p, q) => (q.nearAt < p.nearAt ? q : p));
-    if (oldest.sharp === null || oldest.nearAt === seconds) return;
-    this.#renderer.free(oldest.sharp);
-    oldest.sharp = null;
   }
 }

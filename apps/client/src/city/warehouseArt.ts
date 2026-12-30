@@ -5,10 +5,10 @@ import type { CityBuilding } from '@byzantine-council/shared/city';
 import { P, prism } from '../game/isoShapes.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
-import { solidOf } from '../game/solid.js';
+import { outOf, solidOf, type Material } from '../game/solid.js';
 import { TALL, at, drum, fill, rod, slab, toned, type G } from './scrapShapes.js';
 import {
-  archedWindow, archway, bayDoors, brickwork, canopy, casement, corrugated, downpipe, footing, hoist, nameBand, panels, rollerDoor, rooflight, roundel, sheeting, sideDoor,
+  archedWindow, archway, bayDoors, brickwork, canopy, casement, corrugated, covered, downpipe, footing, hoist, nameBand, panels, rollerDoor, rooflight, roundel, sheeting, sideDoor,
   slates, slope, wallsOf, weatherboard, type Face, type Plan,
 } from './shedKit.js';
 
@@ -19,8 +19,13 @@ const SLATE = 0x66707c;
 type Build = (g: G, plan: Plan, high: number, seed: number) => void;
 
 // The triangle of wall under a gable, filled course by course so it matches the wall below.
-function gable(f: Face, a: number, e: number, z: number, rise: number, color: number): void {
-  f.poly([[a, z], [e, z], [(a + e) / 2, z + rise]], color);
+function gable(f: Face, a: number, e: number, z: number, rise: number, color: number, made: Material): void {
+  outOf(made, () => { f.poly([[a, z], [e, z], [(a + e) / 2, z + rise]], color); });
+}
+
+// A course of pale stone right round the walls.
+function stringCourse(f: Face, z0: number, z1: number, color: number): void {
+  outOf('stone', () => { f.quad(f.from, f.to, z0, z1, color, 1, 0.018); });
 }
 
 /** A roof whose ridge runs north and south, so its gable faces the street. */
@@ -45,9 +50,11 @@ function gabledEastWest(g: G, { x0, y0, x1, y1 }: Plan, z: number, rise: number,
 
 // A spinning-top ventilator on a roof.
 function ventilator(g: G, x: number, y: number, z: number): void {
-  drum(g, x, y, z / TALL, 0.1, 0.12, 0x8b9299);
-  drum(g, x, y, z / TALL + 0.12, 0.17, 0.12, 0xb4bac0, 0xd2d6da);
-  drum(g, x, y, z / TALL + 0.24, 0.1, 0.05, 0x8b9299, 0xc2c7cc);
+  outOf('steel', () => {
+    drum(g, x, y, z / TALL, 0.1, 0.12, 0x8b9299);
+    drum(g, x, y, z / TALL + 0.12, 0.17, 0.12, 0xb4bac0, 0xd2d6da);
+    drum(g, x, y, z / TALL + 0.24, 0.1, 0.05, 0x8b9299, 0xc2c7cc);
+  });
 }
 
 // A refrigeration unit with two fans on top.
@@ -82,7 +89,7 @@ const transitShed: Build = (g, plan, high, seed) => {
   sideDoor(east, 4.1, 0xc4593f);
   for (const u of [0.14, 6.76]) downpipe(east, u, high - 2);
   const roof = 0x7f8a92;
-  gable(east, 0, east.to, high, 34, mix(tin, CREAM, 0.2));
+  gable(east, 0, east.to, high, 34, mix(tin, CREAM, 0.2), 'ribbed');
   roundel(east, '1', east.to / 2, high + 13, 8, 0xc4593f, CREAM);
   const { north, south: near } = gabledEastWest(g, plan, high, 34, roof);
   sheeting(north, shade(roof, 0.14), 46);
@@ -99,9 +106,9 @@ const harbourOffice: Build = (g, plan, high, seed) => {
   const [wash, navy] = [0xf0e9db, 0x2c4a66];
   for (const f of [south, east]) {
     brickwork(f, 0, high, wash, seed);
-    f.quad(f.from, f.to, 0, 10, navy, 1, 0.016);
+    outOf('brick', () => { f.quad(f.from, f.to, 0, 10, navy, 1, 0.016); });
     f.quad(f.from, f.to, 46, 49, navy, 1, 0.02);
-    for (const u of [f.from, f.to - 0.1]) for (let z = 10; z < high; z += 8) f.quad(u, u + 0.1, z + 0.6, z + 5.4, shade(wash, 0.16), 1, 0.018);
+    for (const u of [f.from, f.to - 0.1]) for (let z = 10; z < high; z += 8) outOf('stone', () => { f.quad(u, u + 0.1, z + 0.6, z + 5.4, shade(wash, 0.16), 1, 0.018); });
     for (const k of [0.17, 0.39, 0.61, 0.83]) {
       const mid = f.from + (f.to - f.from) * k;
       casement(f, mid - 0.2, mid + 0.2, 54, 71, seed + Math.round(k * 10), navy);
@@ -134,9 +141,11 @@ const harbourOffice: Build = (g, plan, high, seed) => {
   const cap: [number, number, number] = [mid, (y0 + y1) / 2, ridge + 42];
   const [w, n, e, s] = [tower.x0 - 0.12, tower.y0 - 0.12, tower.x1 + 0.12, tower.y1 + 0.12];
   const eave = ridge + 24;
-  fill(g, lit(color, 0.06), [P(w, n, eave), P(w, s, eave), P(...cap)]);
-  fill(g, shade(color, 0.24), [P(e, n, eave), P(e, s, eave), P(...cap)]);
-  fill(g, lit(color, 0.18), [P(w, s, eave), P(e, s, eave), P(...cap)]);
+  outOf('slates', () => {
+    fill(g, lit(color, 0.06), [P(w, n, eave), P(w, s, eave), P(...cap)]);
+    fill(g, shade(color, 0.24), [P(e, n, eave), P(e, s, eave), P(...cap)]);
+    fill(g, lit(color, 0.18), [P(w, s, eave), P(e, s, eave), P(...cap)]);
+  });
   // Signal flags on the mast: what the tide is doing, for those who can read them.
   const mast = (z: number): [number, number, number] => [x0 + 0.5, y1 - 0.5, z / TALL];
   rod(g, mast(high + 4), mast(high + 78), 2, 0xe9e4d8);
@@ -151,7 +160,7 @@ const harbourOffice: Build = (g, plan, high, seed) => {
     flag(x0 + 0.6, high + 46 - i * 12, b ?? CREAM, a ?? CREAM);
   }
   flag(x0 + 0.52, high + 67, 0xcf4a44, CREAM);
-  prism(g, x1 - 0.75, y0 + 0.5, x1 - 0.45, y0 + 0.8, high + 4, 24, 0x9c5a44, 0x7a4636);
+  outOf('brick', () => { prism(g, x1 - 0.75, y0 + 0.5, x1 - 0.45, y0 + 0.8, high + 4, 24, 0x9c5a44, 0x7a4636); });
 };
 
 // The old cannery: brick, arched windows and a roof of teeth, each with its glass to the morning.
@@ -163,7 +172,7 @@ const cannery: Build = (g, plan, high, seed) => {
   for (const f of [south, east]) {
     brickwork(f, 0, wall, brick, seed);
     footing(f, 5);
-    f.quad(f.from, f.to, wall - 4, wall, 0xcdb79a, 1, 0.018);
+    stringCourse(f, wall - 4, wall, 0xcdb79a);
   }
   for (const mid of [x0 + 0.72, x0 + 1.86, x1 - 1.86, x1 - 0.72]) archedWindow(south, mid, 0.36, 20, 42, seed);
   rollerDoor(south, (x0 + x1) / 2, 0.66, 44, 0x4f7f78, '79');
@@ -178,8 +187,8 @@ const cannery: Build = (g, plan, high, seed) => {
     const climb = slope(g, [b, y1 + 0.06, wall + 24], [b, y0 - 0.06, wall + 24], [a, y0 - 0.06, wall], [a, y1 + 0.06, wall], lit(SLATE, 0.1));
     slates(climb, lit(SLATE, 0.1), seed + i, 6);
     climb.quad(0, 0, 1, 0.05, lit(SLATE, 0.4));
-    south.poly([[a, wall], [b, wall], [b, wall + 24]], brick, 1, 0.012);
-    south.poly([[a + 0.5, wall + 1], [b - 0.1, wall + 1], [b - 0.1, wall + 18]], shade(brick, 0.16), 0.5, 0.014);
+    outOf('brick', () => { south.poly([[a, wall], [b, wall], [b, wall + 24]], brick, 1, 0.012); });
+    if (!south.real) south.poly([[a + 0.5, wall + 1], [b - 0.1, wall + 1], [b - 0.1, wall + 18]], shade(brick, 0.16), 0.5, 0.014);
     const glass = (v0: number, v1: number, z0: number, z1: number, color: number, alpha = 1): void => {
       fill(g, color, [P(b, v1, z0), P(b, v0, z0), P(b, v0, z1), P(b, v1, z1)], alpha);
     };
@@ -194,8 +203,8 @@ const cannery: Build = (g, plan, high, seed) => {
   south.words('HERON CANNERY', (x0 + x1) / 2, wall - 13, 7.4, mix(brick, CREAM, 0.84), 1.5);
   // The boiler chimney.
   const [cx, cy] = [x0 + 0.5, y0 + 0.5];
-  drum(g, cx, cy, wall / TALL, 0.26, 2.1, brick, shade(brick, 0.3), 0.19);
-  for (const z of [0.5, 1.2, 1.9]) drum(g, cx, cy, wall / TALL + z, 0.265 - z * 0.033, 0.06, 0xcdb79a, 0xcdb79a);
+  outOf('brick', () => { drum(g, cx, cy, wall / TALL, 0.26, 2.1, brick, shade(brick, 0.3), 0.19); });
+  outOf('stone', () => { for (const z of [0.5, 1.2, 1.9]) drum(g, cx, cy, wall / TALL + z, 0.265 - z * 0.033, 0.06, 0xcdb79a, 0xcdb79a); });
 };
 
 // The bond store: two great gables of brick to the street, hoists in both.
@@ -206,7 +215,7 @@ const bondStore: Build = (g, plan, high, seed) => {
   for (const f of [south, east]) {
     brickwork(f, 0, high, brick, seed);
     footing(f, 7, 0xa59c8e);
-    f.quad(f.from, f.to, 46, 49, 0xd8c4a4, 1, 0.018);
+    stringCourse(f, 46, 49, 0xd8c4a4);
   }
   const mid = (x0 + x1) / 2;
   const halves = [{ x0, y0, x1: mid, y1 }, { x0: mid, y0, x1, y1 }];
@@ -229,8 +238,8 @@ const bondStore: Build = (g, plan, high, seed) => {
     slates(west, lit(color, 0.14), seed, 10);
     slates(far, shade(color, 0.2), seed + 1, 10);
     for (const u of [0.24, 0.6]) rooflight(far, u, u + 0.12, 0.3, 0.6);
-    gable(south, half.x0, half.x1, high, rise - 3, brick);
-    for (let k = 1; k < 9; k++) {
+    gable(south, half.x0, half.x1, high, rise - 3, brick, 'brick');
+    for (let k = 1; k < 9 && !south.real; k++) {
       const inset = ((half.x1 - half.x0) / 2) * (k / 9);
       south.quad(half.x0 + inset, half.x1 - inset, high + k * 4.3 - 0.35, high + k * 4.3 + 0.35, shade(brick, 0.26), 0.55, 0.014);
     }
@@ -268,8 +277,8 @@ const netLoft: Build = (g, plan, high, seed) => {
   slates(far, shade(color, 0.2), seed + 1, 12);
   rooflight(far, 0.2, 0.3, 0.3, 0.56);
   rooflight(far, 0.62, 0.72, 0.3, 0.56);
-  gable(south, x0, x1, high, rise - 3, tar);
-  for (let z = high + 4.2; z < high + rise - 5; z += 4.2) {
+  gable(south, x0, x1, high, rise - 3, tar, 'boards');
+  for (let z = high + 4.2; z < high + rise - 5 && !south.real; z += 4.2) {
     const inset = ((x1 - x0) / 2) * ((z - high) / (rise - 3));
     south.quad(x0 + inset, x1 - inset, z - 0.9, z, shade(tar, 0.42), 0.9, 0.014);
     south.quad(x0 + inset, x1 - inset, z, z + 0.6, lit(tar, 0.22), 0.7, 0.014);
@@ -327,8 +336,10 @@ const iceWorks: Build = (g, plan, high, seed) => {
   prism(g, x0 + 0.12, y0 + 0.12, x1 - 0.12, y1 - 0.12, high + 2, 0.5, 0xa8b0b2, 0xa8b0b2);
   for (const [x, y] of [[x0 + 1, y0 + 0.9], [x0 + 2.3, y0 + 0.9], [x0 + 3.6, y0 + 0.9], [x0 + 1, y0 + 2], [x0 + 2.3, y0 + 2]] as const) condenser(g, x, y, high + 3);
   for (const y of [y0 + 1.45, y0 + 2.5]) rod(g, [x0 + 0.5, y, (high + 8) / TALL], [x1 - 1.6, y, (high + 8) / TALL], 2.2, 0xd2d8da);
-  drum(g, x1 - 0.95, y0 + 1.3, (high + 3) / TALL, 0.5, 0.8, 0xdfe5e6);
-  drum(g, x1 - 0.95, y0 + 1.3, (high + 3) / TALL + 0.8, 0.5, 0.12, 0xb9c2c5, 0xd2d8da, 0.2);
+  outOf('steel', () => {
+    drum(g, x1 - 0.95, y0 + 1.3, (high + 3) / TALL, 0.5, 0.8, 0xdfe5e6);
+    drum(g, x1 - 0.95, y0 + 1.3, (high + 3) / TALL + 0.8, 0.5, 0.12, 0xb9c2c5, 0xd2d8da, 0.2);
+  });
   ventilator(g, x0 + 0.7, y1 - 0.6, high + 3);
 };
 
@@ -350,13 +361,13 @@ const boatwright: Build = (g, plan, high, seed) => {
     const a = Math.PI - (i / steps) * Math.PI;
     return [mid + Math.cos(a) * (half + 0.08), wall + Math.sin(a) * rise];
   };
-  south.poly([...Array.from({ length: steps + 1 }, (_, i) => arc(i))], tin, 1, 0.008);
+  outOf('ribbed', () => { south.poly([...Array.from({ length: steps + 1 }, (_, i) => arc(i))], tin, 1, 0.008); });
   for (let i = 0; i < steps; i++) {
     const [a, b] = [arc(i), arc(i + 1)];
     const tilt = Math.PI - ((i + 0.5) / steps) * Math.PI;
     const color = toned(tin, [Math.cos(tilt) * 0.8, 0, Math.sin(tilt)]);
     const strip = slope(g, [a[0], y1 + 0.1, a[1]], [a[0], y0 - 0.1, a[1]], [b[0], y0 - 0.1, b[1]], [b[0], y1 + 0.1, b[1]], color);
-    for (let k = 1; k < 20; k++) strip.quad(k / 20 - 0.006, 0, k / 20 + 0.006, 1, shade(color, 0.2), 0.8);
+    if (!covered(strip, 'seams', color)) for (let k = 1; k < 20; k++) strip.quad(k / 20 - 0.006, 0, k / 20 + 0.006, 1, shade(color, 0.2), 0.8);
     if (i === 7 || i === 8) for (const k of [0.16, 0.44, 0.72]) strip.quad(k, 0.06, k + 0.12, 0.94, 0xd9e4de, 0.8);
   }
   // Inside: warm light, the planked hull, a stage and the flare of somebody welding.
@@ -432,9 +443,9 @@ const ropeworks: Build = (g, plan, high, seed) => {
   for (const f of [south, east]) {
     brickwork(f, 0, wall, brick, seed);
     footing(f, 5);
-    f.quad(f.from, f.to, wall - 3.4, wall, 0xcdb79a, 1, 0.018);
+    stringCourse(f, wall - 3.4, wall, 0xcdb79a);
   }
-  for (let u = x0 + 0.06; u < x1 - 0.1; u += 1.14) south.jut(u, u + 0.12, 5, wall - 3.4, 0.07, shade(brick, 0.06), 0xcdb79a);
+  outOf('brick', () => { for (let u = x0 + 0.06; u < x1 - 0.1; u += 1.14) south.jut(u, u + 0.12, 5, wall - 3.4, 0.07, shade(brick, 0.06), 0xcdb79a); });
   for (const i of [0, 1, 4, 5]) casement(south, x0 + 0.34 + i * 1.14, x0 + 1.02 + i * 1.14, 18, 44, seed + i);
   rollerDoor(south, x0 + 3.5, 0.86, 44, 0x6d5a78, '14');
   const mid = east.to / 2;
@@ -450,10 +461,10 @@ const ropeworks: Build = (g, plan, high, seed) => {
     const color = toned(roof, [0, Math.cos(tilt), Math.sin(tilt)]);
     const [ya, yb] = [y1 - a[0], y1 - b[0]];
     const strip = slope(g, [x0 - 0.12, yb, b[1]], [x1 + 0.12, yb, b[1]], [x1 + 0.12, ya, a[1]], [x0 - 0.12, ya, a[1]], color);
-    for (let k = 1; k < 36; k++) strip.quad(k / 36 - 0.0025, 0, k / 36 + 0.0025, 1, shade(color, 0.24), 0.8);
+    if (!covered(strip, 'seams', color)) for (let k = 1; k < 36; k++) strip.quad(k / 36 - 0.0025, 0, k / 36 + 0.0025, 1, shade(color, 0.24), 0.8);
     if (i === 3 || i === 4) for (const k of [0.1, 0.34, 0.58, 0.82]) strip.quad(k, 0.06, k + 0.09, 0.94, 0xd9e4de, 0.8);
   }
-  east.poly(Array.from({ length: steps + 1 }, (_, i) => arc(i)), mix(brick, 0xcdb79a, 0.14), 1, 0.13);
+  outOf('brick', () => { east.poly(Array.from({ length: steps + 1 }, (_, i) => arc(i)), mix(brick, 0xcdb79a, 0.14), 1, 0.13); });
   // The window: spokes and rings of glass, half a wheel.
   const wheel = (k: number, i: number): readonly [number, number] => {
     const a = (i / 10) * Math.PI;
@@ -477,7 +488,7 @@ const oldStore: Build = (g, plan, high, seed) => {
   for (const f of [south, east]) {
     brickwork(f, 0, high, brick, seed);
     footing(f, 5);
-    f.quad(f.from, f.to, high - 5, high - 1.6, 0xb7a488, 1, 0.018);
+    stringCourse(f, high - 5, high - 1.6, 0xb7a488);
   }
   const mid = (x0 + x1) / 2;
   south.words('LINDQVIST', mid, high - 20, 12, mix(brick, CREAM, 0.36), 2.2);
@@ -486,7 +497,7 @@ const oldStore: Build = (g, plan, high, seed) => {
   for (const [color, width, dx, dz] of [[0x2a2430, 5.4, 0.03, -1.4], [0x46c0b4, 4.4, 0, 0], [0xf6f0dc, 1, -0.01, 0.8]] as const) south.words('HODL', mid + dx, 14 + dz, 17, color, width);
   for (const dx of [-1.42, 1.42]) {
     south.poly(archway(mid + dx, 0.28, 18, 36, 8), 0x2d2a2e, 1, 0.02);
-    for (const z of [20, 27, 34]) south.poly([[mid + dx - 0.32, z], [mid + dx + 0.32, z + 2], [mid + dx + 0.32, z + 6], [mid + dx - 0.32, z + 4]], 0xa98254, 1, 0.026);
+    for (const z of [20, 27, 34]) outOf('wood', () => { south.poly([[mid + dx - 0.32, z], [mid + dx + 0.32, z + 2], [mid + dx + 0.32, z + 6], [mid + dx - 0.32, z + 4]], 0xa98254, 1, 0.026); });
   }
   // Round the side: the studio door faces the road, a camera over it and the light that says keep out.
   const door = east.to / 2 + 0.05;
@@ -504,7 +515,7 @@ const oldStore: Build = (g, plan, high, seed) => {
   east.words('B', 0.71, 29.4, 7.4, 0xb9701c, 1.6);
   east.words('B', 3.16, 29.4, 7.4, 0x8a2a58, 1.6);
   const roof = 0x6d6058;
-  prism(g, x0, y0, x1, y1, high, 6, 0x9c8a74, roof);
+  outOf('brick', () => { prism(g, x0, y0, x1, y1, high, 6, 0x9c8a74, roof); });
   prism(g, x0 + 0.12, y0 + 0.12, x1 - 0.12, y1 - 0.12, high + 3, 0.5, roof, shade(roof, 0.14));
   for (const [x, y, w, d, c] of [[x0 + 0.5, y0 + 0.5, 1, 0.8, 0x7c8a66], [x0 + 1.9, y0 + 1.8, 1.3, 0.9, 0x5d524c], [x0 + 0.7, y0 + 2.4, 0.8, 0.7, 0x86785f]] as const) fill(g, c, [P(x, y, high + 3.6), P(x + w, y, high + 3.6), P(x + w, y + d, high + 3.6), P(x, y + d, high + 3.6)], 0.6);
   // A dish and a mast, for the livestream.
@@ -523,14 +534,15 @@ const oldStore: Build = (g, plan, high, seed) => {
 
 const BUILDS: Readonly<Record<number, Build>> = { 1: transitShed, 2: harbourOffice, 4: cannery, 5: bondStore, 6: netLoft, 7: iceWorks, 8: boatwright, 9: depot, 10: ropeworks, 11: oldStore };
 // What each is made of under its paint, and how far its walls stop short of its full height, in art pixels.
-const CORES: Readonly<Record<number, readonly [color: number, short: number]>> = {
-  1: [0x6b8a98, 0], 2: [0xf0e9db, 0], 4: [0xa05a44, 22], 5: [0xb06a4b, 0], 6: [0x3b3a41, 0], 7: [0xe9edec, 0], 8: [0x5f7f68, 24], 9: [0xc9cdcb, 0], 10: [0x9a6a50, 26], 11: [0x8f5f4e, 0],
+const CORES: Readonly<Record<number, readonly [color: number, short: number, made: Material]>> = {
+  1: [0x6b8a98, 0, 'ribbed'], 2: [0xf0e9db, 0, 'brick'], 4: [0xa05a44, 22, 'brick'], 5: [0xb06a4b, 0, 'brick'], 6: [0x3b3a41, 0, 'boards'], 7: [0xe9edec, 0, 'steel'],
+  8: [0x5f7f68, 24, 'ribbed'], 9: [0xc9cdcb, 0, 'ribbed'], 10: [0x9a6a50, 26, 'brick'], 11: [0x8f5f4e, 0, 'brick'],
 };
 
 /** Draws one of the docks' warehouses by its number. */
 export function drawDockWarehouse(g: G, b: CityBuilding, plan: Plan): void {
-  const [color, short] = CORES[b.seed] ?? [0xc9cdcb, 0];
+  const [color, short, made] = CORES[b.seed] ?? [0xc9cdcb, 0, 'ribbed'];
   // In 3D its walls are painted on something solid, so no light shows through where two of them meet.
-  solidOf(g)?.box(plan.x0, plan.y0, plan.x1, plan.y1, 0, b.height - short, color, shade(color, 0.3));
+  outOf(made, () => { solidOf(g)?.box(plan.x0, plan.y0, plan.x1, plan.y1, 0, b.height - short, color, shade(color, 0.3)); });
   (BUILDS[b.seed] ?? depot)(g, plan, b.height, b.seed);
 }

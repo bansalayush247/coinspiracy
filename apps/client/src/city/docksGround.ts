@@ -269,7 +269,10 @@ export function drawDockMarkings(g: G, cx: number, cy: number, size = CHUNK): bo
 }
 
 /** What is painted on or thrown over one chunk of the docks' ground: bays, words, the crane's rails, shadows and puddles; false if nothing is. */
-export function drawDockPaint(g: G, cx: number, cy: number): boolean {
+export const drawDockPaint = (g: G, cx: number, cy: number): boolean => paintDocks(g, cx, cy, true);
+
+/** The same, with its buildings' shadows only if `thrown` is true. */
+export function paintDocks(g: G, cx: number, cy: number, thrown: boolean): boolean {
   let any = false;
   for (const [i, { box }] of CONTAINER_STACKS.entries()) {
     if (!inChunk(box.c0, box.r0, cx, cy)) continue;
@@ -286,7 +289,7 @@ export function drawDockPaint(g: G, cx: number, cy: number): boolean {
     any = true;
   }
   for (const b of CITY_BUILDINGS) {
-    if (b.district !== 'docks' || b.kind === 'lighthouse' || !inChunk(b.box.c1, b.box.r1, cx, cy)) continue;
+    if (!thrown || b.district !== 'docks' || b.kind === 'lighthouse' || !inChunk(b.box.c1, b.box.r1, cx, cy)) continue;
     buildingShadow(g, b);
     any = true;
   }

@@ -41,6 +41,15 @@ export interface Backdrop {
 /** The coin's picture, made once by the city's art. */
 export const COIN_TEXTURE = 'city-coin';
 
+/** A picture that stands somewhere in the world already: its texture, and where it lies in the world's pixels. */
+export interface Cutout {
+  readonly key: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
 type Node = Phaser.GameObjects.Graphics | Phaser.GameObjects.Image | Phaser.GameObjects.Container;
 
 /** Something on the stage that is carried, put down or thrown. */
@@ -118,6 +127,22 @@ export class Stage {
   /** Something already drawn off-centre, carried as one prop that turns about its own middle. */
   wrap(g: Phaser.GameObjects.Graphics, above = false): Prop<Phaser.GameObjects.Container> {
     return this.#keep(new Prop(new Phaser.GameObjects.Container(this.scene, 0, 0, [g])), above);
+  }
+
+  /**
+   * Something that stood in the room before the deed began, held by the point `at` it stands on and seen from the first
+   * moment, so that it neither comes from nowhere nor changes its look. Without its picture it is drawn, `size` times as large.
+   */
+  lifted(picture: Cutout | null, at: Spot3, depth: number, draw: (g: Ink) => void, size: number): Prop<Phaser.GameObjects.Container> {
+    let shown: Phaser.GameObjects.Image | Phaser.GameObjects.Graphics;
+    if (picture === null) {
+      shown = new Phaser.GameObjects.Graphics(this.scene).setScale(size);
+      draw(shown);
+    } else {
+      const foot = worldToScreen(at.x, at.y);
+      shown = new Phaser.GameObjects.Image(this.scene, picture.x - foot.x, picture.y - (foot.y - at.z * S), picture.key).setOrigin(0).setDisplaySize(picture.w, picture.h);
+    }
+    return this.#keep(new Prop(new Phaser.GameObjects.Container(this.scene, 0, 0, [shown])), false).put(at, depth).show(true);
   }
 
   /** A soft light that adds to what is under it. */

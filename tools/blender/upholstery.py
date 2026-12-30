@@ -13,7 +13,9 @@ WALL_HIGH = {"exchange": 136, "mintHall": 136, "cityHall": 140, "chapel": 148, "
 FADE_TOP = 232 / TALL
 SOFT = {"bed", "sofa", "cushion", "hospitalBed", "rack", "rug", "rangoli"}
 # Finishes for modelled things, whose edges are round already.
-MODELLED = {"fabric", "linen", "quilt", "shade", "leaf"}
+MODELLED = {"fabric", "linen", "quilt", "shade", "leaf", "plastic", "hide", "polished", "mesh", "lens", "striped", "regimental", "tweed", "wool", "knit", "drape", "burnished", "neon", "display", "play", "blaze"}
+# Of those, the ones that give light, in the full colour they are asked for.
+LAMPS = {"neon", "display", "play", "blaze"}
 SCREENS = {"tv", "cabinet"}
 SKY = {0x8FB4D6, 0xC8D4DE, 0xFFD3A0, 0x8A7A9A}
 LIT = {0xFFD890, 0xFFC860, 0xFF4FA8, 0x3FF0E0, 0xFFD83A, 0x8A6AFF, 0x6AFF7A}
@@ -86,7 +88,7 @@ class Look:
         if color is not None:
             # A single thing with no painted corners of its own.
             plain = m.nodes.new("ShaderNodeRGB")
-            plain.outputs[0].default_value = kit.natural(color)
+            plain.outputs[0].default_value = (kit.linear if key[0] in LAMPS else kit.natural)(color)
             m.paint = plain.outputs[0]
         getattr(self, kind)(m, key)
         if kind not in MODELLED:
@@ -184,6 +186,110 @@ class Look:
         m.links.new(thin.outputs[0], both.inputs[2])
         m.links.new(both.outputs[0], m.nodes["Material Output"].inputs["Surface"])
 
+    # ---------- Finishes for small modelled things, laid by the thing's own shape ----------
+
+    def plastic(self, m, key):
+        m.shader.inputs["Coat Weight"].default_value = 0.35
+        m.shader.inputs["Coat Roughness"].default_value = 0.15
+        m.finish(m.vary(m.paint, m.noise(9, 3), 0.05), 0.38, m.noise(240, 2), 0.0004, 0.2)
+
+    def hide(self, m, key):
+        """Leather: creased, and paler where hands have rubbed it."""
+        crease = m.noise(55, 6)
+        m.shader.inputs["Coat Weight"].default_value = 0.25
+        m.shader.inputs["Coat Roughness"].default_value = 0.35
+        m.finish(m.vary(m.paint, m.noise(14, 5), 0.24), 0.46, crease, 0.0025, 0.5)
+
+    def polished(self, m, key):
+        m.shader.inputs["Metallic"].default_value = 1.0
+        m.finish(m.vary(m.paint, m.noise(18, 4), 0.08), 0.2, m.noise(120, 2), 0.0003, 0.2)
+
+    def burnished(self, m, key):
+        """Metal rubbed with a cloth for years: it takes the light of the whole room, where a mirror would show only its dark side."""
+        m.shader.inputs["Metallic"].default_value = 0.72
+        m.shader.inputs["Coat Weight"].default_value = 0.3
+        m.shader.inputs["Coat Roughness"].default_value = 0.12
+        m.finish(m.vary(m.paint, m.noise(11, 5), 0.14), 0.4, m.noise(90, 3), 0.0005, 0.25)
+
+    def mesh(self, m, key):
+        """A microphone's woven wire."""
+        x, y, z = m.axes()
+        weave = m.sums("MULTIPLY", m.sums("SINE", m.sums("MULTIPLY", m.sums("ADD", x, y), 620)), m.sums("SINE", m.sums("MULTIPLY", z, 620)))
+        m.shader.inputs["Metallic"].default_value = 1.0
+        m.finish(m.mix(m.paint, (0.08, 0.08, 0.1, 1), m.sums("LESS_THAN", weave, -0.15), "MIX"), 0.3, weave, 0.002, 0.6)
+
+    def lens(self, m, key):
+        m.shader.inputs["Coat Weight"].default_value = 1.0
+        m.shader.inputs["Coat Roughness"].default_value = 0.01
+        m.finish(m.paint, 0.04)
+
+    def bands(self, m, along, size, share):
+        """1 inside a stripe, `share` of every `size` wide."""
+        return m.sums("LESS_THAN", m.saw(along, size), share)
+
+    def striped(self, m, key):
+        """Shirting, with a thin pale stripe down it."""
+        x, _, _ = m.axes()
+        pale = m.mix(m.paint, (0.86, 0.84, 0.8, 1), 0.85)
+        self.woven(m, m.mix(m.paint, pale, self.bands(m, x, 0.026, 0.42)), m.noise(260, 2))
+
+    def regimental(self, m, key):
+        """Tie silk, with slanting stripes."""
+        x, y, z = m.axes()
+        slant = m.sums("ADD", x, m.sums("ADD", m.sums("MULTIPLY", y, 0.8), m.sums("MULTIPLY", z, 0.8)))
+        color = m.mix(m.paint, (0.78, 0.66, 0.4, 1), self.bands(m, slant, 0.036, 0.22))
+        m.shader.inputs["Sheen Weight"].default_value = 0.2
+        m.finish(color, 0.42, m.sums("SINE", m.sums("MULTIPLY", slant, 900)), 0.0004, 0.3)
+
+    def tweed(self, m, key):
+        """Checked wool: dark bands crossing, with a thin pale line between them."""
+        x, y, _ = m.axes()
+        dark = m.sums("MULTIPLY", m.sums("ADD", self.bands(m, x, 0.062, 0.4), self.bands(m, y, 0.062, 0.4)), 0.42)
+        color = m.mix(m.paint, (0.03, 0.03, 0.05, 1), dark)
+        lines = m.sums("MAXIMUM", self.bands(m, m.sums("ADD", x, 0.021), 0.062, 0.09), self.bands(m, m.sums("ADD", y, 0.021), 0.062, 0.09))
+        self.woven(m, m.mix(color, (0.8, 0.74, 0.6, 1), m.sums("MULTIPLY", lines, 0.7)), m.noise(200, 3))
+
+    def wool(self, m, key):
+        """Cap cloth: flecked, with a faint herringbone and hardly a check."""
+        x, y, z = m.axes()
+        bone = m.sums("SINE", m.sums("ADD", m.sums("MULTIPLY", m.sums("ADD", y, z), 420), m.sums("MULTIPLY", m.sums("SINE", m.sums("MULTIPLY", x, 160)), 2.0)))
+        color = m.vary(m.vary(m.paint, bone, 0.1), m.noise(170, 2), 0.35)
+        line = m.sums("MAXIMUM", self.bands(m, x, 0.07, 0.08), self.bands(m, y, 0.07, 0.08))
+        self.woven(m, m.mix(color, (0.55, 0.25, 0.14, 1), m.sums("MULTIPLY", line, 0.35)), m.noise(200, 3))
+
+    def knit(self, m, key):
+        x, y, _ = m.axes()
+        rib = m.sums("ABSOLUTE", m.sums("SINE", m.sums("MULTIPLY", x, 230)))
+        stitch = m.sums("ABSOLUTE", m.sums("SINE", m.sums("ADD", m.sums("MULTIPLY", y, 190), m.sums("MULTIPLY", rib, 1.2))))
+        height = m.sums("ADD", rib, m.sums("MULTIPLY", stitch, 0.6))
+        m.shader.inputs["Sheen Weight"].default_value = 0.5
+        m.finish(m.vary(m.paint, height, 0.2), 0.98, height, 0.006, 0.7)
+
+    def drape(self, m, key):
+        """Curtain cloth: a soft weave that lets a little of the window through."""
+        color = m.vary(m.paint, m.noise(6, 4), 0.08)
+        self.woven(m, color, m.noise(240, 2))
+        thin = m.nodes.new("ShaderNodeBsdfTranslucent")
+        m.links.new(color, thin.inputs["Color"])
+        both = m.nodes.new("ShaderNodeMixShader")
+        both.inputs[0].default_value = 0.22
+        m.links.new(m.shader.outputs[0], both.inputs[1])
+        m.links.new(thin.outputs[0], both.inputs[2])
+        m.links.new(both.outputs[0], m.nodes["Material Output"].inputs["Surface"])
+
+    def neon(self, m, key):
+        """Lit gas in a glass tube: nearly white where the eye looks straight in, its own colour at the edges."""
+        facing = m.nodes.new("ShaderNodeLayerWeight")
+        facing.inputs["Blend"].default_value = 0.5
+        middle = m.sums("POWER", m.sums("SUBTRACT", 1.0, facing.outputs["Facing"]), 3.0)
+        deep = m.nodes.new("ShaderNodeHueSaturation")
+        deep.inputs["Saturation"].default_value = 1.5
+        m.links.new(m.paint, deep.inputs["Color"])
+        m.links.new(m.mix(deep.outputs[0], (1.0, 0.94, 0.96, 1), m.sums("MULTIPLY", middle, 0.55)), m.shader.inputs["Emission Color"])
+        m.links.new(m.sums("ADD", 1.3, m.sums("MULTIPLY", middle, 1.5)), m.shader.inputs["Emission Strength"])
+        m.shader.inputs["Coat Weight"].default_value = 1.0
+        m.finish(m.mix(m.paint, (0.1, 0.1, 0.1, 1), 1.0, "MULTIPLY"), 0.1)
+
     def steel(self, m, key):
         m.shader.inputs["Metallic"].default_value = 0.9
         m.finish(m.weathered(m.paint, 0.08, 0.5), 0.27, m.noise(60, 2, (1, 9, 1), m.uv), 0.001, 0.2)
@@ -214,6 +320,21 @@ class Look:
 
     def glow(self, m, key):
         self.shine(m, 1.6)
+
+    def display(self, m, key):
+        self.lit(m, 0.85)
+
+    def play(self, m, key):
+        self.lit(m, 1.3)
+
+    def blaze(self, m, key):
+        self.lit(m, 3.0)
+
+    def lit(self, m, strength):
+        """A picture lit from behind, too dull to mirror the letters that lie on it."""
+        self.shine(m, strength)
+        m.shader.inputs["Coat Weight"].default_value = 0.0
+        m.finish(m.mix(m.paint, (0.2, 0.2, 0.2, 1), 1.0, "MULTIPLY"), 0.7)
 
     def daylit(self, m, key):
         self.shine(m, 0.95)

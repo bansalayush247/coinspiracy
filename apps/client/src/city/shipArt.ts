@@ -785,15 +785,7 @@ function fishing(rand: () => number): Design {
       }
       d.over.push(() => {
         // A named boat wears her name forward, where an unnamed one hangs another tyre.
-        if (d.name !== '') {
-          const high = 2.7;
-          const long = (high * lettersAspect(d.name)) / 39;
-          const ahead = d.world(1, 0).x > 0;
-          letters(d.g, d.name, (a, b) => {
-            const u = ahead ? 0.56 - long + a * long : 0.56 - a * long;
-            return d.at(u, d.near * halfBeam(hull, (u + l) / hull.length) * 1.015, fd * 0.46 + hull.sheer * Math.max(0, 2 * ((u + l) / hull.length) - 1) ** 2 * 0.6 + b * high);
-          }, 0.55, 0xf6f1e4);
-        }
+        letterBow(d);
         for (const u of d.name === '' ? [-0.45, -0.1, 0.25] : [-0.6, -0.36]) {
           const p = d.at(u, d.near * halfBeam(hull, (u + l) / hull.length) * 1.01, fd * 0.55);
           d.g.fillStyle(SOOT, 1);
@@ -804,6 +796,24 @@ function fishing(rand: () => number): Design {
       });
     },
   };
+}
+
+function letterBow(d: Draft): void {
+  if (d.name === '') return;
+  const { h: hull, l } = d;
+  const high = 2.7;
+  const long = (high * lettersAspect(d.name)) / 39;
+  const ahead = d.world(1, 0).x > 0;
+  letters(d.g, d.name, (a, b) => {
+    const u = ahead ? 0.56 - long + a * long : 0.56 - a * long;
+    return d.at(u, d.near * halfBeam(hull, (u + l) / hull.length) * 1.015, hull.freeboard * 0.46 + hull.sheer * Math.max(0, 2 * ((u + l) / hull.length) - 1) ** 2 * 0.6 + b * high);
+  }, 0.55, 0xf6f1e4);
+}
+
+/** Letters a fishing boat's name on her bow and nothing else, to go over her picture; clears `g` first. */
+export function drawBoatName(g: G, heading: ShipHeading, name: string): void {
+  g.clear();
+  letterBow(new Draft(g, heading, fishing(rng(0)).hull, false, name));
 }
 
 const DESIGNS: Readonly<Record<ShipKind, (rand: () => number) => Design>> = { ferry, cargo, sailboat, fishing, cruise };

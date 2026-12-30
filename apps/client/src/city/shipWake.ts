@@ -1,69 +1,51 @@
-// The wake a moving ship leaves on the water, laid along the path it actually sailed: churning white wash behind
-// the stern that widens and fades, the two foam arms of the V that every boat under way spreads behind it, small
-// wavelets feathering off those arms, and bubbles that shimmer in the wash.
-import type Phaser from 'phaser';
-import { P } from '../beach/beachArt.js';
-import { ART_SCALE } from '../game/iso.js';
-import { WAKE, wakeLength, type WakePoint } from './wakePath.js';
+// The wake a moving ship leaves on the water, laid along the path it actually sailed: a churned wash behind the stern that
+// spreads, breaks up into threads and fades, over water still pale with air, and the soft waves of the V to either side.
+import type { Vec2 } from '@byzantine-council/shared';
+import { FOAM_STAGES } from '../game/foamPaint.js';
+import type { FoamPieces } from '../game/seaFoam.js';
+import { WAKE, wakeLength, wakeMarks } from './wakePath.js';
 
-// Same value for the same inputs, so bubbles hold still within a frame and shimmer between frames.
+// Tiles between patches and waves, sizes as shares of the ship's beam, and how strong each part is at its freshest.
+const WASH = { gap: 0.24, across: 1.05, spread: 0.9, wander: 0.2, alpha: 0.78, stage: 0.8 } as const;
+const HAZE = { gap: 0.34, across: 1.5, spread: 1.2, alpha: 0.7, tint: 0xa4dfe4 } as const;
+const ARMS = { gap: 0.36, long: 1.15, longer: 0.9, thick: 26, thicker: 16, alpha: 0.85, foamy: 0.45 } as const;
+// How far under the hull the wake begins, so no new patch is ever seen to appear.
+const UNDER = 0.4;
+// Small boats, and sailboats most of all, beat less air into the water: how strong the foam is for each tile of beam.
+const BY_BEAM = { least: 0.45, each: 0.95 } as const;
+
 const hash = (n: number): number => {
   const s = Math.sin(n * 12.9898) * 43758.5453;
   return s - Math.floor(s);
 };
+const pickOf = (id: number, salt: number): number => Math.floor(hash(id + salt) * 64);
 
-/** Draws one ship's wake into `g` (world coordinates) at time `t` seconds. */
-export function drawWake(g: Phaser.GameObjects.Graphics, points: readonly WakePoint[], beam: number, length: number, t: number): void {
+/** Lays one ship's wake; `path` starts at the ship's middle and runs back through where it has been. */
+export function layWake(pieces: FoamPieces, path: readonly Vec2[], beam: number, length: number): void {
   const total = wakeLength(length);
-  const S = ART_SCALE;
-  const at = (p: WakePoint, side: number): { x: number; y: number } => P(p.x - p.dy * side, p.y + p.dx * side);
-  const quad = (a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }, d: { x: number; y: number }, color: number, alpha: number): void => {
-    if (alpha <= 0.01) return;
-    g.fillStyle(color, alpha);
-    g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
-    g.fillTriangle(a.x, a.y, c.x, c.y, d.x, d.y);
-  };
-  const first = points[0];
-  if (first !== undefined) {
-    const c = P(first.x, first.y);
-    g.fillStyle(0xffffff, 0.45);
-    g.fillEllipse(c.x, c.y, beam * 70 * S, beam * 32 * S);
+  const power = Math.min(1, Math.max(BY_BEAM.least, beam * BY_BEAM.each));
+  for (const m of wakeMarks(path, length, HAZE.gap, UNDER)) {
+    const k = Math.max(0, m.behind / total);
+    pieces.patch('smoke', pickOf(m.id, 0.31), m, beam * (HAZE.across + HAZE.spread * k), HAZE.alpha * power * (1 - k) ** 1.3, 0, HAZE.tint);
   }
-  const shimmer = Math.floor(t * 6);
-  for (let i = 0; i < points.length - 1; i++) {
-    const p = points[i];
-    const q = points[i + 1];
-    if (p === undefined || q === undefined) continue;
-    const k = p.behind / total;
-    const fade = 1 - k;
-    // The propeller wash: pale churned water, with whiter foam down its middle.
-    const wp = beam * 0.32 * (1 + 1.6 * k);
-    const wq = beam * 0.32 * (1 + 1.6 * (q.behind / total));
-    quad(at(p, -wp), at(q, -wq), at(q, wq), at(p, wp), 0xcdeeee, 0.46 * fade ** 1.4);
-    quad(at(p, -wp * 0.45), at(q, -wq * 0.45), at(q, wq * 0.45), at(p, wp * 0.45), 0xffffff, 0.3 * fade ** 2.2);
-    // The two arms of the V, with ripples running along them.
+  for (const m of wakeMarks(path, length, ARMS.gap, 0)) {
+    const k = m.behind / total;
+    const out = beam * 0.45 + m.behind * WAKE.spread;
+    // The waves rise out of the hull's side and sink again at the far end.
+    const alpha = ARMS.alpha * Math.min(1, k * 6) * (1 - k) ** 0.8;
     for (const side of [-1, 1]) {
-      const op = beam * 0.45 + p.behind * WAKE.spread;
-      const oq = beam * 0.45 + q.behind * WAKE.spread;
-      const thick = 0.05 + k * 0.035;
-      const ripple = 0.55 + 0.45 * Math.sin(p.behind * 7 - t * 2.4 + side);
-      quad(at(p, side * op), at(q, side * oq), at(q, side * (oq + thick)), at(p, side * (op + thick)), 0xf4fbfb, 0.55 * fade ** 1.3 * ripple);
-      if (i % 4 === 0) {
-        const a = at(p, side * op);
-        const b = P(p.x - p.dy * side * (op - 0.13) + p.dx * 0.09, p.y + p.dx * side * (op - 0.13) + p.dy * 0.09);
-        g.lineStyle(1.2 * S, 0xf4fbfb, 0.35 * fade * ripple);
-        g.lineBetween(a.x, a.y, b.x, b.y);
-      }
+      const at = { x: m.x - m.dy * side * out, y: m.y + m.dx * side * out };
+      const slant = side * WAKE.spread * (1 + 0.5 * hash(m.id * 1.7 + side));
+      const lie = { x: m.dx - m.dy * slant, y: m.dy + m.dx * slant };
+      const size = beam ** 0.5;
+      pieces.wave(k < ARMS.foamy ? 'crest' : 'ripple', pickOf(m.id, side), at, lie, (ARMS.long + ARMS.longer * k) * size, (ARMS.thick + ARMS.thicker * k) * size, alpha);
     }
-    // Bubbles in the wash.
-    if (i % 2 === 0) {
-      for (let j = 0; j < 2; j++) {
-        const h1 = hash(i * 7.1 + j * 3.3 + shimmer * 1.7);
-        const h2 = hash(i * 3.7 + j * 5.9 + shimmer * 2.3);
-        const b = at(p, (h1 - 0.5) * 2 * wp);
-        g.fillStyle(0xffffff, 0.5 * fade ** 1.5);
-        g.fillCircle(b.x, b.y, (0.8 + h2 * 1.4) * S);
-      }
-    }
+  }
+  for (const m of wakeMarks(path, length, WASH.gap, UNDER)) {
+    const k = Math.max(0, m.behind / total);
+    const aside = (hash(m.id * 3.1) - 0.5) * 2 * WASH.wander * beam * (0.6 + k);
+    const at = { x: m.x - m.dy * aside, y: m.y + m.dx * aside };
+    const size = beam * (WASH.across + WASH.spread * k) * (0.85 + 0.3 * hash(m.id * 5.3));
+    pieces.patch('wash', pickOf(m.id, 0.77), at, size, WASH.alpha * power * (1 - k) ** 1.3, WASH.stage + k * (FOAM_STAGES - WASH.stage));
   }
 }

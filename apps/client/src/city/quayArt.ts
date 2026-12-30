@@ -7,6 +7,7 @@ import { rng } from '../game/groundPaint.js';
 import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
+import { outOf } from '../game/solid.js';
 import { coastWater } from './cityCoast.js';
 import { layBoards, pave } from './deckArt.js';
 import { ROUND, TALL, at, drum, fill, groundShadow, mound, rod, slab, tyre, type G, type V3 } from './scrapShapes.js';
@@ -180,7 +181,7 @@ function bullRail(g: G, c: number, r: number, dc: number, dr: number): void {
   const k = 0.13;
   const [x0, x1] = dc > 0 ? [c + 1 - k, c + 1] : dc < 0 ? [c, c + k] : [c + 0.03, c + 0.97];
   const [y0, y1] = dr > 0 ? [r + 1 - k, r + 1] : dr < 0 ? [r, r + k] : [r + 0.03, r + 0.97];
-  prism(g, x0, y0, x1, y1, 0, 4, 0x8a5f40, 0xb88a60);
+  outOf('wood', () => { prism(g, x0, y0, x1, y1, 0, 4, 0x8a5f40, 0xb88a60); });
 }
 
 /**
@@ -194,7 +195,7 @@ export function drawQuayKit(g: G, c: number, r: number): void {
     if (!wet(c + dc, r + dr) || !jetty) continue;
     bullRail(g, c, r, dc, dr);
     const [px, py] = [c + 0.5 + dc * 0.47, r + 0.5 + dr * 0.47];
-    prism(g, px - 0.07, py - 0.07, px + 0.07, py + 0.07, -QUAY_DROP - 2, QUAY_DROP + 2, PILE, 0x8f6749);
+    outOf('planks', () => { prism(g, px - 0.07, py - 0.07, px + 0.07, py + 0.07, -QUAY_DROP - 2, QUAY_DROP + 2, PILE, 0x8f6749); });
   }
   if (!wet(c, r + 1)) return;
   if ((c * 5 + r) % 7 === 2) ladder(g, c + 0.5, r + 1);
@@ -214,15 +215,17 @@ export interface Fixture {
 // A cast-iron bollard, with a bight of rope round it when a boat is tied up.
 function drawBollard(g: G, x: number, y: number, tied = false): void {
   groundShadow(g, x + 0.03, y, 0.17, 0.15, 0.26);
-  drum(g, x, y, 0, 0.14, 0.05, 0x55535c, 0x66646d);
-  drum(g, x, y, 0.05, 0.09, 0.17, IRON);
+  outOf('steel', () => {
+    drum(g, x, y, 0, 0.14, 0.05, 0x55535c, 0x66646d);
+    drum(g, x, y, 0.05, 0.09, 0.17, IRON);
+  });
   if (tied) for (const z of [0.1, 0.14, 0.18]) drum(g, x, y, z, 0.115, 0.03, 0xc9ab76, 0xd8bd8a);
-  drum(g, x, y, 0.22, 0.135, 0.06, 0x4a4952, 0x77757f);
+  outOf('steel', () => { drum(g, x, y, 0.22, 0.135, 0.06, 0x4a4952, 0x77757f); });
 }
 
 // A pile standing up through the edge of a jetty, capped white so it shows at night.
 function pileHead(g: G, x: number, y: number, rope: boolean): void {
-  drum(g, x, y, 0, 0.085, 0.4, PILE);
+  outOf('planks', () => { drum(g, x, y, 0, 0.085, 0.4, PILE); });
   drum(g, x, y, 0.4, 0.092, 0.05, 0xe9e4d8, 0xf4f0e6);
   if (rope) for (const z of [0.16, 0.2, 0.24]) drum(g, x, y, z, 0.1, 0.034, 0xc9ab76, 0xd8bd8a);
 }
@@ -261,11 +264,13 @@ function drawLifebuoy(g: G, x: number, y: number): void {
 // The light on the end of a mole: a squat round tower, green to one side of the channel and red to the other.
 function drawMoleLight(g: G, x: number, y: number, color: number): void {
   groundShadow(g, x + 0.08, y, 0.4, 0.34, 0.26);
-  drum(g, x, y, 0, 0.32, 0.12, 0x9a948a, 0xb5afa4);
-  drum(g, x, y, 0.12, 0.23, 0.5, 0xf1ede3);
-  drum(g, x, y, 0.62, 0.23, 0.3, color);
-  drum(g, x, y, 0.92, 0.23, 0.34, 0xf1ede3);
-  drum(g, x, y, 1.26, 0.31, 0.05, 0x4a4f57, 0x5d636c);
+  outOf('concrete', () => { drum(g, x, y, 0, 0.32, 0.12, 0x9a948a, 0xb5afa4); });
+  outOf('steel', () => {
+    drum(g, x, y, 0.12, 0.23, 0.5, 0xf1ede3);
+    drum(g, x, y, 0.62, 0.23, 0.3, color);
+    drum(g, x, y, 0.92, 0.23, 0.34, 0xf1ede3);
+    drum(g, x, y, 1.26, 0.31, 0.05, 0x4a4f57, 0x5d636c);
+  });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     rod(g, [x + Math.cos(a) * 0.29, y + Math.sin(a) * 0.29, 1.31], [x + Math.cos(a) * 0.29, y + Math.sin(a) * 0.29, 1.5], 0.9, 0x3b4149);
@@ -327,8 +332,11 @@ export function harbourLamps(): readonly HarbourLamp[] {
 /** Where the bollards stand along the terminal's apron; the ship lies on the first and the last. */
 export const QUAY_BOLLARDS = [11.6, 13.9, 16.2, 18.4, 20.7] as const;
 
-/** The upright things along the quays, moles and jetties: bollards, pile heads, lamps, lifebuoys and the two mole lights. */
-export function quayFixtures(): readonly Fixture[] {
+/**
+ * The upright things along the quays, moles and jetties: bollards, pile heads, lifebuoys, the two mole lights and, unless
+ * `lamps` is false, the jetties' lamps.
+ */
+export function quayFixtures(lamps = true): readonly Fixture[] {
   const out: Fixture[] = [];
   const bollard = (x: number, y: number, tied = false): void => {
     out.push({ x, y, wide: 0.3, high: 0.4, draw: (g) => { drawBollard(g, x, y, tied); } });
@@ -342,7 +350,7 @@ export function quayFixtures(): readonly Fixture[] {
   for (const lamp of harbourLamps()) {
     const [x, y] = lamp.base;
     if (lamp.kind === 'mole') out.push({ x, y, wide: 0.7, high: 1.8, draw: (g) => { drawMoleLight(g, x, y, lamp.color); } });
-    else out.push({ x, y, wide: 0.9, high: 2.4, draw: (g) => { drawQuayLamp(g, x, y); } });
+    else if (lamps) out.push({ x, y, wide: 0.9, high: 2.4, draw: (g) => { drawQuayLamp(g, x, y); } });
   }
   for (const [i, { c0, r0, c1, r1 }] of JETTIES.entries()) {
     for (let x = c0 + 0.08; x < c1 + 1; x += 2.98) {
@@ -397,8 +405,10 @@ export function drawBreakwaterRocks(g: G, cx: number, cy: number, size = CHUNK):
     const rand = rng(seed);
     const stone = [0x8f8b8e, 0xa39b90, 0x7d808b, 0xaaa195][seed % 4] ?? 0x8f8b8e;
     // The wet foot of the rock, then the dry stone.
-    drum(g, x, y, 0, wide * 0.98, wide * 0.12, mix(0x3b4a42, stone, 0.22), mix(0x3b4a42, stone, 0.22));
-    mound(g, x, y, wide, wide * (0.6 + rand() * 0.5), stone, rand, 5 + (seed % 2), wide * 0.08, 'boulder');
+    outOf('stone', () => {
+      drum(g, x, y, 0, wide * 0.98, wide * 0.12, mix(0x3b4a42, stone, 0.22), mix(0x3b4a42, stone, 0.22));
+      mound(g, x, y, wide, wide * (0.6 + rand() * 0.5), stone, rand, 5 + (seed % 2), wide * 0.08, 'boulder');
+    });
   }
   return rocks.length > 0;
 }

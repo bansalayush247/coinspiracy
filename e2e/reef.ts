@@ -16,6 +16,10 @@ const GAME_PORT = ARENA.id === 'peaks' ? 3952 : 3950;
 const WEB_PORT = ARENA.id === 'peaks' ? 3953 : 3951;
 const WEB = `http://127.0.0.1:${String(WEB_PORT)}`;
 const OUT = `dist-${ARENA.id}`;
+// Longer than the walk to the gateway takes.
+const CROSSING_MS = 15_000;
+// Bots cut the network by chance, one try in three, so it can take them a while.
+const CUT_WITHIN_MS = 150_000;
 const SHOT = (name: string): string => `${SHOTS}${ARENA.id}-${name}`;
 
 // Every guest arrives with twelve Academy stars, which opens Lightning Reef.
@@ -38,8 +42,8 @@ async function main(): Promise<void> {
     gracefullyShutdown: false,
     maxSeatsPerIp: 16,
     bots: {},
-    // On the Peaks, sabotage is ready at once, so a Byzantine bot soon cuts the network and the bridges fall.
-    ...(ARENA.id === 'peaks' ? { sabotageTiming: { ...SABOTAGE_TIMING, openingMs: 0, partitionCooldownMs: 0 } } : {}),
+    // On the Peaks, sabotage is ready soon after the guest has crossed, so a Byzantine bot cuts the network and the bridges fall.
+    ...(ARENA.id === 'peaks' ? { sabotageTiming: { ...SABOTAGE_TIMING, openingMs: CROSSING_MS, partitionCooldownMs: 0 } } : {}),
     profiles: { store: new ReefStore(), keys: { current: randomBytes(32), previous: null, secure: false } },
   });
   let rig: Rig | undefined;
@@ -110,7 +114,7 @@ async function main(): Promise<void> {
       // Wait for a Byzantine bot to cut the network (or this guest, if they were dealt Byzantine).
       const cut = page.locator('#cut');
       if (await cut.isVisible()) await cut.click();
-      await page.locator('#partition-banner').waitFor({ state: 'visible', timeout: 60_000 });
+      await page.locator('#partition-banner').waitFor({ state: 'visible', timeout: CUT_WITHIN_MS });
       // Zoom out so the broken bridge between Summit Square and the Gateway Ridge is in view.
       await page.mouse.move(640, 400);
       for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 300);

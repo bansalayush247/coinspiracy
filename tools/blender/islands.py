@@ -31,8 +31,8 @@ SAMPLES = 96
 DRAFT_SAMPLES = 20
 # The ground is soft enough to be kept at less than the size it is shown at.
 GROUND_SCALE = 0.75
-GROUND_QUALITY = 80
-PROPS_QUALITY = 82
+GROUND_QUALITY = 76
+PROPS_QUALITY = 72
 SHEET_WIDE = 2048
 GAP = 4
 # How far apart the sheet's pictures stand along the view, so that none throws its shadow on another.

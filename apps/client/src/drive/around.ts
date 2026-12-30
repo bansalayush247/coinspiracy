@@ -10,13 +10,17 @@ import type { FigurePose } from './types.js';
 
 /** A car in the street: the middle of it in tiles, and its heading in radians, 0 facing east and turning south. */
 export interface CarSeen {
+  /** Stays the same for one car from frame to frame. */
+  readonly who: object;
   readonly x: number;
   readonly y: number;
   readonly heading: number;
   readonly color: number;
   readonly style: CarStyle;
-  /** Whether someone is at the wheel, which darkens its glass. */
+  /** Whether someone is at the wheel, with the lights on. */
   readonly occupied: boolean;
+  /** The robe of whoever is at the wheel; one of its own for a driver nobody knows. */
+  readonly robe?: number;
   /** 0 to 1: cars fade in and out where the roads meet the sea. */
   readonly alpha: number;
 }
@@ -51,6 +55,8 @@ export interface PersonSeen {
 
 /** A ship on the water, its middle in tiles. */
 export interface ShipSeen {
+  /** Stays the same for one ship from frame to frame, for ships that sail about. */
+  readonly who?: object;
   readonly kind: ShipKind;
   readonly seed: number;
   readonly x: number;

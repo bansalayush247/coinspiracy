@@ -14,18 +14,24 @@ import { robeColors, sameWear, wearOf } from '../game/wear.js';
 import { turnToward } from '../game/facing.js';
 import { fairZoom, sceneDpr, viewSize } from '../game/hidpi.js';
 import { INTERP_DELAY_MS, InterpBuffer, lerpFactor } from '../game/interpolation.js';
-import { ART_SCALE, TILE_H, TILE_W, isoDepth, worldToScreen } from '../game/iso.js';
+import { ART_SCALE, TILE_H, TILE_W, worldToScreen } from '../game/iso.js';
 import { windAt, type Swaying } from '../game/mapArt.js';
 import { COLORS, cssColor } from '../game/palette.js';
 import { PhysicsFx, makeFxTextures } from '../game/physics.js';
 import { CorrectionSmoother, Predictor, type PendingInput } from '../game/prediction.js';
-import { BEACH_SEA, createBeachProps, drawBoat, drawHutDecor, paintBeach, type Stall } from './beachArt.js';
+import { BEACH_SEA, drawHutDecor } from './beachArt.js';
+import { beachShores, layBeachGround } from './beachGround.js';
+import { holdBeachPictures, releaseBeachPictures, showBeachPiece } from './beachPictures.js';
+import { beachDepth, createBeachProps, hidesGuardian, type BeachProps, type Stall } from './beachProps.js';
+import { DayBoat } from './dayBoat.js';
+import type { TorchFlames } from './torchFlame.js';
 import { Errand, STEP_UP_MS, endDeed, startDeed } from '../deeds/cast.js';
 import { Npc } from '../deeds/npc.js';
 import type { DeedHooks, DeedPlay } from '../deeds/play.js';
 import { counterAct, purchaseOf, type BoughtWith } from '../deeds/roomActs.js';
 import { COIN_TEXTURE } from '../deeds/stage.js';
 import { makeCoinTexture } from '../city/cityArt.js';
+import { Surf } from '../city/surf.js';
 import { addOcean, fitOcean } from '../game/ocean.js';
 import { findSparkle } from '../explore/findJournal.js';
 import type { IslandFind } from '../explore/islandFinds.js';
@@ -46,8 +52,12 @@ const CLOSE_UP = Object.freeze({ zoom: 1.45, ms: 420 });
 const NOTICE = 4;
 // Where a stallkeeper who comes out to a guardian stands, from them.
 const BESIDE: Vec2 = Object.freeze({ x: -0.8, y: 0.22 });
-// A palm whose crown would hide whoever is being served turns this faint; its reach to each side and up, in art pixels.
-const PALM_COVER = Object.freeze({ across: 62, up: 150, alpha: 0.16, ms: 160 });
+// Whatever hides this guardian turns this faint while they walk behind it, and fainter still while they are being served.
+const SEE_THROUGH = Object.freeze({ walking: 0.38, served: 0.16, ms: 160 });
+// The surf runs up the painted sand, under the ring that marks a shop.
+const SURF_DEPTH = 0.4;
+// A parcel in a guardian's arms: how high they hold it, in art pixels, and how much smaller it is than one on the sand.
+const HELD = Object.freeze({ up: 14, scale: 0.8 });
 // Where townsfolk stop at a stall: to one side of its counter, so they are never in the way of whoever is served there.
 const BROWSING: readonly Vec2[] = [{ x: 1.05, y: 0.55 }, { x: -1.05, y: 0.55 }, { x: 0, y: 1.2 }];
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -65,7 +75,7 @@ interface Avatar {
   readonly soft: Phaser.GameObjects.Image;
   readonly root: Phaser.GameObjects.Container;
   readonly body: Phaser.GameObjects.Graphics;
-  readonly parcel: Phaser.GameObjects.Graphics;
+  readonly parcel: Phaser.GameObjects.Container;
   readonly label: Phaser.GameObjects.Text;
   readonly buffer: InterpBuffer;
   readonly isMe: boolean;
@@ -94,11 +104,14 @@ export class BeachScene extends Phaser.Scene {
   #physics!: PhysicsFx;
   #effects!: Effects;
   #atmosphere!: Atmosphere;
-  #swaying: Swaying[] = [];
+  #swaying: readonly Swaying[] = [];
+  #covers: BeachProps['covers'] = [];
+  #flames!: TorchFlames;
+  #surf: Surf | null = null;
   #stalls: readonly { readonly stall: Stall; readonly keeper: Npc }[] = [];
   #errand: Errand | null = null;
   #closeUp = 1;
-  #boat!: Phaser.GameObjects.Graphics;
+  #boat!: DayBoat;
   #ocean!: Phaser.GameObjects.TileSprite;
   #glintAt = 0;
   #townsfolk: Townsfolk | null = null;
@@ -120,7 +133,9 @@ export class BeachScene extends Phaser.Scene {
   #focusShop: BeachShopId | null = null;
   #hutDecor: Phaser.GameObjects.Graphics | null = null;
   #owned: readonly string[] = [];
-  #target!: Phaser.GameObjects.Graphics;
+  // The marker over the shop a delivery is for, and what bobs it up and down.
+  #marker!: Phaser.GameObjects.Container;
+  #target!: Phaser.GameObjects.Container;
   #find!: Phaser.GameObjects.Graphics;
   readonly #tmp = { x: 0, y: 0 };
 
@@ -130,18 +145,23 @@ export class BeachScene extends Phaser.Scene {
 
   create(): void {
     this.#reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.#ocean = addOcean(this, 'beach-ocean', BEACH_SEA);
-    const painted = paintBeach(this);
-    this.add.image(painted.x, painted.y, painted.key).setOrigin(0).setScale(1 / painted.scale).setDepth(0);
+    this.#ocean = addOcean(this, 'beach-ocean', BEACH_SEA, BEACH_MAP);
+    holdBeachPictures('town');
+    const calm = quality.current === 'low';
+    layBeachGround(this, calm);
     this.#entities = this.add.layer().setDepth(10);
     this.#names = this.add.layer().setDepth(20);
     makeFxTextures(this);
     makeCoinTexture(this, COIN_TEXTURE);
-    const props = createBeachProps(this, this.#entities, this.#names);
+    const surf = this.add.layer().setDepth(SURF_DEPTH);
+    this.#surf = calm ? null : new Surf(this, surf, 0, this.#reduced, beachShores());
+    const props = createBeachProps(this, this.#entities, this.#names, this.#reduced);
     this.#swaying = props.swaying;
-    this.#stalls = props.stalls.map((stall) => ({ stall, keeper: new Npc(this, this.#entities, stall.keeper, stall.at, -1, stall.keeperDepth, isoDepth, this.#reduced) }));
+    this.#covers = props.covers;
+    this.#flames = props.flames;
+    this.#stalls = props.stalls.map((stall) => ({ stall, keeper: new Npc(this, this.#entities, stall.keeper, stall.at, -1, stall.keeperDepth, beachDepth, this.#reduced) }));
     this.#hutDecor = props.hutDecor;
-    drawFerryDock(this, this.#entities, 'beach', isoDepth, this.#reduced);
+    drawFerryDock(this, this.#entities, 'beach', beachDepth, this.#reduced);
     drawHutDecor(props.hutDecor, this.#owned);
     // Townsfolk browse the stalls and stroll to the shore.
     const beside = (id: BeachShopId): Vec2 => {
@@ -149,10 +169,8 @@ export class BeachScene extends Phaser.Scene {
       return BROWSING.map((d) => ({ x: at.x + d.x, y: at.y + d.y })).find((p) => canStand(BEACH_MAP, p)) ?? at;
     };
     const spots = [...BEACH_SHOP_IDS.map(beside), homeDoor(), { x: 14.5, y: 15 }, { x: 7, y: 12.5 }, { x: 22.5, y: 12.5 }, { x: 15, y: 9.5 }, ...BEACH_LANDMARKS.map((site) => site.approach)];
-    this.#townsfolk = new Townsfolk(this, this.#entities, BEACH_MAP, spots, 9);
-    // A sailboat tacking slowly across the lagoon.
-    this.#boat = this.add.graphics().setDepth(5);
-    drawBoat(this.#boat, 0xff7f6a);
+    this.#townsfolk = new Townsfolk(this, this.#entities, BEACH_MAP, spots, 9, beachDepth);
+    this.#boat = new DayBoat(this, this.#entities, this.#reduced);
     const sky = this.add.layer().setDepth(19);
     this.#physics = new PhysicsFx(this, this.#entities, sky);
     this.#effects = new Effects(this, this.#physics, this.#entities, this.#reduced);
@@ -161,7 +179,8 @@ export class BeachScene extends Phaser.Scene {
       this.onNatureNote(note);
     };
     this.#focus = this.add.graphics().setDepth(2).setVisible(false);
-    this.#target = this.add.graphics().setDepth(21).setVisible(false);
+    this.#marker = this.#parcelMarker();
+    this.#target = this.add.container(0, 0, [this.#marker]).setDepth(21).setVisible(false);
     this.#find = this.add.graphics().setDepth(21).setVisible(false);
     // End-to-end builds only (compiled out otherwise): lets the browser test steer by the guardian's own position and see who is buying something.
     if (import.meta.env.VITE_E2E === '1') Object.assign(window, { __bcBeachPos: () => this.predictedPosition(), __bcBeachActing: () => [...this.#avatars.values()].flatMap((a) => (a.deed === null ? [] : [a.label.text])) });
@@ -185,6 +204,7 @@ export class BeachScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
+      releaseBeachPictures(this, 'town');
     });
   }
 
@@ -223,8 +243,7 @@ export class BeachScene extends Phaser.Scene {
     const wear = isMe && this.#myLook !== null ? this.#myLook : wearOf(p);
     if (isMe) this.#myServed = wearOf(p);
     drawGuardian(body, robeColors(p.seat, wear), 1, wear);
-    const parcel = new Phaser.GameObjects.Graphics(this);
-    drawParcel(parcel);
+    const parcel = new Phaser.GameObjects.Container(this, 0, 0, [showBeachPiece(this, 'parcel', drawParcel).setPosition(0, -HELD.up * ART_SCALE).setScale(HELD.scale)]);
     parcel.setVisible(p.carrying);
     const root = new Phaser.GameObjects.Container(this, 0, 0, [soft, ring, body, parcel]);
     this.#entities.add(root);
@@ -337,17 +356,17 @@ export class BeachScene extends Phaser.Scene {
     if (shop === null) return;
     const c = shopCounter(shop);
     const s = worldToScreen(c.x, c.y);
-    this.#target.clear();
-    this.#target.setPosition(0, 0);
-    const y = s.y - 150 * ART_SCALE;
-    this.#target.fillStyle(0x2a1a33, 0.9);
-    this.#target.fillTriangle(s.x - 14, y, s.x + 14, y, s.x, y + 26);
-    this.#target.fillStyle(0xffd27a, 1);
-    this.#target.fillTriangle(s.x - 10, y + 2, s.x + 10, y + 2, s.x, y + 20);
-    this.#target.fillStyle(0xc08a58, 1);
-    this.#target.fillRect(s.x - 12, y - 24, 24, 20);
-    this.#target.lineStyle(2, 0x7a4e3e, 1);
-    this.#target.strokeRect(s.x - 12, y - 24, 24, 20);
+    this.#marker.setPosition(s.x, s.y - 150 * ART_SCALE);
+  }
+
+  // A parcel over an arrow that points down at the shop.
+  #parcelMarker(): Phaser.GameObjects.Container {
+    const arrow = new Phaser.GameObjects.Graphics(this);
+    arrow.fillStyle(0x2a1a33, 0.9);
+    arrow.fillTriangle(-14, 0, 14, 0, 0, 26);
+    arrow.fillStyle(0xffd27a, 1);
+    arrow.fillTriangle(-10, 2, 10, 2, 0, 20);
+    return this.add.container(0, 0, [arrow, showBeachPiece(this, 'parcel', drawParcel).setPosition(0, -4)]);
   }
 
   /** A jump: up with real gravity, the shadow shrinking under it, and a puff of dust on landing. */
@@ -369,7 +388,7 @@ export class BeachScene extends Phaser.Scene {
     const at = this.#stalls.find((s) => s.stall.shop === shopOf(what.item));
     if (at === undefined) return false;
     const { stall, keeper } = at;
-    const backdrop = { scene: this, entities: this.#entities, above: this.#names, fx: this.#physics, reduced: this.#reduced, depthOf: isoDepth };
+    const backdrop = { scene: this, entities: this.#entities, above: this.#names, fx: this.#physics, reduced: this.#reduced, depthOf: beachDepth };
     return startDeed(a, scriptOf(what, false), backdrop, (stage, clock) => {
       const buy = purchaseOf(what, stage, { reveal: hooks.reveal, bought });
       if (buy === null) return null;
@@ -493,6 +512,8 @@ export class BeachScene extends Phaser.Scene {
     if (!this.#reduced) {
       for (const palm of this.#swaying) palm.g.rotation = 0.02 * palm.amount * windAt(time, palm.g.x) * (0.6 + 0.4 * Math.sin(time / 700 + palm.phase));
     }
+    this.#flames.update(time, this.#reduced ? 0 : windAt(time, 0));
+    this.#surf?.update(time, this.cameras.main.worldView);
     this.#lagoon(time);
     const served = this.#me();
     this.#townsfolk?.update(time, delta, this.#reduced, served === null || served.deed === null ? null : served.pos);
@@ -517,23 +538,20 @@ export class BeachScene extends Phaser.Scene {
     this.cameras.main.setLerp(k, k);
   }
 
-  // Fades the palms whose crowns hide this guardian while they are being served.
+  // Fades whatever stands between this guardian and the camera, so nobody is lost behind a stall or under a palm.
   #seeThrough(delta: number): void {
     const me = this.#me();
-    for (const { g } of this.#swaying) {
-      const hides = me !== null && me.deed !== null && g.depth > me.root.depth && Math.abs(g.x - me.root.x) < PALM_COVER.across * ART_SCALE && g.y - me.root.y < PALM_COVER.up * ART_SCALE;
-      const want = hides ? PALM_COVER.alpha : 1;
-      if (g.alpha !== want) g.setAlpha(Math.abs(g.alpha - want) < 0.03 ? want : g.alpha + (want - g.alpha) * Math.min(1, delta / PALM_COVER.ms));
+    const faint = me === null || me.deed === null ? SEE_THROUGH.walking : SEE_THROUGH.served;
+    for (const cover of this.#covers) {
+      const { g } = cover;
+      const want = me !== null && hidesGuardian(cover, me.root, GUARDIAN_HEIGHT, me.root.depth) ? faint : 1;
+      if (g.alpha !== want) g.setAlpha(Math.abs(g.alpha - want) < 0.03 ? want : g.alpha + (want - g.alpha) * Math.min(1, delta / SEE_THROUGH.ms));
     }
   }
 
-  // The boat bobs on a slow swell; sun glints wink on the water; gulls call now and then.
+  // The boat goes round the lagoon; sun glints wink on the water; gulls call now and then.
   #lagoon(time: number): void {
-    const t = time / 1000;
-    const bx = 8 + ((t * 0.18) % 22);
-    const p = worldToScreen(bx, 19.5 + Math.sin(t * 0.2) * 0.6);
-    this.#boat.setPosition(p.x, p.y + Math.sin(t * 1.3) * 2.5 * ART_SCALE);
-    this.#boat.rotation = Math.sin(t * 1.1) * 0.035;
+    this.#boat.update(time);
     if (this.#reduced) return;
     if (time > this.#glintAt && quality.current === 'high') {
       this.#glintAt = time + 140;
@@ -581,7 +599,7 @@ export class BeachScene extends Phaser.Scene {
       a.action = null;
     }
     a.parcel.y = a.body.y;
-    a.root.setDepth(isoDepth(a.pos.x, a.pos.y));
+    a.root.setDepth(beachDepth(a.pos.x, a.pos.y));
     if (a.deed?.update(time) === false) endDeed(a);
     // Whatever was being carried is set down while something else is handed over.
     a.parcel.setAlpha(a.deed === null ? 1 : 0);
@@ -606,13 +624,13 @@ export class BeachScene extends Phaser.Scene {
   }
 }
 
-// A brown parcel held in front of the guardian.
+// A brown parcel tied with string, about the middle of its foot.
 function drawParcel(g: Phaser.GameObjects.Graphics): void {
   const s = ART_SCALE;
   g.fillStyle(0xc08a58, 1);
-  g.fillRect(-8 * s, -24 * s, 16 * s, 11 * s);
+  g.fillRect(-8 * s, -11 * s, 16 * s, 11 * s);
   g.fillStyle(0xa8744a, 1);
-  g.fillRect(-8 * s, -24 * s, 16 * s, 3 * s);
+  g.fillRect(-8 * s, -11 * s, 16 * s, 3 * s);
   g.lineStyle(1.4 * s, 0xf2d48a, 1);
-  g.lineBetween(0, -24 * s, 0, -13 * s);
+  g.lineBetween(0, -11 * s, 0, 0);
 }

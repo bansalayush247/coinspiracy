@@ -1,7 +1,7 @@
 // Port Concord art: the ground painted one chunk at a time, buildings by kind and district, and street props.
 // Everything is drawn from the shared map, so the city looks the same on every screen.
 import Phaser from 'phaser';
-import { layGroundSheets, type GroundSheet } from './groundSheets.js';
+import { hasGroundSheets, layGroundSheets, type GroundSheet } from './groundSheets.js';
 import { ARRIVAL_UMBRELLA, CHUNK, CITY_BUILDINGS, CITY_MAP, ROAD_COLS, ROAD_ROWS, districtAt, doorBySeed, frontDoorBySeed, shopTradeOf, type CityBuilding, type DistrictId, type ShopTrade } from '@byzantine-council/shared/city';
 import { tileAt, type Box, type Vec2 } from '@byzantine-council/shared';
 import { P, drawBeachRock, drawPalm, drawPalmShadow, drawUmbrella, fan, prism } from '../beach/beachArt.js';
@@ -11,7 +11,7 @@ import { hex, jitter, paintPlanks, rng, type Ctx } from '../game/groundPaint.js'
 import { ART_SCALE, TILE_H, TILE_W, mapScreenBounds } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
 import { quality } from '../game/quality.js';
-import { solidOf } from '../game/solid.js';
+import { outOf, solidOf } from '../game/solid.js';
 import {
   BEACH_SEA,
   coastalCaustic,
@@ -47,6 +47,7 @@ import {
   seafrontShorePoints,
   seafrontSurfSkip,
   wetSandAt,
+  type SeafrontColumn,
 } from './citySeafront.js';
 
 type G = Phaser.GameObjects.Graphics;
@@ -70,9 +71,9 @@ const PAVEMENT: Readonly<Record<DistrictId, number>> = {
 const ASPHALT = 0x524d5a;
 const PLANKS = 0xb98555;
 const GRASS_COLOR = 0x84ae5d;
-// Gullmoor has no lawns: its odd green tile is paving the moor has crept over.
+// Gullmoor has no lawns: its odd green tile is paving the moor has crept over. Elsewhere a lone green tile is paving too.
 export const parkGround = (t: string, c: number, r: number): boolean =>
-  districtAt({ x: c, y: r })?.id !== 'gullmoor' && (t === ',' || (t === 'T' && [at(c - 1, r), at(c + 1, r), at(c, r - 1), at(c, r + 1)].includes(',')));
+  (t === ',' || t === 'T') && districtAt({ x: c, y: r })?.id !== 'gullmoor' && [at(c - 1, r), at(c + 1, r), at(c, r - 1), at(c, r + 1)].includes(',');
 const pavementColor = (c: number, r: number): number =>
   PAVEMENT[districtAt({ x: c + 0.5, y: r + 0.5 })?.id ?? 'saltmarket'];
 
@@ -82,6 +83,9 @@ export function cityGroundColor(t: string, c: number, r: number): number {
   if (t === ':') return ASPHALT;
   return tipGroundColor(c, r) ?? dockGroundColor(c, r) ?? (parkGround(t, c, r) ? GRASS_COLOR : pavementColor(c, r));
 }
+
+// Tiles the texture sheets stop short of a chunk's edge.
+const SHEET_INSET = 0.06;
 
 // Screen rectangle of a chunk's ground, in world pixels.
 export function chunkBounds(cx: number, cy: number): { x: number; y: number; w: number; h: number } {
@@ -113,13 +117,15 @@ export function paintChunk(scene: Phaser.Scene, cx: number, cy: number): { key: 
 
 /**
  * Paints the ground of `size` by `size` tiles from `c0`, `r0` in tile units, through whatever transform the context has:
- * tilted for the city's chunks, straight from above for the view out of a car. As a `plan` the water stays clear, so the
- * caller's own sea shows with its own foam along the quays, while the beaches keep the surf that the city view animates.
- * Specks are as fine as grit, and the paving's joints and the shadows are left to the caller, to be drawn sharper and laid
- * over the road paint too.
+ * tilted for the city's chunks, straight from above for the view out of a car. As a `plan` or a `coast` the water stays
+ * clear, so the caller's own sea shows with its own foam along the quays, while the beaches keep the surf that the city view
+ * animates. A plan's specks are as fine as grit, and its paving's joints and shadows are left to the caller, to be drawn
+ * sharper and laid over the road paint too.
  */
-export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, plan = false): void {
-  const sea = plan ? null : seaLayer();
+export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, use: 'chunk' | 'plan' | 'coast' = 'chunk'): void {
+  const plan = use === 'plan';
+  const clear = use !== 'chunk';
+  const sea = clear ? null : seaLayer();
   // Clip every ground/water/shore/bridge pass to the exact same shared overlap box [c0-0.5..c0+size+0.5]
   // while painting internal passes across [c0-1..c0+size] so adjacent chunks overlap seamlessly with zero hairlines.
   ctx.save();
@@ -129,10 +135,10 @@ export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, 
   if (sea !== null) {
     seaUnderWater(ctx, sea, c0, r0, size);
     // The ripples go down before the land, so banks and beaches cut them off cleanly.
-    layGroundSheets(ctx, c0 - 1, r0 - 1, size + 2, (c, r) => (seaUnder(c, r) ? 'water' : null));
+    withinChunk(ctx, c0, r0, size, () => { layGroundSheets(ctx, c0 - 1, r0 - 1, size + 2, (c, r) => (seaUnder(c, r) ? 'water' : null)); });
   }
   for (let r = r0 - 1; r <= r0 + size; r++) {
-    for (let c = c0 - 1; c <= c0 + size; c++) if (((tipGroundAt(c, r) !== 'floor' && !dockFloorAt(c, r)) || isWater(at(c, r))) && !(plan && wavesAt(c, r))) paintTile(ctx, c, r, plan);
+    for (let c = c0 - 1; c <= c0 + size; c++) if (((tipGroundAt(c, r) !== 'floor' && !dockFloorAt(c, r)) || isWater(at(c, r))) && !(clear && wavesAt(c, r))) paintTile(ctx, c, r, plan);
   }
   paintTipGround(ctx, c0, r0, size);
   paintDockGround(ctx, c0, r0, size);
@@ -142,16 +148,18 @@ export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, 
     }
   }
   for (let r = r0 - 1; r <= r0 + size; r++) {
-    for (let c = c0 - 1; c <= c0 + size; c++) if (isWater(at(c, r))) paintCoastEdges(ctx, c, r, !plan);
+    for (let c = c0 - 1; c <= c0 + size; c++) if (isWater(at(c, r))) paintCoastEdges(ctx, c, r, !clear);
   }
-  paintShallowsShore(ctx, c0, r0, size, plan);
-  paintWaterfrontSand(ctx, c0 - 1, r0 - 1, size + 2, true, plan);
+  paintShallowsShore(ctx, c0, r0, size, clear);
+  paintWaterfrontSand(ctx, c0 - 1, r0 - 1, size + 2, true, clear);
   paintHarborTimber(ctx, c0 - 1, r0 - 1, size + 2);
   paintBridgesPass(ctx, c0, r0, size);
   paintTipDetail(ctx, c0, r0, size);
   if (!plan) {
-    layGroundSheets(ctx, c0 - 1, r0 - 1, size + 2, sheetAt);
-    layShallowsSand(ctx, c0 - 1, r0 - 1, size + 2);
+    withinChunk(ctx, c0, r0, size, () => {
+      layGroundSheets(ctx, c0 - 1, r0 - 1, size + 2, sheetAt);
+      layShallowsSand(ctx, c0 - 1, r0 - 1, size + 2);
+    });
   }
   if (!plan && quality.current !== 'low') {
     ctx.save();
@@ -161,6 +169,17 @@ export function paintCityGround(ctx: Ctx, c0: number, r0: number, size: number, 
     paintShadows(ctx, c0, r0, size);
     ctx.restore();
   }
+  ctx.restore();
+}
+
+// Keeps the sheets off the chunk's half-clear edge pixels, where their own grey would show as a thin line.
+function withinChunk(ctx: Ctx, c0: number, r0: number, size: number, lay: () => void): void {
+  const edge = 0.5 - SHEET_INSET;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(c0 - edge, r0 - edge, size + edge * 2, size + edge * 2);
+  ctx.clip();
+  lay();
   ctx.restore();
 }
 
@@ -179,8 +198,8 @@ function sheetAt(c: number, r: number): GroundSheet | null {
   if (isSeafrontDeck(c, r) || (isShallowsBeach(c, r) && at(c, r) !== '=')) return null;
   const t = surfaceAt(c, r);
   if (isWater(t)) return null;
-  if (citySandAt(c, r, t)) return 'sand';
-  if (t === '=') return 'planks';
+  if (citySandAt(c, r, t) || r >= (seafrontRoadCurbRow(c) ?? Infinity)) return 'sand';
+  if (t === '=') return bridgeKindAt(CITY_MAP, c, r) === 'road' ? 'asphalt' : 'planks';
   if (t === ':') return 'asphalt';
   if (parkGround(t, c, r)) return 'turf';
   return tipGroundAt(c, r) === 'floor' || t === 'd' || dockFloorAt(c, r) ? 'concrete' : 'paving';
@@ -375,6 +394,23 @@ function paintHarborTimber(ctx: Ctx, c0: number, r0: number, size: number, detai
   ctx.restore();
 }
 
+// Where a road ends at the beach its asphalt is painted on a little past the last kerb, so sand covers it as far as the
+// beach's own.
+function paintRoadEnd(ctx: Ctx, { c, inner }: SeafrontColumn): void {
+  const end = seafrontRoadCurbRow(c);
+  if (end === undefined) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(c - 0.015, end + 0.02);
+  ctx.lineTo(c + 1.015, end + 0.02);
+  for (const { x, y } of [...inner].reverse()) ctx.lineTo(x + (x - c - 0.5) * 0.03, Math.max(end + 0.02, y + 0.1));
+  ctx.clip();
+  ctx.fillStyle = hex(CITY_SAND);
+  ctx.fillRect(c - 0.1, end, 1.2, 3);
+  for (let r = end; r < end + 2; r++) paintBeachSandDetails(ctx, c, r, rng(c * 811 + r * 977));
+  ctx.restore();
+}
+
 function paintWaterfrontSand(ctx: Ctx, c0: number, r0: number, size: number, detail = true, staticFoam = false): void {
   const spots: { c: number; r: number; alpha: number }[] = [];
   const mask = new Path2D();
@@ -458,6 +494,7 @@ function paintWaterfrontSand(ctx: Ctx, c0: number, r0: number, size: number, det
   ctx.beginPath();
   ctx.rect(c0 - 0.1, r0 - 0.1, size + 0.2, size + 0.2);
   ctx.clip();
+  for (const column of columns) paintRoadEnd(ctx, column);
   ctx.save();
   ctx.clip(mask);
   ctx.drawImage(blend, left - pad, top - pad, blend.width / samples, blend.height / samples);
@@ -512,34 +549,6 @@ function paintWaterfrontSand(ctx: Ctx, c0: number, r0: number, size: number, det
     paintCoastalSwash(ctx, seafrontShorePoints(), { closed: false, outwardSign: -1, skipAt: (x, y) => faraway(x, y) || seafrontSurfSkip(x, y), staticFoam });
   }
   ctx.restore();
-}
-
-/** The street and ferry share the textured sand and the small timber landings. */
-export function cityFerrySand(scene: Phaser.Scene, origin: Vec2): Phaser.GameObjects.Image {
-  const columns = seafrontBetween(0, CITY_MAP.width);
-  const c0 = columns[0]?.c ?? 0;
-  const c1 = (columns.at(-1)?.c ?? CITY_MAP.width - 1) + 1;
-  const rows = columns.map(({ deck }) => deck);
-  const r0 = Math.min(...rows) - 6;
-  const r1 = Math.max(...rows) + 3;
-  const left = P(c0, r1).x;
-  const top = P(c0, r0).y;
-  const width = P(c1, r0).x - left;
-  const height = P(c1, r1).y - top;
-  const scale = 0.46;
-  const key = 'city-ferry-sand';
-  if (!scene.textures.exists(key)) {
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(width * scale);
-    canvas.height = Math.ceil(height * scale);
-    const ctx = canvas.getContext('2d');
-    if (ctx === null) throw new Error('no 2d canvas');
-    ctx.setTransform(TILE_W * scale / 2, TILE_H * scale / 2, -TILE_W * scale / 2, TILE_H * scale / 2, -left * scale, -top * scale);
-    paintWaterfrontSand(ctx, c0, r0, c1 - c0);
-    paintHarborTimber(ctx, c0, r0, c1 - c0);
-    scene.textures.addCanvas(key, canvas);
-  }
-  return scene.add.image(left - origin.x, top - origin.y, key).setOrigin(0).setScale(1 / scale);
 }
 
 function paintShallowsShore(ctx: Ctx, c0: number, r0: number, size: number, staticFoam: boolean): void {
@@ -728,7 +737,8 @@ function paintWaves(ctx: Ctx, c: number, r: number, rand: () => number): void {
     }
     return;
   }
-  paintCoastalWaterTile(ctx, c, r, rand, nearShore ? 0.55 : 0.12);
+  // The rendered ripples need no drawn ones over them out at sea, where they would stop short at the map's edge.
+  if (nearShore || !hasGroundSheets()) paintCoastalWaterTile(ctx, c, r, rand, nearShore ? 0.55 : 0.12);
 }
 
 function paintCoastEdges(ctx: Ctx, c: number, r: number, foam: boolean): void {
@@ -1178,11 +1188,11 @@ export function drawBuilding(g: G, b: CityBuilding): void {
   if (drawLandmark({ g, b, r: { x0, y0, x1, y1 }, door })) return;
   switch (b.kind) {
     case 'temple':
-      drawTemple(g, x0, y0, x1, y1);
+      outOf('stone', () => { drawTemple(g, x0, y0, x1, y1); });
       return;
     case 'mandir':
-      if (x1 - x0 > 6) drawGrandMandir(g, x0, y0, x1, y1, b.seed);
-      else drawShoreMandir(g, x0, y0, x1, y1, b.seed);
+      if (x1 - x0 > 6) outOf('stone', () => { drawGrandMandir(g, x0, y0, x1, y1, b.seed); });
+      else outOf('stucco', () => { drawShoreMandir(g, x0, y0, x1, y1, b.seed); });
       return;
     case 'lighthouse':
       drawLighthouse(g, box);
@@ -1190,7 +1200,7 @@ export function drawBuilding(g: G, b: CityBuilding): void {
     case 'radioMast': {
       const cx = (x0 + x1) / 2;
       const cy = (y0 + y1) / 2;
-      prism(g, x0, y0, x1, y1, 0, 20, 0x8a8e96, 0xa8acb4);
+      outOf('concrete', () => { prism(g, x0, y0, x1, y1, 0, 20, 0x8a8e96, 0xa8acb4); });
       // Four legs leaning in to the top, braced bay by bay, painted red and white by turns so ships and gulls see it.
       const bays = 14;
       const corner = (i: number, t: number): ReturnType<typeof P> => {
@@ -1256,13 +1266,15 @@ const eastFace = (x: number, y0: number, y1: number, z0: number, z1: number): { 
 
 // One sloping tier of a hipped roof between an outer rectangle and an inner one higher up, back faces first, with copper seams.
 function roofBand(g: G, o: Rect, zo: number, i: Rect, zi: number, col: number, seams: boolean): void {
-  fan(g, shade(col, 0.25), [P(o.x0, o.y0, zo), P(o.x1, o.y0, zo), P(i.x1, i.y0, zi), P(i.x0, i.y0, zi)]);
-  fan(g, shade(col, 0.1), [P(o.x0, o.y0, zo), P(o.x0, o.y1, zo), P(i.x0, i.y1, zi), P(i.x0, i.y0, zi)]);
-  fan(g, lit(col, 0.12), [P(o.x0, o.y1, zo), P(o.x1, o.y1, zo), P(i.x1, i.y1, zi), P(i.x0, i.y1, zi)]);
-  fan(g, shade(col, 0.2), [P(o.x1, o.y1, zo), P(o.x1, o.y0, zo), P(i.x1, i.y0, zi), P(i.x1, i.y1, zi)]);
+  outOf('seams', () => {
+    fan(g, shade(col, 0.25), [P(o.x0, o.y0, zo), P(o.x1, o.y0, zo), P(i.x1, i.y0, zi), P(i.x0, i.y0, zi)]);
+    fan(g, shade(col, 0.1), [P(o.x0, o.y0, zo), P(o.x0, o.y1, zo), P(i.x0, i.y1, zi), P(i.x0, i.y0, zi)]);
+    fan(g, lit(col, 0.12), [P(o.x0, o.y1, zo), P(o.x1, o.y1, zo), P(i.x1, i.y1, zi), P(i.x0, i.y1, zi)]);
+    fan(g, shade(col, 0.2), [P(o.x1, o.y1, zo), P(o.x1, o.y0, zo), P(i.x1, i.y0, zi), P(i.x1, i.y1, zi)]);
+  });
   if (!seams) return;
   g.lineStyle(1 * ART_SCALE, shade(col, 0.3), 0.45);
-  for (let t = 0.06; t < 0.97; t += 0.06) {
+  for (let t = 0.06; t < 0.97 && solidOf(g) === null; t += 0.06) {
     const a = P(o.x0 + (o.x1 - o.x0) * t, o.y1, zo);
     const b = P(i.x0 + (i.x1 - i.x0) * t, i.y1, zi);
     g.lineBetween(a.x, a.y, b.x, b.y);
@@ -1278,7 +1290,7 @@ function roofBand(g: G, o: Rect, zo: number, i: Rect, zi: number, col: number, s
 function upturn(g: G, o: Rect, z: number, col: number): void {
   const k = 0.22;
   for (const [x, y, dx, dy, c] of [[o.x0, o.y1, -1, 1, lit(col, 0.2)], [o.x1, o.y1, 1, 1, lit(col, 0.1)], [o.x1, o.y0, 1, -1, shade(col, 0.15)]] as const) {
-    fan(g, c, [P(x - dx * k * 1.6, y, z), P(x + dx * k * 0.5, y + dy * k * 0.5, z + 7), P(x, y - dy * k * 1.6, z)]);
+    outOf('seams', () => { fan(g, c, [P(x - dx * k * 1.6, y, z), P(x + dx * k * 0.5, y + dy * k * 0.5, z + 7), P(x, y - dy * k * 1.6, z)]); });
   }
 }
 
@@ -1320,10 +1332,10 @@ function drawTemple(g: G, x0: number, y0: number, x1: number, y1: number): void 
   }
   for (const sx of [mx - 1.1, mx + 0.95]) prism(g, sx, y1 - 0.84, sx + 0.15, y1 - 0.1, 0, 13, shade(stone, 0.06), lit(stone, 0.2));
   fan(g, 0x24183c, [P(hall.x0, hall.y1, 12), P(hall.x1, hall.y1, 12), P(hall.x1 + 0.4, hall.y1 + 0.35, 12), P(hall.x0 + 0.2, hall.y1 + 0.35, 12)], 0.12);
-  prism(g, hall.x0, hall.y0, hall.x1, hall.y1, 12, 88, wall);
+  outOf('stucco', () => { prism(g, hall.x0, hall.y0, hall.x1, hall.y1, 12, 88, wall); });
   for (const z of [12, 16]) fan(g, shade(stone, 0.1), southFace(hall.x0, hall.x1, hall.y1 + 0.001, z, z + 2), 0.6);
   const glow = (pts: { x: number; y: number }[], side: boolean): void => {
-    fan(g, side ? shade(TEMPLE.frame, 0.2) : TEMPLE.frame, pts);
+    outOf('wood', () => { fan(g, side ? shade(TEMPLE.frame, 0.2) : TEMPLE.frame, pts); });
   };
   const latticeSouth = (a: number, b: number): void => {
     glow(southFace(a - 0.06, b + 0.06, hall.y1 + 0.005, 28, 76), false);
@@ -1361,11 +1373,13 @@ function drawTemple(g: G, x0: number, y0: number, x1: number, y1: number): void 
   for (let y = hall.y0 + 0.45; y < hall.y1 - 0.8; y += 1.5) latticeEast(y, y + 0.8);
   const dy = hall.y1 + 0.008;
   fan(g, 0x24183c, southFace(mx - 0.72, mx + 0.72, dy, 12, 74), 0.18);
-  fan(g, TEMPLE.frame, southFace(mx - 0.66, mx + 0.66, dy, 12, 72));
+  outOf('planks', () => { fan(g, TEMPLE.frame, southFace(mx - 0.66, mx + 0.66, dy, 12, 72)); });
   fan(g, 0xffd890, southFace(mx - 0.56, mx + 0.56, dy + 0.001, 12, 67), 0.35);
   for (const [a, b] of [[mx - 0.54, mx - 0.02], [mx + 0.02, mx + 0.54]] as const) {
-    fan(g, TEMPLE.door, southFace(a, b, dy + 0.002, 12, 66));
-    for (const z of [20, 42]) fan(g, lit(TEMPLE.door, 0.12), southFace(a + 0.07, b - 0.07, dy + 0.003, z, z + 16));
+    outOf('planks', () => {
+      fan(g, TEMPLE.door, southFace(a, b, dy + 0.002, 12, 66));
+      for (const z of [20, 42]) fan(g, lit(TEMPLE.door, 0.12), southFace(a + 0.07, b - 0.07, dy + 0.003, z, z + 16));
+    });
     fan(g, lit(TEMPLE.door, 0.3), southFace(a, a + 0.03, dy + 0.003, 12, 66), 0.6);
     for (let z = 16; z < 64; z += 9) {
       const p = P(b - 0.06 * (a < mx ? 1 : 8), dy + 0.004, z);
@@ -1378,11 +1392,15 @@ function drawTemple(g: G, x0: number, y0: number, x1: number, y1: number): void 
     g.lineStyle(1.6 * s, 0xd9a440, 1);
     g.strokeCircle(p.x, p.y, 3 * s);
   }
-  fan(g, teak, southFace(mx - 0.8, mx + 0.8, dy + 0.004, 70, 74));
-  fan(g, lit(teak, 0.3), southFace(mx - 0.8, mx + 0.8, dy + 0.004, 73, 74));
+  outOf('wood', () => {
+    fan(g, teak, southFace(mx - 0.8, mx + 0.8, dy + 0.004, 70, 74));
+    fan(g, lit(teak, 0.3), southFace(mx - 0.8, mx + 0.8, dy + 0.004, 73, 74));
+  });
   for (const bx of [mx - 1.12, mx + 0.86]) {
-    fan(g, TEMPLE.cloth, southFace(bx, bx + 0.26, dy + 0.006, 32, 82));
-    fan(g, lit(TEMPLE.cloth, 0.12), southFace(bx, bx + 0.06, dy + 0.007, 32, 82));
+    outOf('paint', () => {
+      fan(g, TEMPLE.cloth, southFace(bx, bx + 0.26, dy + 0.006, 32, 82));
+      fan(g, lit(TEMPLE.cloth, 0.12), southFace(bx, bx + 0.06, dy + 0.007, 32, 82));
+    });
     g.lineStyle(1.1 * s, 0xf2e8d0, 0.85);
     for (let z = 38; z < 78; z += 7) {
       g.beginPath();
@@ -1403,17 +1421,21 @@ function drawTemple(g: G, x0: number, y0: number, x1: number, y1: number): void 
   cols.sort((a, b) => a.x + a.y - (b.x + b.y));
   for (const c of cols) {
     prism(g, c.x - 0.14, c.y - 0.14, c.x + 0.14, c.y + 0.14, 12, 4, stone, lit(stone, 0.2));
-    prism(g, c.x - 0.08, c.y - 0.08, c.x + 0.08, c.y + 0.08, 16, 80, teak, lit(teak, 0.2));
-    prism(g, c.x - 0.1, c.y - 0.1, c.x + 0.1, c.y + 0.1, 22, 3, copper, lit(copper, 0.3));
-    prism(g, c.x - 0.13, c.y - 0.13, c.x + 0.13, c.y + 0.13, 94, 4, teak, lit(teak, 0.25));
+    outOf('planks', () => { prism(g, c.x - 0.08, c.y - 0.08, c.x + 0.08, c.y + 0.08, 16, 80, teak, lit(teak, 0.2)); });
+    outOf('metal', () => { prism(g, c.x - 0.1, c.y - 0.1, c.x + 0.1, c.y + 0.1, 22, 3, copper, lit(copper, 0.3)); });
+    outOf('wood', () => { prism(g, c.x - 0.13, c.y - 0.13, c.x + 0.13, c.y + 0.13, 94, 4, teak, lit(teak, 0.25)); });
   }
-  fan(g, teak, southFace(deck.x0, deck.x1 + 0.04, deck.y1 + 0.04, 96, 100));
-  fan(g, shade(teak, 0.3), eastFace(deck.x1 + 0.04, deck.y0, deck.y1 + 0.04, 96, 100));
+  outOf('wood', () => {
+    fan(g, teak, southFace(deck.x0, deck.x1 + 0.04, deck.y1 + 0.04, 96, 100));
+    fan(g, shade(teak, 0.3), eastFace(deck.x1 + 0.04, deck.y0, deck.y1 + 0.04, 96, 100));
+  });
   const eave: Rect = inset(base, -0.1);
   const lip: Rect = inset(base, 0.3);
   const upper: Rect = inset(base, 1.95);
-  fan(g, shade(copper, 0.45), southFace(eave.x0, eave.x1, eave.y1, 96, 100));
-  fan(g, shade(copper, 0.55), eastFace(eave.x1, eave.y0, eave.y1, 96, 100));
+  outOf('metal', () => {
+    fan(g, shade(copper, 0.45), southFace(eave.x0, eave.x1, eave.y1, 96, 100));
+    fan(g, shade(copper, 0.55), eastFace(eave.x1, eave.y0, eave.y1, 96, 100));
+  });
   roofBand(g, eave, 100, lip, 107, copper, false);
   roofBand(g, lip, 107, upper, 128, copper, true);
   upturn(g, eave, 100, copper);
@@ -1432,7 +1454,7 @@ function drawTemple(g: G, x0: number, y0: number, x1: number, y1: number): void 
     hangingLantern(g, at, 0.9);
   }
   const clere: Rect = inset(upper, 0.25);
-  prism(g, clere.x0, clere.y0, clere.x1, clere.y1, 124, 38, wall);
+  outOf('stucco', () => { prism(g, clere.x0, clere.y0, clere.x1, clere.y1, 124, 38, wall); });
   for (let x = clere.x0 + 0.35; x < clere.x1 - 0.4; x += 0.5) fan(g, 0xffd27a, southFace(x, x + 0.28, clere.y1 + 0.01, 138, 156), 0.95);
   for (let y = clere.y0 + 0.35; y < clere.y1 - 0.4; y += 0.5) fan(g, shade(0xffd27a, 0.12), eastFace(clere.x1 + 0.01, y, y + 0.28, 138, 156), 0.95);
   fan(g, 0x24183c, southFace(clere.x0, clere.x1, clere.y1 + 0.02, 155, 162), 0.22);
@@ -1443,8 +1465,10 @@ function drawTemple(g: G, x0: number, y0: number, x1: number, y1: number): void 
   const cy = (crown.y0 + crown.y1) / 2;
   const peak: Rect = { x0: cx, y0: cy - ridgeHalf, x1: cx, y1: cy + ridgeHalf };
   const shoulder: Rect = inset(crown, 0.45);
-  fan(g, shade(copper, 0.45), southFace(crown.x0, crown.x1, crown.y1, 159, 162));
-  fan(g, shade(copper, 0.55), eastFace(crown.x1, crown.y0, crown.y1, 159, 162));
+  outOf('metal', () => {
+    fan(g, shade(copper, 0.45), southFace(crown.x0, crown.x1, crown.y1, 159, 162));
+    fan(g, shade(copper, 0.55), eastFace(crown.x1, crown.y0, crown.y1, 159, 162));
+  });
   roofBand(g, crown, 162, shoulder, 168, copper, false);
   roofBand(g, shoulder, 168, peak, 206, copper, true);
   upturn(g, crown, 162, copper);
@@ -1452,8 +1476,10 @@ function drawTemple(g: G, x0: number, y0: number, x1: number, y1: number): void 
   const ridgeB = P(cx, peak.y1, 206);
   g.lineStyle(3 * s, lit(copper, 0.35), 1);
   g.lineBetween(ridgeA.x, ridgeA.y, ridgeB.x, ridgeB.y);
-  prism(g, cx - 0.16, cy - 0.16, cx + 0.16, cy + 0.16, 204, 6, shade(copper, 0.1), lit(copper, 0.3));
-  prism(g, cx - 0.06, cy - 0.06, cx + 0.06, cy + 0.06, 210, 16, shade(copper, 0.1), lit(copper, 0.3));
+  outOf('metal', () => {
+    prism(g, cx - 0.16, cy - 0.16, cx + 0.16, cy + 0.16, 204, 6, shade(copper, 0.1), lit(copper, 0.3));
+    prism(g, cx - 0.06, cy - 0.06, cx + 0.06, cy + 0.06, 210, 16, shade(copper, 0.1), lit(copper, 0.3));
+  });
   const ball = P(cx, cy, 234);
   g.fillStyle(shade(copper, 0.2), 1);
   g.fillCircle(ball.x, ball.y, 10 * s);
@@ -1572,10 +1598,12 @@ function shikhara(g: G, cx: number, cy: number, hw0: number, z0: number, height:
   drum(g, cx, cy, r * 1.12, r * 1.12, top + 4.5, 6, stone, null, 24, true);
   drum(g, cx, cy, r * 1.12, r * 0.6, top + 10.5, 3, stone, lit(stone, 0.3), 20);
   const k = Math.max(0.6, hw0 / 1.9);
-  drum(g, cx, cy, 0.1 * k, 0.2 * k, top + 13.5, 5 * k, MANDIR.gold, null, 12);
-  drum(g, cx, cy, 0.2 * k, 0.12 * k, top + 13.5 + 5 * k, 5 * k, MANDIR.gold, null, 12);
-  drum(g, cx, cy, 0.06 * k, 0.06 * k, top + 13.5 + 10 * k, 3 * k, MANDIR.gold, lit(MANDIR.gold, 0.3), 8);
-  drum(g, cx, cy, 0.05 * k, 0, top + 13.5 + 13 * k, 12 * k, MANDIR.gold, null, 8);
+  outOf('metal', () => {
+    drum(g, cx, cy, 0.1 * k, 0.2 * k, top + 13.5, 5 * k, MANDIR.gold, null, 12);
+    drum(g, cx, cy, 0.2 * k, 0.12 * k, top + 13.5 + 5 * k, 5 * k, MANDIR.gold, null, 12);
+    drum(g, cx, cy, 0.06 * k, 0.06 * k, top + 13.5 + 10 * k, 3 * k, MANDIR.gold, lit(MANDIR.gold, 0.3), 8);
+    drum(g, cx, cy, 0.05 * k, 0, top + 13.5 + 13 * k, 12 * k, MANDIR.gold, null, 8);
+  });
   return top + 13.5 + 25 * k;
 }
 
@@ -1750,9 +1778,11 @@ function phamsana(g: G, r: Rect, z: number, tiers: number, stone: number): void 
   drum(g, cx, cy, w * 0.8, w * 0.95, zz, 4, stone, null, 16);
   drum(g, cx, cy, w * 0.95, w * 0.95, zz + 4, 4, stone, null, 16, true);
   drum(g, cx, cy, w * 0.95, w * 0.25, zz + 8, 6, stone, lit(stone, 0.2), 16);
-  drum(g, cx, cy, 0.06, 0.11, zz + 14, 3.5, MANDIR.gold, null, 10);
-  drum(g, cx, cy, 0.11, 0.05, zz + 17.5, 3.5, MANDIR.gold, null, 10);
-  drum(g, cx, cy, 0.035, 0, zz + 21, 7, MANDIR.gold, null, 8);
+  outOf('metal', () => {
+    drum(g, cx, cy, 0.06, 0.11, zz + 14, 3.5, MANDIR.gold, null, 10);
+    drum(g, cx, cy, 0.11, 0.05, zz + 17.5, 3.5, MANDIR.gold, null, 10);
+    drum(g, cx, cy, 0.035, 0, zz + 21, 7, MANDIR.gold, null, 8);
+  });
 }
 
 // A pierced jali window on a face: a glowing arch crossed by a stone lattice.
@@ -1805,14 +1835,14 @@ function drawGrandMandir(g: G, x0: number, y0: number, x1: number, y1: number, s
   prism(g, upper.x0, upper.y0, upper.x1, front - 0.05, 9, deck - 9, stone, lit(MANDIR.white, 0.1));
   bands(g, { ...base }, [3], MANDIR.red);
   bands(g, { x0: upper.x0, y0: upper.y0, x1: upper.x1, y1: front - 0.05 }, [12.5], MANDIR.red);
-  for (let x = base.x0 + 0.35; x < base.x1 - 0.2; x += 0.7) fan(g, shade(stone, 0.25), southFace(x, x + 0.012, front + 0.004, 0.5, 8.5), 0.6);
+  for (let x = base.x0 + 0.35; x < base.x1 - 0.2 && solidOf(g) === null; x += 0.7) fan(g, shade(stone, 0.25), southFace(x, x + 0.012, front + 0.004, 0.5, 8.5), 0.6);
   shoeRows(g, x0 + 0.25, mx - 1.4, y1 - 0.5, seed);
   shoeRows(g, mx + 1.5, x1 - 0.3, y1 - 0.5, seed + 1);
   frontSteps(g, mx, 1.05, y1 - 0.02, 1.0, deck, 4, lit(stone, 0.12));
   for (const dir of [-1, 1]) {
     const px = mx + dir * 1.2;
     prism(g, px - 0.15, y1 - 0.95, px + 0.15, y1 - 0.2, 0, deck + 6, stone, lit(stone, 0.25));
-    drum(g, px, y1 - 0.58, 0.05, 0.12, deck + 6, 3, MANDIR.brass, null, 10);
+    outOf('metal', () => { drum(g, px, y1 - 0.58, 0.05, 0.12, deck + 6, 3, MANDIR.brass, null, 10); });
     const flame = P(px, y1 - 0.58, deck + 10);
     g.fillStyle(0xffd890, 0.25);
     g.fillCircle(flame.x, flame.y, 9 * s);
@@ -1824,7 +1854,7 @@ function drawGrandMandir(g: G, x0: number, y0: number, x1: number, y1: number, s
   const scy = y0 + 0.4 + sx + 0.25;
   const wall = 54;
   fan(g, 0x24183c, [P(mx - sx, scy + sx, deck), P(mx + sx + 1.2, scy + sx, deck), P(mx + sx + 1.2, scy + sx + 0.6, deck), P(mx - sx + 0.3, scy + sx + 0.6, deck)], 0.12);
-  offsetBlock(g, mx, scy, sx, deck, wall, stone, lit(stone, 0.2), 0.08);
+  outOf('ashlar', () => { offsetBlock(g, mx, scy, sx, deck, wall, stone, lit(stone, 0.2), 0.08); });
   offsetBands(g, mx, scy, sx, 0.08, [deck + 4, deck + wall - 8], 3, lit(stone, 0.22));
   offsetBands(g, mx, scy, sx, 0.08, [deck + 7, deck + wall - 5], 1.4, MANDIR.red);
   const nx = mx + sx + sx * 0.16 + 0.006;
@@ -1837,7 +1867,7 @@ function drawGrandMandir(g: G, x0: number, y0: number, x1: number, y1: number, s
   const my0 = scy + sx;
   const md: Rect = { x0: mx - 2.5, y0: my0, x1: mx + 2.5, y1: front - 0.75 };
   const mwall = 44;
-  prism(g, md.x0, md.y0, md.x1, md.y1, deck, mwall, stone, lit(stone, 0.2));
+  outOf('ashlar', () => { prism(g, md.x0, md.y0, md.x1, md.y1, deck, mwall, stone, lit(stone, 0.2)); });
   bands(g, md, [deck + 4, deck + mwall - 5], MANDIR.red);
   for (const z of [deck + 2, deck + mwall - 3]) {
     fan(g, lit(stone, 0.25), southFace(md.x0, md.x1, md.y1 + 0.004, z - 2, z));
@@ -1852,7 +1882,7 @@ function drawGrandMandir(g: G, x0: number, y0: number, x1: number, y1: number, s
 
   const porch: Rect = { x0: mx - 1.2, y0: md.y1, x1: mx + 1.2, y1: front - 0.1 };
   const ph = 46;
-  mandirDoor(g, mx, md.y1 + 0.006, deck, 0.48, 28, 1, stone);
+  outOf('paint', () => { mandirDoor(g, mx, md.y1 + 0.006, deck, 0.48, 28, 1, stone); });
   for (const dir of [-1, 1]) hangingBell(g, P(mx + dir * 0.78, porch.y1 - 0.14, deck + ph - 2), 9, 1);
   for (const dir of [-1, 1]) mandirPillar(g, mx + dir * 1.02, porch.y1 - 0.14, deck, ph, stone);
   prism(g, porch.x0, porch.y0, porch.x1, porch.y1, deck + ph, 5, stone, lit(stone, 0.3));
@@ -1868,11 +1898,11 @@ function drawShoreMandir(g: G, x0: number, y0: number, x1: number, y1: number, s
   const mx = (x0 + x1) / 2;
   const deck = 8;
   const front = y1 - 0.55;
-  prism(g, x0 + 0.1, y0 + 0.1, x1 - 0.1, front, 0, deck, shade(MANDIR.sand, 0.04), lit(MANDIR.sand, 0.2));
+  outOf('stone', () => { prism(g, x0 + 0.1, y0 + 0.1, x1 - 0.1, front, 0, deck, shade(MANDIR.sand, 0.04), lit(MANDIR.sand, 0.2)); });
   bands(g, { x0: x0 + 0.1, y0: y0 + 0.1, x1: x1 - 0.1, y1: front }, [3.5], MANDIR.red);
   shoeRows(g, x0 + 0.2, mx - 0.7, y1 - 0.3, seed);
   shoeRows(g, mx + 0.75, x1 - 0.2, y1 - 0.3, seed + 1);
-  frontSteps(g, mx, 0.55, y1 - 0.02, 0.55, deck, 2, lit(MANDIR.sand, 0.1));
+  outOf('stone', () => { frontSteps(g, mx, 0.55, y1 - 0.02, 0.55, deck, 2, lit(MANDIR.sand, 0.1)); });
 
   const sx = 0.9;
   const scy = y0 + 0.35 + sx;
@@ -1885,7 +1915,7 @@ function drawShoreMandir(g: G, x0: number, y0: number, x1: number, y1: number, s
 
   const py0 = scy + sx + sx * 0.16;
   const ph = 44;
-  mandirDoor(g, mx, py0 + 0.004, deck, 0.27, 20, 0.85, stone);
+  outOf('paint', () => { mandirDoor(g, mx, py0 + 0.004, deck, 0.27, 20, 0.85, stone); });
   const porch: Rect = { x0: mx - 0.85, y0: py0 - 0.05, x1: mx + 0.85, y1: py0 + 0.5 };
   fan(g, 0x24183c, southFace(porch.x0 + 0.1, porch.x1 - 0.1, py0 + 0.02, deck + ph - 6, deck + ph), 0.16);
   hangingBell(g, P(mx + 0.42, porch.y1 - 0.12, deck + ph - 2), 8, 0.85);
@@ -2032,7 +2062,7 @@ export function streetTree(seed: number): StreetTree {
     return { ...at, color, alpha, r: 1 + rand() * 1.4 };
   });
   // Some broadleaf trees are in bloom: pink or white blossom, or a citrus tree in fruit.
-  const color = kind === 'broad' ? (seed % 9 === 2 ? 0xf7a8c0 : seed % 9 === 5 ? 0xfff2f4 : seed % 11 === 3 ? 0xffa53c : null) : null;
+  const color = kind === 'broad' ? (seed % 9 === 2 ? 0xf7a8c0 : seed % 9 === 5 ? 0xfff2f4 : seed % 11 === 6 ? 0xffa53c : null) : null;
   if (color === null) return { kind, leaf, clusters, flecks, bloom: null };
   const fruit = color === 0xffa53c;
   return { kind, leaf, clusters, flecks, bloom: { color, fruit, spots: Array.from({ length: fruit ? 12 : 30 }, () => spot(0.85)) } };
@@ -2127,8 +2157,11 @@ export function drawStreetLamp(g: G, c: number, r: number): void {
 export function drawContainer(g: G, c: number, r: number, seed: number): void {
   const colors = [0xc0503a, 0x3a7ac0, 0x4a9a5a, 0xd8a040, 0x8a5ac0];
   const col = colors[seed % colors.length] ?? 0xc0503a;
-  prism(g, c + 0.05, r + 0.1, c + 0.95, r + 0.9, 0, 36, col);
-  if (seed % 3 === 0) prism(g, c + 0.05, r + 0.1, c + 0.95, r + 0.9, 36, 36, colors[(seed + 2) % colors.length] ?? col);
+  outOf('ribbed', () => {
+    prism(g, c + 0.05, r + 0.1, c + 0.95, r + 0.9, 0, 36, col);
+    if (seed % 3 === 0) prism(g, c + 0.05, r + 0.1, c + 0.95, r + 0.9, 36, 36, colors[(seed + 2) % colors.length] ?? col);
+  });
+  if (solidOf(g) !== null) return;
   g.lineStyle(1 * ART_SCALE, shade(col, 0.35), 0.7);
   for (let i = 1; i < 6; i++) {
     const a = P(c + 0.05 + i * 0.15, r + 0.9, 2);

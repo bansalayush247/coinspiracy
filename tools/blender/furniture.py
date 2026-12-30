@@ -6,6 +6,7 @@ it and `b` from the wall it backs onto to its front.
 import math
 import random
 
+import bpy
 import numpy as np
 from mathutils import Vector, noise
 
@@ -122,6 +123,8 @@ def colours(shapes, low, high):
 
 
 def corners_of(parts):
+    # Blender works out where a new object stands only when asked.
+    bpy.context.view_layer.update()
     return [tuple(p.matrix_world @ Vector(c)) for p in parts for c in p.bound_box]
 
 
@@ -313,12 +316,34 @@ def lamp(piece, room):
     return parts, [s for s in piece["shapes"] if heights(s)[0] < LAMP - 1]
 
 
+def lantern(piece, room):
+    """The temple's paper lantern: thin paper stretched over bamboo hoops, lit from inside."""
+    paper = next(s for s in piece["shapes"] if s["kind"] == "sticker")
+    x, y, middle = paper["at"][0], -paper["at"][1], paper["at"][2]
+    wide, high = (max(p[i] for p in paper["pts"]) for i in (0, 1))
+    hoops, steps = 11, 8
+    rows = []
+    for i in range(hoops * steps + 1):
+        at = -0.94 + 1.88 * i / (hoops * steps)
+        # The paper sinks a little between two hoops.
+        r = wide * math.sqrt(1 - at * at) * (1 - 0.035 * math.sin(math.pi * (i % steps) / steps))
+        rows.append([(x + r * math.cos(j * math.tau / 64), y + r * math.sin(j * math.tau / 64), middle + high * at) for j in range(64)])
+    hoop = look.material(("fabric", False), 0x9A7A4E)
+    parts = [kit.skin(rows, look.material(("shade", False), paper["color"]))]
+    for i in range(1, hoops):
+        at = -0.94 + 1.88 * i / hoops
+        parts.append(kit.torus((x, y, middle + high * at), wide * math.sqrt(1 - at * at), 0.0028, hoop))
+    return parts, [s for s in piece["shapes"] if s["kind"] != "sticker"]
+
+
 def build(piece, room):
     """The modelled parts of a piece, their corners, and those of its drawn shapes that still stand."""
     kind, where = piece["piece"], room["room"]
     maker = {"bed": bed, "sofa": sofa, "hospitalBed": hospital_bed, "cushion": zafu, "plant": tulsi if where == "mandir" else plant}.get(kind)
     if kind == "lamp" and where not in ("temple", "mandir"):
         maker = lamp
+    if kind == "lamp" and where == "temple":
+        maker = lantern
     if maker is None:
         return [], [], piece["shapes"]
     parts, left = maker(piece, room)

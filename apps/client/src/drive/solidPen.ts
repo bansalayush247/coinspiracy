@@ -4,7 +4,7 @@
 import type Phaser from 'phaser';
 import { ART_SCALE, TALL, TILE_H, TILE_W } from '../game/iso.js';
 import { lit, shade } from '../game/palette.js';
-import { withWorldPoints, type BoxSide, type Finish, type ScreenPt, type SolidShapes, type Spot } from '../game/solid.js';
+import { madeNow, withWorldPoints, type BoxSide, type Finish, type Material, type ScreenPt, type SolidShapes, type Spot } from '../game/solid.js';
 import type { V3 } from './types.js';
 
 /** Which way a flat side of something upright looks. */
@@ -35,6 +35,16 @@ export interface Patch {
   readonly bent: boolean;
   /** What it is made of; left out, its colour tells. */
   readonly finish?: Finish;
+  /** What the thing it belongs to is made of, for a piece whose colour does not tell it is a lamp or a window. */
+  readonly stuff?: Material;
+  /** For a side of something round, how far round that lies, as a share of a turn, and how far it is all the way, in tiles. */
+  readonly round?: Round;
+}
+
+/** Where a side of something round lies. */
+export interface Round {
+  readonly share: number;
+  readonly girth: number;
 }
 
 /** A flat piece standing at a point and turning to face the viewer; its outline is in tiles to the right and up. */
@@ -48,6 +58,8 @@ export interface Sticker {
   /** A soft glow round a lamp, only seen after dark. */
   readonly halo: boolean;
   readonly finish?: Finish;
+  /** What it stands for, where it is a tuft of something that grows. */
+  readonly grows?: 'leaf' | 'flower';
 }
 
 /** A straight bar between two points, `width` tiles thick. */
@@ -74,7 +86,18 @@ const WALL_GAP = 0.004;
 const LOOK_BACK = 60;
 // How many corners a tuft has.
 const TUFT = 7;
+// A flower was drawn at most so many shapes after the leaves it grows among, and so near them, in tiles.
+const FLOWERS_AFTER = 24;
+const FLOWERS_WITHIN = 0.4;
 const PAINT: Finish = { made: 'paint' };
+// How far up a surface looks from where it counts as level.
+const LEVEL_FROM = 0.95;
+// What the top and the underside of something made of this show: a coping over masonry, more of the same where that is laid
+// all through, and plain paint for the rest.
+const LEVELS: Readonly<Partial<Record<Material, Material>>> = {
+  metal: 'metal', brick: 'stone', ashlar: 'stone', stone: 'stone', concrete: 'concrete', stucco: 'stucco', planks: 'planks', wood: 'wood',
+  steel: 'steel', ribbed: 'steel', rust: 'rust', earth: 'earth', seams: 'seams',
+};
 // Free-hand drawing within this many pixels of the last point belongs to it; farther off it goes with a point this near.
 const OWN_REACH = 60;
 const KNOWN_REACH = 26;
@@ -191,10 +214,11 @@ export class SolidPen implements SolidShapes {
       const a = (i / n) * Math.PI * 2;
       return this.#place([x + Math.cos(a) * r, y + Math.sin(a) * r, z / TALL]);
     };
+    const girth = 2 * n * foot * Math.sin(Math.PI / n) * this.#zoom;
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * Math.PI * 2;
       const pts = head < 1e-4 ? [at(i, foot, z0), at(i + 1, foot, z0), at(i, 0, z0 + height)] : [at(i, foot, z0), at(i + 1, foot, z0), at(i + 1, head, z0 + height), at(i, head, z0 + height)];
-      this.#push(pts, faceTone(color, unit([Math.cos(a), Math.sin(a), slope])), 1, { body: true });
+      this.#push(pts, faceTone(color, unit([Math.cos(a), Math.sin(a), slope])), 1, { body: true, round: { share: (i + 0.5) / n, girth } });
     }
     if (top !== null && head > 1e-4) this.#push(Array.from({ length: n }, (_, i) => at(i, head, z0 + height)), top, 1, { body: true });
   }
@@ -210,13 +234,22 @@ export class SolidPen implements SolidShapes {
     for (const side of ['north', 'west', 'south', 'east', 'top', 'under'] as const) {
       if (hidden.includes(side) || (side === 'under' && block.z0 < 0.2)) continue;
       const flat = side === 'top' || side === 'under';
-      this.#side(block, side, side === 'top' ? top : faceTone(color, SIDES[side]), flat && finish.made !== 'metal' ? PAINT : finish);
+      this.#side(block, side, side === 'top' ? top : faceTone(color, SIDES[side]), !flat ? finish : finish.made in LEVELS ? { made: LEVELS[finish.made] ?? 'paint' } : PAINT);
     }
   }
 
   tuft([x, y, z]: Spot, radius: number, color: number, finish: Finish): void {
     const pts = Array.from({ length: TUFT }, (_, i) => [Math.cos((i / TUFT) * Math.PI * 2 + 0.3) * radius, Math.sin((i / TUFT) * Math.PI * 2 + 0.3) * radius] as const);
-    this.shapes.push({ kind: 'sticker', at: this.#place([x, y, z / TALL]), pts, color, alpha: 1, bent: false, halo: false, finish });
+    const at = this.#place([x, y, z / TALL]);
+    const grows = finish.made === 'paint' ? this.#growing(at, color) : null;
+    this.shapes.push({ kind: 'sticker', at, pts, color, alpha: 1, bent: false, halo: false, finish, ...(grows === null ? {} : { grows }) });
+  }
+
+  // Green tufts are leaves, and any other colour right beside some is a flower; the rest are knobs, fish and the like.
+  #growing(at: V3, color: number): 'leaf' | 'flower' | null {
+    if (isGreen(color)) return 'leaf';
+    const beside = this.shapes.slice(-FLOWERS_AFTER).some((shape) => shape.kind === 'sticker' && shape.grows !== undefined && Math.hypot(...sub(shape.at, at)) < FLOWERS_WITHIN);
+    return beside ? 'flower' : null;
   }
 
   face(color: number, pts: readonly ScreenPt[], alpha: number): void {
@@ -585,18 +618,18 @@ export class SolidPen implements SolidShapes {
       top: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
       under: [[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]],
     };
-    this.shapes.push({ kind: 'patch', pts: pts[side], color, alpha: 1, block, side, body: true, bent: false, ...(finish === undefined ? {} : { finish }) });
+    this.shapes.push({ kind: 'patch', pts: pts[side], color, alpha: 1, block, side, body: true, bent: false, ...(finish === undefined ? ofStuff(side === 'top' || side === 'under') : { finish }) });
   }
 
   // Keeps an outline, laid flat against the wall it was painted on so that nothing floats in front of it.
-  #push(pts: readonly V3[], color: number, alpha: number, { body = false, bent = false, block, side }: { body?: boolean; bent?: boolean; block?: Block | undefined; side?: Side | undefined }): void {
-    const round = pts.filter((p, i) => Math.hypot(...sub(p, pts[(i + pts.length - 1) % pts.length] ?? p)) > 1e-6 || pts.length === 1);
-    if (round.length < 3) return;
-    const wall = body ? null : block !== undefined && (side === 'south' || side === 'east') ? { block, side } : this.#paintedOn(round);
+  #push(pts: readonly V3[], color: number, alpha: number, { body = false, bent = false, block, side, round }: { body?: boolean; bent?: boolean; block?: Block | undefined; side?: Side | undefined; round?: Round }): void {
+    const clean = pts.filter((p, i) => Math.hypot(...sub(p, pts[(i + pts.length - 1) % pts.length] ?? p)) > 1e-6 || pts.length === 1);
+    if (clean.length < 3) return;
+    const wall = body ? null : block !== undefined && (side === 'south' || side === 'east') ? { block, side } : this.#paintedOn(clean);
     const axis = wall?.side === 'south' || wall?.side === 'north' ? 1 : 0;
     const flush = wall === null ? 0 : frontOf(wall.block, wall.side) + (wall.side === 'south' || wall.side === 'east' ? WALL_GAP : -WALL_GAP);
-    const laid = wall === null ? round : round.map((p): V3 => (axis === 1 ? [p[0], flush, p[2]] : [flush, p[1], p[2]]));
-    this.shapes.push({ kind: 'patch', pts: laid, color, alpha, block: wall?.block ?? null, side: wall?.side ?? null, body, bent });
+    const laid = wall === null ? clean : clean.map((p): V3 => (axis === 1 ? [p[0], flush, p[2]] : [flush, p[1], p[2]]));
+    this.shapes.push({ kind: 'patch', pts: laid, color, alpha, block: wall?.block ?? null, side: wall?.side ?? null, body, bent, ...(round === undefined ? {} : { round }), ...ofStuff(Math.abs(normalOf(clean)[2]) > LEVEL_FROM) });
   }
 
   // The wall an upright outline was painted on: one looking south or east if there is any, as the city view only shows
@@ -626,6 +659,14 @@ export class SolidPen implements SolidShapes {
     return null;
   }
 }
+
+const isGreen = (color: number): boolean => ((color >> 8) & 255) > ((color >> 16) & 255) && ((color >> 8) & 255) >= (color & 255);
+
+const ofStuff = (level: boolean): { readonly stuff?: Material } => {
+  const made = madeNow();
+  const stuff = made !== null && level ? LEVELS[made] : made ?? undefined;
+  return stuff === undefined ? {} : { stuff };
+};
 
 type WallSide = 'south' | 'east' | 'north' | 'west';
 
