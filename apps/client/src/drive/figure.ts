@@ -155,19 +155,19 @@ export class Figures {
 
   // Where they are now and how they have moved since the last frame.
   #follow(person: PersonSeen, { eye, seconds, calm }: Watch): Motion {
-    const { who, x, y, look, down, away = false, showing = false } = person;
+    const { who, x, y, look, self, down, away = false, showing = false } = person;
     const key = lookKey(look);
     const toEye = Math.atan2(eye.y - y, eye.x - x);
     let m = this.#moving.get(who);
     if (m === undefined) {
-      const outfit = dress(look);
+      const outfit = dress(look, self);
       m = {
         x, y, seconds, heading: away ? eye.heading : ((outfit.own % 628) / 100), speed: 0, phase: PASSING, pace: 0, fall: down ? 1 : 0, look: 0, taken: [0, 0], doing: [null, null], signs: [null, null],
         bones: bonesAtRest(), hands: [bonesAtRest(), bonesAtRest()], fitted: new Map(), key, outfit,
       };
       this.#moving.set(who, m);
     }
-    if (m.key !== key) Object.assign(m, { key, outfit: dress(look) });
+    if (m.key !== key) Object.assign(m, { key, outfit: dress(look, self) });
     const dt = Math.max(0, Math.min(0.1, seconds - m.seconds));
     if (dt === 0) return m;
     const [mx, my] = [x - m.x, y - m.y];

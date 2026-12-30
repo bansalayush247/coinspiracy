@@ -5,6 +5,10 @@ import { LOOK_FLOATS, MOST, STUFFS } from './sculpt.js';
 import { NOISE } from './wallShader.js';
 import { HEAD, LIGHT, VIEW } from './shaders.js';
 
+// Where tools/blender/heads_clay.py puts the middle of a head, and how much of a model's unit a millimetre is there.
+const HEAD_AT = [0.012, 0, 1.73] as const;
+const HEAD_MM = 0.00145;
+
 // Puts a point of a model in the world, for the page and for the sun's pictures alike.
 const STANDS = `
 layout(location = 0) in vec3 aAt;
@@ -94,6 +98,12 @@ float bumps(vec3 p) {
   return mix(mix(q.x, q.y, f.x), mix(q.z, q.w, f.x), f.y) - 0.5;
 }
 
+// How near a place on a head is to another, 1 at it and fading out about as far off as it is wide.
+float around(vec3 p, vec3 middle, float wide) {
+  vec3 off = (p - middle) / wide;
+  return exp(-dot(off, off));
+}
+
 // What a smooth surface mirrors this way: the sky, and under it the street.
 vec3 mirrored(vec3 way) {
   vec3 low = uHaze.rgb * uTint.rgb * mix(0.34, 0.6, smoothstep(-0.5, 0.0, way.z));
@@ -179,12 +189,69 @@ void main() {
     bumpy = normalize(facing + (down - facing * dot(down, facing)) * across * 0.5 * sewn);
     wrap = 0.12;
   } else if (stuff == ${String(STUFFS.skin)}) {
-    // Skin is darkest looked straight into; its forms show in the sky it takes on where it turns away.
-    float turning = 1.0 - max(-dot(facing, way), 0.0);
-    float above = smoothstep(-0.5, 0.9, reflect(way, facing).z);
-    paint *= 1.0 + bumps(vRest * 26.0) * 0.12;
-    paint += mix(uMid.rgb, uWarm.rgb, 0.5) * (0.05 + 0.3 * turning * turning * turning) * above * mix(0.4, 1.0, open);
-    wrap = 0.3;
+    // Skin is mottled a little up close, and redder where the blood runs near it: on the cheeks, the nose and the ears.
+    float near = 1.0 - smoothstep(0.0015, 0.006, span);
+    paint *= 1.0 + bumps(vRest * 21.0) * 0.11 + (near > 0.0 ? bumps(vRest * 230.0) * 0.08 * near : 0.0);
+    vec3 face = (vec3(vRest.x, abs(vRest.y), vRest.z) - vec3(${HEAD_AT.map((v) => v.toFixed(3)).join(', ')})) / ${String(HEAD_MM)};
+    float blood = around(face, vec3(68.0, 42.0, -36.0), 24.0) * 0.8 + around(face, vec3(103.0, 0.0, -39.0), 15.0) + around(face, vec3(-8.0, 76.0, -8.0), 24.0) * 0.9;
+    paint *= mix(vec3(1.0), vec3(1.03, 0.84, 0.82), min(blood, 1.0) * 0.7);
+    // The lids and the hollow beside the nose are a little darker.
+    paint *= 1.0 - 0.2 * around(face, vec3(78.0, 25.0, 2.0), 15.0);
+    wrap = 0.16;
+  } else if (stuff == ${String(STUFFS.steel)}) {
+    // Paint on steel by the sea: faded in patches, chipped to primer and rust where it is knocked, and wept down from there.
+    float near = 1.0 - smoothstep(0.003, 0.014, span);
+    float broad = bumps(vRest * 5.0) + 0.5 * bumps(vRest * 13.0);
+    float weeps = bumps(vec3(vRest.xy * 34.0, vRest.z * 3.2)) + 0.6 * bumps(vec3(vRest.xy * 71.0, vRest.z * 5.0));
+    float chips = bumps(vRest * 23.0) + 0.55 * bumps(vRest * 57.0) + (near > 0.0 ? 0.35 * bumps(vRest * 150.0) * near : 0.0);
+    // The foot of a thing stands in the wet, and where it lies closed in the damp stays.
+    float damp = 0.1 * (1.0 - smoothstep(0.0, 0.16, vRest.z)) + 0.12 * (1.0 - open);
+    // Rust eats on where it has begun, so it lies in patches with sound paint between them.
+    float bare = smoothstep(0.3, 0.42, chips * 0.85 + broad * 0.8 + damp - 0.08);
+    float stain = smoothstep(0.08, 0.6, weeps + broad * 0.5 + damp * 1.6) * 0.42;
+    vec3 rust = mix(vec3(0.22, 0.1, 0.055), vec3(0.43, 0.2, 0.09), clamp(0.5 + bumps(vRest * 41.0) * 1.6, 0.0, 1.0));
+    paint *= 1.0 + broad * 0.16;
+    paint = mix(paint, paint * vec3(0.8, 0.62, 0.48), stain);
+    paint = mix(paint, rust, bare * 0.85);
+    shine *= 1.0 - 0.85 * bare - 0.4 * stain;
+    metal *= 1.0 - bare;
+  } else if (stuff == ${String(STUFFS.post)} || stuff == ${String(STUFFS.plank)} || stuff == ${String(STUFFS.beam)}) {
+    // Timber gone grey in the weather: long grain with splits in it, dark where it stays wet.
+    float near = 1.0 - smoothstep(0.002, 0.011, span);
+    vec3 lie = stuff == ${String(STUFFS.post)} ? vRest.xyz : stuff == ${String(STUFFS.plank)} ? vRest.yzx : vRest.zxy;
+    float grain = bumps(vec3(lie.xy * 62.0, lie.z * 3.4)) + 0.6 * bumps(vec3(lie.xy * 24.0, lie.z * 1.3));
+    float fine = near > 0.0 ? bumps(vec3(lie.xy * 190.0, lie.z * 7.0)) * near : 0.0;
+    float split = smoothstep(0.24, 0.36, bumps(vec3(lie.xy * 41.0, lie.z * 1.7)) + fine * 0.12) * near;
+    float greyed = clamp(0.36 + 0.5 * facing.z + bumps(vRest * 4.0), 0.0, 1.0);
+    paint = mix(paint, vec3(dot(paint, vec3(0.3, 0.59, 0.11))) * vec3(1.12, 1.07, 0.98) + 0.03, greyed * 0.45);
+    paint *= 1.0 + grain * 0.42 + fine * 0.3;
+    paint *= 1.0 - 0.62 * split;
+    wrap = 0.08;
+  } else if (stuff == ${String(STUFFS.stone)}) {
+    // Broken rock: speckled and cracked, with lichen on what lies high and dry, and dark with weed where the tide comes.
+    // Its nought is the water.
+    float near = 1.0 - smoothstep(0.003, 0.016, span);
+    float broad = bumps(vRest * 4.3) + 0.5 * bumps(vRest * 11.0);
+    float grit = 0.7 * bumps(vRest * 33.0) + 0.6 * bumps(vRest * 87.0) + (near > 0.0 ? 0.9 * bumps(vRest * 241.0) * near : 0.0);
+    float crack = (1.0 - smoothstep(0.0, 0.05, abs(bumps(vRest * vec3(8.0, 8.0, 13.0) + broad * 1.6 + grit * 0.25)))) * smoothstep(-0.02, 0.2, bumps(vRest * 10.0 + 7.0));
+    paint *= 1.0 + broad * 0.4 + grit * 0.42 - crack * 0.3;
+    float lichen = smoothstep(0.2, 0.36, bumps(vRest * 15.0) + 0.6 * bumps(vRest * 41.0) + 0.16 * facing.z) * smoothstep(0.1, 0.2, vRest.z);
+    paint = mix(paint, mix(vec3(0.56, 0.55, 0.42), vec3(0.62, 0.47, 0.2), step(0.12, bumps(vRest * 6.0))), lichen * 0.55);
+    float tide = vRest.z + 0.06 * bumps(vRest * 7.0) + 0.03 * bumps(vRest * 23.0);
+    float barnacles = smoothstep(0.1, 0.3, bumps(vRest * 63.0) + 0.2) * smoothstep(0.075, 0.095, tide) * (1.0 - smoothstep(0.105, 0.14, tide));
+    paint = mix(paint, vec3(0.6, 0.58, 0.53), barnacles * 0.5);
+    float wet = 1.0 - smoothstep(0.045, 0.1, tide);
+    paint = mix(paint, mix(paint * 0.4, vec3(0.08, 0.105, 0.055), 0.6), wet);
+    shine = mix(shine, 0.42, wet);
+    if (near > 0.0) {
+      // Every grain stands out a little; they lie as the model does, so they are turned with it.
+      vec3 p = vRest * 87.0;
+      float h = bumps(p);
+      vec3 rough = vec3(bumps(p + vec3(0.35, 0.0, 0.0)) - h, bumps(p + vec3(0.0, 0.35, 0.0)) - h, bumps(p + vec3(0.0, 0.0, 0.35)) - h);
+      rough = vec3(rough.x * uTurn.x - rough.y * uTurn.y, rough.x * uTurn.y + rough.y * uTurn.x, rough.z);
+      bumpy = normalize(facing - (rough - facing * dot(rough, facing)) * 1.1 * near);
+    }
+    wrap = 0.04;
   }
 
   bool lacquer = stuff == ${String(STUFFS.paint)};
@@ -206,18 +273,23 @@ void main() {
   float glow = vFinish.z;
   vec3 c = litUnder(paint * mix(shaded, 1.0, glow), vAt, facing, bumpy, glow, 1.0, sun);
   c += c * fuzz * edge * edge * edge * mix(0.6, 1.0, open);
+  if (stuff == ${String(STUFFS.skin)}) {
+    // Sunlight goes into skin and comes out again beside where it went in, red first: the edge of the shade glows.
+    float beyond = clamp((towardSun + 0.42) / 1.42, 0.0, 1.0) - max(towardSun, 0.0);
+    c += paint * vec3(0.55, 0.2, 0.12) * uSunlit.rgb * uTint.rgb * max(beyond, 0.0) * seen * mix(0.4, 1.0, open);
+  }
 
   if (shine > 0.0) {
     vec3 back = reflect(way, bumpy);
     float rim = edge * edge;
     float slant = lacquer ? 0.07 + 0.93 * rim * edge * sqrt(edge) : 0.05 + 0.95 * rim * rim * edge;
     float mirror = shine * mix(slant, 1.0, metal) * mix(0.35, 1.0, open);
-    vec3 around = lacquer || vFinish.w < 1.0 ? streetIn(back) : mirrored(back);
+    vec3 seenIn = lacquer || vFinish.w < 1.0 ? streetIn(back) : mirrored(back);
     // Rough things mirror only the light in general, not what stands round them.
-    around = mix(uMid.rgb * uTint.rgb * (0.55 + 0.45 * back.z), around, smoothstep(0.25, 0.8, shine));
+    seenIn = mix(uMid.rgb * uTint.rgb * (0.55 + 0.45 * back.z), seenIn, smoothstep(0.25, 0.8, shine));
     // Gold under a blue sky still looks like gold: bare metal takes on less of the sky's colour.
-    around = mix(around, vec3(dot(around, vec3(0.3, 0.55, 0.15))), 0.65 * metal);
-    c = mix(c, around * mix(vec3(1.0), paint * 1.25, metal), mirror);
+    seenIn = mix(seenIn, vec3(dot(seenIn, vec3(0.3, 0.55, 0.15))), 0.65 * metal);
+    c = mix(c, seenIn * mix(vec3(1.0), paint * 1.25, metal), mirror);
     float spot = max(dot(back, uSunToward.xyz), 0.0);
     float tight = exp2(3.0 + shine * 7.0);
     c += uDisc.rgb * uSunlit.a * seen * shine * (pow(spot, tight) * (0.25 + 0.9 * shine) + pow(spot, tight * 0.12) * 0.08) * mix(vec3(1.0), paint * 1.3, metal);

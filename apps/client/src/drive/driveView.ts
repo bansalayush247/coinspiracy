@@ -4,8 +4,10 @@ import { CHUNK, CITY_HEIGHT, CITY_WIDTH } from '@byzantine-council/shared/city';
 import { pileOf } from '../city/coinPile.js';
 import type { Around, CarSeen, DriveScene, DriveSwitches, PersonSeen, ShipSeen, WalkScene } from './around.js';
 import { buildBlock } from './cityMesh.js';
+import { complexionOf, numberOf } from './complexion.js';
 import { Cockpit, type CabinSheets } from './cockpit.js';
 import { Figures } from './figure.js';
+import { Dockside } from './dockside.js';
 import { DriveGround, groundHeight } from './ground.js';
 import { LAMPS, lampKey, lampLooks, streetLamps } from './lamps.js';
 import { mirrorSight, toPage } from './lens.js';
@@ -29,7 +31,7 @@ type Making = Generator<undefined, MeshData | null>;
 // Milliseconds a frame may spend making things, while driving and before the view opens.
 const WORK_MS = { driving: 3, opening: 14 } as const;
 // How far off, in tiles, things are still drawn, and how near a sign is before it is painted.
-const REACH = { cars: 62, people: 34, drops: 30, ships: 130, lamps: 75, signs: 70, names: 15 } as const;
+const REACH = { cars: 62, people: 34, drops: 30, ships: 130, docks: 110, lamps: 75, signs: 70, names: 15 } as const;
 // Every sign keeps a small picture for the distance, and those within `near` tiles a sharp one as well: how many canvas
 // pixels each of a board's own is painted with, and the most sharp ones kept.
 const SIGNS = { near: 20, kept: 30, small: 1.25, sharp: { high: 5, low: 2.5 } } as const;
@@ -91,6 +93,7 @@ export class DriveView {
   #figures: Figures;
   readonly #garage = new Garage();
   #fleet: Fleet;
+  #docks: Dockside;
   #blocks: Block[] = [];
   #models = new Map<string, Model>();
   readonly #boards: readonly StreetSign[];
@@ -123,6 +126,7 @@ export class DriveView {
     this.#shelf = new SculptShelf(renderer);
     this.#figures = new Figures(this.#shelf);
     this.#fleet = new Fleet(renderer);
+    this.#docks = new Dockside(this.#shelf);
     renderer.onLost = () => {
       this.#lost = true;
     };
@@ -135,6 +139,7 @@ export class DriveView {
       this.#shelf = new SculptShelf(renderer);
       this.#figures = new Figures(this.#shelf);
       this.#fleet = new Fleet(renderer);
+      this.#docks = new Dockside(this.#shelf);
     };
   }
 
@@ -212,7 +217,7 @@ export class DriveView {
       mirrors: this.#cockpit.mirrors(turn).map(({ now, ahead }) => ({ glass: now.box, corners: now.corners, ...mirrorSight(seat, fov, ahead, this.#w) })),
     });
     this.#cockpit.draw({
-      x: scene.x, y: scene.y, heading: scene.heading, speed: scene.speed, steer: scene.steer, throttle: scene.throttle, carColor: scene.color, robe: scene.robe,
+      x: scene.x, y: scene.y, heading: scene.heading, speed: scene.speed, steer: scene.steer, throttle: scene.throttle, carColor: scene.color, robe: scene.robe, skin: complexionOf(numberOf(scene.self)).skin,
       headlights, radio, daylight, raining, seconds, turn, cars: scene.cars, tags: this.#tags,
     });
   }
@@ -269,6 +274,7 @@ export class DriveView {
     for (const car of scene.cars) this.#addCar(car, eye, seconds);
     for (const ship of scene.ships) this.#addShip(ship, eye, seconds);
     this.#addLamps(eye);
+    this.#docks.add(this.#sculpts, eye, seconds, { calm: this.#calm.matches, dark: daylightNow() === 'dusk', far: REACH.docks });
     for (const { x, y, amount } of scene.drops) {
       if (Math.hypot(x - eye.x, y - eye.y) > REACH.drops) continue;
       const model = this.#model(`coins ${String(pileOf(amount).stacks)} ${String(pileOf(amount).height)}`, function* (): Making {
@@ -372,7 +378,7 @@ export class DriveView {
     const { x, y, heading, color, style, occupied, alpha } = car;
     if (Math.hypot(x - eye.x, y - eye.y) > REACH.cars) return;
     const floor = groundHeight(x, y);
-    const shown = this.#garage.car(this.#shelf, car, floor, seconds);
+    const shown = this.#garage.car(this.#shelf, car, floor, seconds, Math.hypot(car.x - eye.x, car.y - eye.y));
     if (shown !== null) {
       this.#sculpts.push(...shown.parts);
       const under = this.#model(`under car ${style} ${String(occupied)}`, function* (): Making {

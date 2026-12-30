@@ -83,9 +83,9 @@ function partOf({ sculpt, x, y, z, heading, scale, looks, frame = [0, 0, 0], bon
   return { points, faces, slots, looks: Array.from({ length: count }, (_, i) => ({ color: colour(i), stuff: names[looks[i * LOOK_FLOATS + 3] ?? 0] ?? 'plain', metal: looks[i * LOOK_FLOATS + 5] ?? 0, glow: looks[i * LOOK_FLOATS + 6] ?? 0 })) };
 }
 
-const crowd = CROWD.map(([costume, seat, degrees]) => {
+const crowd = CROWD.map(([costume, seat, degrees], i) => {
   const figures = new Figures(shelf);
-  const person: PersonSeen = { who: {}, x: 0, y: 0, look: { robe: robeColors(seat, NO_WEAR), wear: NO_WEAR, costume: EVERYDAY_COSTUMES[costume] ?? null }, hop: 0, down: false, name: null, accent: '#fff' };
+  const person: PersonSeen = { who: {}, self: `window ${String(i)}`, x: 0, y: 0, look: { robe: robeColors(seat, NO_WEAR), wear: NO_WEAR, costume: EVERYDAY_COSTUMES[costume] ?? null }, hop: 0, down: false, name: null, accent: '#fff' };
   let out: Sculpted[] = [];
   for (let t = 0; t <= STOOD_S; t += FRAME_S) {
     out = [];

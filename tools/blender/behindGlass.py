@@ -2,7 +2,7 @@
 the people in it.
 
     blender --background --factory-startup --python-exit-code 1 --python tools/blender/behindGlass.py -- RAW [--people FILE] [name ...]
-    blender --background --factory-startup --python-exit-code 1 --python tools/blender/behindGlass.py -- RAW --pack OUT
+    blender --background --factory-startup --python-exit-code 1 --python tools/blender/behindGlass.py -- RAW --pack OUT [name ...]
 
 The first renders the named rooms (all of them if none is named) to the folder RAW, and the people that
 tools/blender/townsfolk.ts wrote to FILE. The second lays them out on the sheets that roomSheets.ts reads.
@@ -1392,11 +1392,11 @@ def save(px, path):
     print(path.name, wide, high, path.stat().st_size // 1024, "KB")
 
 
-def pack(raw, out):
-    """Every room's two sheets as one picture, the first on top. A back wall's alpha says how much gives light of its own;
+def pack(raw, out, names):
+    """The two sheets of every room, or of those named, as one picture, the first on top. A back wall's alpha says how much gives light of its own;
     that of what stands in front is nothing, half where something is, and full where that gives light."""
     out.mkdir(parents=True, exist_ok=True)
-    for name in (*ROOMS, "people"):
+    for name in names or (*ROOMS, "people"):
         halves = sorted(raw.glob("people-[0-9].webp")) if name == "people" else [raw / f"{name}-back.webp", raw / f"{name}-middle.webp"]
         sheets = []
         for path in halves:
@@ -1422,7 +1422,7 @@ def main():
     raw = args.raw.resolve()
     raw.mkdir(parents=True, exist_ok=True)
     if args.pack:
-        pack(raw, args.pack.resolve())
+        pack(raw, args.pack.resolve(), args.names)
         return
     if args.people:
         people(args.people, raw, args.samples)

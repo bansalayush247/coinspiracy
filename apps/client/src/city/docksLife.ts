@@ -126,11 +126,16 @@ export function drawAfloat(g: G, which: number): void {
   else drawMooringBuoy(g, buoy.color);
 }
 
-/** Draws the two lines that hold a boat to the nearest of the jetties. */
-export function drawMooringLines(g: G, { x, y }: Mooring, jetties: readonly Box[]): void {
+/** The two lines that hold a boat to the nearest of the jetties, west and east: where each leaves her side and where it is made fast. */
+export function mooringEnds({ x, y }: Mooring, jetties: readonly Box[]): readonly { readonly boat: V3; readonly jetty: V3 }[] {
   const edges = jetties.flatMap(({ r0, r1 }) => [r0 + 0.06, r1 + 0.94]);
   const edge = edges.reduce((best, e) => (Math.abs(e - y) < Math.abs(best - y) ? e : best), edges[0] ?? y);
-  for (const dx of [-1, 1]) mooringLine(g, [x + dx * 0.96, y + Math.sign(edge - y) * 0.24, 0.34], [x + dx * 1.5, edge, 0.14], 0.9);
+  return [-1, 1].map((dx) => ({ boat: [x + dx * 0.96, y + Math.sign(edge - y) * 0.24, 0.34], jetty: [x + dx * 1.5, edge, 0.14] }));
+}
+
+/** Draws the two lines that hold a boat to the nearest of the jetties. */
+export function drawMooringLines(g: G, mooring: Mooring, jetties: readonly Box[]): void {
+  for (const { boat, jetty } of mooringEnds(mooring, jetties)) mooringLine(g, boat, jetty, 0.9);
 }
 
 /** Everything that moves in the Reef Docks; `night` keeps it quiet for a story. Call `update` every frame on the street. */

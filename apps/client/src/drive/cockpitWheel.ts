@@ -7,14 +7,15 @@ import type { CockpitState } from './types.js';
 
 type Robe = CockpitState['robe'];
 
-// The hands' colours in the guardians' own art.
-const SKIN = 0xe8c4a8;
-const SKIN_SHADE = 0xb8948a;
+// What the hands turn to in the shade and in the light, and at the nails.
+const SHADE = [0x4e2c34, 0.32] as const;
+const LIGHT = [0xffe6d2, 0.2] as const;
+const NAIL = [0xffe0d6, 0.42] as const;
 // The wheel leans back from the driver, so it looks this much shorter than it is wide.
 const TILT = 0.95;
 
-/** Draws the wheel turned by `angle`, held by hands that have moved round by `grip` (radians, positive to the right). */
-export function drawWheel(ctx: Ctx, l: CockpitLayout, cab: Cabin, paint: WheelPaint, angle: number, grip: number, shake: number, robe: Robe): void {
+/** Draws the wheel turned by `angle`, held by hands in the colour `skin` that have moved round by `grip` (radians, positive to the right). */
+export function drawWheel(ctx: Ctx, l: CockpitLayout, cab: Cabin, paint: WheelPaint, angle: number, grip: number, shake: number, robe: Robe, skin: number): void {
   const { x, y, r } = l.wheel;
   const wheel: Turned = { ctx, cab, look: cab.look.wheel, paint, r, k: r / 190, angle };
   ctx.save();
@@ -25,13 +26,13 @@ export function drawWheel(ctx: Ctx, l: CockpitLayout, cab: Cabin, paint: WheelPa
   drawHub(wheel);
   drawRim(wheel);
   ctx.restore();
-  hand(ctx, l, cab, -1, angle, grip, shake, robe);
-  hand(ctx, l, cab, 1, angle, grip, shake, robe);
+  hand(ctx, l, cab, -1, angle, grip, shake, robe, skin);
+  hand(ctx, l, cab, 1, angle, grip, shake, robe, skin);
 }
 
 // One hand on the rim with its sleeve. The hand is worked out with the rim running left to right under it: x toward the
 // top of the wheel, y in toward the hub.
-function hand(ctx: Ctx, l: CockpitLayout, cab: Cabin, side: -1 | 1, angle: number, grip: number, shake: number, robe: Robe): void {
+function hand(ctx: Ctx, l: CockpitLayout, cab: Cabin, side: -1 | 1, angle: number, grip: number, shake: number, robe: Robe, skin: number): void {
   const { x, y, r } = l.wheel;
   const k = r / 190;
   const a = side * 0.9 + grip;
@@ -42,15 +43,15 @@ function hand(ctx: Ctx, l: CockpitLayout, cab: Cabin, side: -1 | 1, angle: numbe
   ctx.translate(px, py);
   ctx.rotate(a);
   ctx.scale(-side * k * 1.08, k * 1.08);
-  paintHand(ctx, cab);
+  paintHand(ctx, cab, skin);
   ctx.restore();
   sleeve(ctx, l, cab, side, [px, py], a, k, robe);
 }
 
-function paintHand(ctx: Ctx, cab: Cabin): void {
-  const skin = cab.tone(SKIN);
-  const dark = cab.tone(SKIN_SHADE);
-  const line = css(cab.tone(mix(SKIN_SHADE, TRIM.ink, 0.5)), 0.85);
+function paintHand(ctx: Ctx, cab: Cabin, color: number): void {
+  const skin = cab.tone(color);
+  const dark = cab.tone(mix(color, ...SHADE));
+  const line = css(cab.tone(mix(mix(color, ...SHADE), TRIM.ink, 0.5)), 0.85);
   const blob = (pts: readonly Pt[], fill: string | CanvasGradient): void => {
     ctx.beginPath();
     smooth(ctx, pts, true);
@@ -82,7 +83,7 @@ function paintHand(ctx: Ctx, cab: Cabin): void {
   }
   // The back of the hand, with the light on its upper side.
   const back: readonly Pt[] = [[37, -3], [34, 7], [18, 13], [-6, 17], [-34, 23], [-68, 25], [-72, -9], [-46, -14], [-30, -7], [-21, -9.5], [-11, -7.5], [-2, -10.5], [8, -8.5], [18, -10.5], [28, -8]];
-  blob(back, linear(ctx, 20, -13, -14, 24, [[0, css(mix(skin, cab.tone(0xffffff), 0.2))], [0.45, css(skin)], [1, css(dark)]]));
+  blob(back, linear(ctx, 20, -13, -14, 24, [[0, css(mix(skin, cab.tone(LIGHT[0]), LIGHT[1]))], [0.45, css(skin)], [1, css(dark)]]));
   ctx.strokeStyle = css(dark, 0.75);
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -94,8 +95,8 @@ function paintHand(ctx: Ctx, cab: Cabin): void {
   // The thumb lies along the rim toward the top of the wheel.
   const thumb: readonly Pt[] = [[-32, 17], [-12, 4], [12, 0.5], [32, -0.5], [44, 2], [47, 7.5], [42, 13], [26, 14], [8, 17], [-12, 23]];
   blob(thumb.map(([x, y]) => [x, y + 2.4] as const), css(TRIM.ink, 0.22));
-  blob(thumb, linear(ctx, 0, -2, 0, 22, [[0, css(mix(skin, cab.tone(0xffffff), 0.22))], [0.5, css(skin)], [1, css(dark)]]));
-  blob([[36.5, 3.6], [43, 4.4], [43.6, 8.6], [37.4, 10]], css(mix(skin, cab.tone(0xfff3ea), 0.6)));
+  blob(thumb, linear(ctx, 0, -2, 0, 22, [[0, css(mix(skin, cab.tone(LIGHT[0]), LIGHT[1]))], [0.5, css(skin)], [1, css(dark)]]));
+  blob([[36.5, 3.6], [43, 4.4], [43.6, 8.6], [37.4, 10]], css(mix(skin, cab.tone(NAIL[0]), NAIL[1])));
 }
 
 // The robe's wide sleeve, from the wrist back to an elbow off the page.

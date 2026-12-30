@@ -238,7 +238,7 @@ export class Cockpit {
       travelled: calm ? 0 : motion.travelled,
     });
     const rumble = calm ? 0 : Math.sin(state.seconds * 47) * Math.min(1, Math.abs(state.speed) / 4) * 0.5 * l.u;
-    drawWheel(ctx, l, cab, wheel, motion.wheel, motion.grip, rumble, state.robe);
+    drawWheel(ctx, l, cab, wheel, motion.wheel, motion.grip, rumble, state.robe, state.skin);
   }
 
   /** Draws only what floats over the street, for somebody on foot: names, and whatever `more` adds to them. */

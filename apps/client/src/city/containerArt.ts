@@ -33,8 +33,10 @@ export const LIVERIES: readonly Livery[] = [
   { paint: 0xc49a3f, name: '', ink: 0x3b2f2a },
 ];
 
+const turnOf = (seed: number): number => ((seed % LIVERIES.length) + LIVERIES.length) % LIVERIES.length;
+
 /** The livery a number picks. */
-export const liveryOf = (seed: number): Livery => LIVERIES[((seed % LIVERIES.length) + LIVERIES.length) % LIVERIES.length] ?? { paint: 0x7e3430, name: 'VANCE', ink: 0xf2e6d2 };
+export const liveryOf = (seed: number): Livery => LIVERIES[turnOf(seed)] ?? { paint: 0x7e3430, name: 'VANCE', ink: 0xf2e6d2 };
 
 const RUST = 0x8a4a30;
 
@@ -125,19 +127,30 @@ export function drawContainerBox(g: G, middle: V3, long: number, livery: Livery,
 /** How high a stack stands, in tiles. */
 export const stackTop = (tiers: number): number => tiers * BOX.high;
 
+/** One container of a stack: the middle of its underside, how long it is, and the number of its livery in `LIVERIES`. */
+export interface StackedBox {
+  readonly at: V3;
+  readonly long: number;
+  readonly livery: number;
+}
+
+/** The containers of a stack from the ground up, none of them quite square on the one below. */
+export function boxesOf(stack: ContainerStack): readonly StackedBox[] {
+  const { box: { c0, r0, c1 }, tiers } = stack;
+  const place = CONTAINER_STACKS.indexOf(stack);
+  return Array.from({ length: tiers }, (_, k) => {
+    const slip = k === 0 ? 0 : (rng(c0 * 31 + r0 * 7 + k)() - 0.5) * 0.05;
+    // Seven steps round the liveries a stack and three a tier, so no two side by side match.
+    return { at: [(c0 + c1 + 1) / 2 + slip, r0 + 0.54, k * BOX.high], long: c1 - c0 + 1 - 0.08, livery: turnOf(place * 7 + k * 3) };
+  });
+}
+
 /** A stack of containers on its own tiles, with the shadow it throws east. */
 export function drawContainerStack(g: G, stack: ContainerStack): void {
   const { box: { c0, r0, c1 }, tiers } = stack;
-  const place = CONTAINER_STACKS.indexOf(stack);
-  const long = c1 - c0 + 1 - 0.08;
-  const [x, y] = [(c0 + c1 + 1) / 2, r0 + 0.54];
   const throwEast = 0.34 * tiers;
   fill(g, 0x24183c, [at(c0 + 0.04, r0 + 0.95), at(c1 + 0.96, r0 + 0.95), at(c1 + 0.96 + throwEast, r0 + 0.99), at(c1 + 0.96 + throwEast, r0 + 0.2), at(c1 + 0.96, r0 + 0.13)], 0.2);
-  for (let k = 0; k < tiers; k++) {
-    const slip = k === 0 ? 0 : (rng(c0 * 31 + r0 * 7 + k)() - 0.5) * 0.05;
-    // Seven steps round the liveries a stack and three a tier, so no two side by side match.
-    drawContainerBox(g, [x + slip, y, k * BOX.high], long, liveryOf(place * 7 + k * 3), c0 * 97 + r0 * 13 + k);
-  }
+  for (const [k, { at: middle, long, livery }] of boxesOf(stack).entries()) drawContainerBox(g, middle, long, liveryOf(livery), c0 * 97 + r0 * 13 + k);
 }
 
 const DRUMS = [0x2f6fa0, 0xb5452f, 0x3f7a55, 0xd09a34, 0x2f6fa0] as const;

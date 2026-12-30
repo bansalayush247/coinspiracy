@@ -178,6 +178,8 @@ export interface CockpitState {
   readonly carColor: number;
   /** The driver's robe, for the sleeves on the wheel. */
   readonly robe: { readonly lit: number; readonly shadow: number; readonly highlight: number };
+  /** The colour of the driver's hands. */
+  readonly skin: number;
   readonly headlights: boolean;
   readonly radio: boolean;
   readonly daylight: Daylight;

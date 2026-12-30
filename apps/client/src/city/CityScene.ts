@@ -22,6 +22,7 @@ import { PhysicsFx, makeFxTextures } from '../game/physics.js';
 import { CorrectionSmoother, Predictor, type PendingInput } from '../game/prediction.js';
 import { Townsfolk } from '../game/townsfolk.js';
 import type { Around, CarSeen, DriveScene, PersonSeen, ShipSeen, WalkScene } from '../drive/around.js';
+import type { PersonLook } from '../drive/movers.js';
 import type { Pop } from '../drive/streetMarks.js';
 import type { FigurePose } from '../drive/types.js';
 import { roomBackdrop } from './interiorArt.js';
@@ -78,6 +79,7 @@ const CAR_SNAP_TILES = 2;
 const CAR_TURN_HALF_LIFE_MS = 45;
 const CAR_REDRAW_MINE = 0.012;
 const CAR_REDRAW_OTHERS = 0.02;
+const lookOf = ({ seat, wear }: Pick<Avatar, 'seat' | 'wear'>): PersonLook => ({ robe: robeColors(seat, wear), wear, costume: null });
 const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const SIGN_RANGE = 9;
 const SIGN_TAG_ALPHA = 0.28;
@@ -544,6 +546,7 @@ export class CityScene extends Phaser.Scene {
       ...driveControls(mine.heading, speed, this.#driveInput()),
       color: mine.color,
       robe: robeColors(me.seat, me.wear),
+      self: me.label.text,
     };
   }
 
@@ -563,7 +566,7 @@ export class CityScene extends Phaser.Scene {
     // An act moves the whole body up and down; otherwise only a jump does.
     const up = action === null ? a.hop * 0.5 : -body.y * PERSON_SCALE;
     return {
-      who: a, x: a.pos.x, y: a.pos.y, look: { robe: robeColors(a.seat, a.wear), wear: a.wear, costume: null },
+      who: a, x: a.pos.x, y: a.pos.y, look: lookOf(a), self: a.label.text,
       hop: up / (TALL * ART_SCALE), down: a.down, name: a.label.text, accent: a.npc ? '#ff9c85' : '#fff1de',
       pose, reaches: action?.reaches ?? [], showing: action !== null,
       health: a.health < MAX_HEALTH && !a.down ? a.health / MAX_HEALTH : null, shielded: a.shielded, talking: a.talk.shown,
@@ -580,7 +583,7 @@ export class CityScene extends Phaser.Scene {
       const driver = this.#avatars.get(c.driver);
       cars.push({
         who: c, x: c.pos.x, y: c.pos.y, heading: c.heading, color: c.color, style: styleForColor(c.color), occupied: c.driver !== '', alpha: 1,
-        ...(driver === undefined ? {} : { robe: robeColors(driver.seat, driver.wear).lit }),
+        ...(driver === undefined ? {} : { driver: { look: lookOf(driver), self: driver.label.text } }),
       });
     }
     this.#traffic?.seen(cars, ships);

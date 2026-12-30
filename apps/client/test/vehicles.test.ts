@@ -6,18 +6,21 @@ import { FERRY_TUNING, SHIP_ROUTES, type ShipKind } from '@byzantine-council/sha
 import { styleForColor, type CarStyle } from '../src/city/carArt.js';
 import { BOAT_LOOKS } from '../src/city/docksLife.js';
 import { shipSheetName } from '../src/city/shipPictures.js';
+import type { Costume } from '../src/game/costumes.js';
+import { NO_WEAR, type Wear } from '../src/game/guardianArt.js';
+import { seatColors } from '../src/game/palette.js';
 import type { CarSeen, ShipSeen } from '../src/drive/around.js';
+import { seated, strangerAt } from '../src/drive/driver.js';
 import { BONE_FLOATS, bonesAtRest, looksOf, readSculpt, type Sculpt, type SlotLook } from '../src/drive/sculpt.js';
 import type { GpuSculpt } from '../src/drive/sculptPass.js';
 import type { Shelved } from '../src/drive/shelf.js';
 import type { V3 } from '../src/drive/types.js';
-import { CHASSIS, CarMotion, Fleet, Garage, buildBowName, buildFoam, buildUnderCar, carLooks, foamTurns, shipLooks, shipModel, type VehicleShelf } from '../src/drive/vehicles.js';
+import { CHASSIS, CarMotion, Fleet, Garage, buildBowName, buildFoam, buildUnderCar, carLooks, foamTurns, shipLooks, shipModel, type Shown, type VehicleShelf } from '../src/drive/vehicles.js';
 
 vi.mock('phaser', () => ({ default: { Geom: { Rectangle: vi.fn() } } }));
 
 const SCULPTS = join(import.meta.dirname, '../src/art/sculpts');
 const STYLES = Object.keys(CHASSIS) as CarStyle[];
-const DRIVERS = ['car-driver', 'car-driver-bare'];
 const MOST_BYTES = { car: 1.2 * 1024 * 1024, ship: 2.5 * 1024 * 1024 };
 // Every ship the city can show: those that sail by, the guardians' own ferry, and the boats at the jetties.
 const SHIPS: readonly (readonly [ShipKind, number])[] = [
@@ -60,6 +63,7 @@ function shelfOf(): Asked {
     },
   };
 }
+const namesOf = (shown: Shown | null | undefined): readonly string[] => shown?.parts.map(({ sculpt }) => (sculpt as unknown as { name: string }).name) ?? [];
 const empty: VehicleShelf = { get: () => null, looks: () => new Float32Array() };
 
 const LATER = 100;
@@ -101,16 +105,49 @@ describe('the cars of the street', () => {
     const [shelf, garage] = [shelfOf(), new Garage()];
     expect(garage.car(shelf, carOf('sedan', false), 0, LATER)?.parts).toHaveLength(1);
     const driven = garage.car(shelf, carOf('sedan', true), 0, LATER);
-    expect(driven?.parts).toHaveLength(2);
-    const names = driven?.parts.map(({ sculpt }) => (sculpt as unknown as { name: string }).name);
-    expect(names?.[0]).toBe('car-sedan');
-    expect(DRIVERS).toContain(names?.[1]);
+    expect(namesOf(driven).slice(0, 4)).toEqual(['car-sedan', 'car-driver', expect.stringMatching(/^(hood|cowl)-/), expect.stringMatching(/^head-/)]);
     const lamps = (on: boolean) => carLooks('sedan', 0, { on, braking: false, blink: null });
     for (const slot of ['lamp', 'led', 'tail']) {
       expect(lamps(true)[slot]?.glow, slot).toBeGreaterThan(0.5);
       expect(lamps(false)[slot]?.glow ?? 0, slot).toBe(0);
     }
     expect(buildUnderCar('sedan', true)?.vertices.byteLength).toBeGreaterThan(buildUnderCar('sedan', false)?.vertices.byteLength ?? Infinity);
+  });
+
+  it('seat their driver no higher than the roof, with the head on the robe', () => {
+    const garage = new Garage();
+    for (const style of STYLES) {
+      const [body, robe, , head] = garage.car(shelfOf(), carOf(style, true), 0, LATER)?.parts ?? [];
+      if (body === undefined || robe === undefined || head === undefined) throw new Error(`nobody drives the ${style}`);
+      const [car, face] = [read(`car-${style}`).box, read('head-bare').box];
+      expect(head.z + face.top * head.scale, style).toBeLessThan(car.top);
+      expect(head.z + face.top * head.scale, style).toBeGreaterThan(robe.z + read('car-driver').box.top);
+      expect([head.x, head.y], style).toEqual([robe.x, robe.y]);
+    }
+  });
+
+  it('are driven by whoever got in, and by strangers who differ', () => {
+    const garage = new Garage();
+    const known = { look: { robe: seatColors(1), wear: { ...NO_WEAR, hair: 'hair:mohawk', hat: '' }, costume: null }, self: 'Rook' };
+    expect(namesOf(garage.car(shelfOf(), carOf('suv', true, { driver: known }), 0, LATER))).toContain('hair-mohawk');
+    const strangers = Array.from({ length: 24 }, (_, i) => seated(strangerAt(i)).map(({ model, key }) => `${model} ${key}`).join());
+    expect(new Set(strangers).size).toBe(strangers.length);
+    expect(seated(strangerAt(3))).toEqual(seated(strangerAt(3)).map((part) => ({ ...part, looks: expect.any(Function) as unknown })));
+  });
+
+  it('take off a hat that would go through the roof, and nothing else', () => {
+    const models = (wear: Partial<Wear>, costume: Costume | null = null) => seated({ look: { robe: seatColors(1), wear: { ...NO_WEAR, ...wear }, costume }, self: 'Rook' }).map(({ model }) => model);
+    expect(models({ hat: 'hat:cap' })).toContain('hat-surf');
+    expect(models({ hat: 'hat:archon', shades: 'shades:classic' })).toEqual(expect.arrayContaining(['eyes-classic']));
+    expect(models({ hat: 'hat:archon' })).not.toContain('hat-archon');
+    expect(models({}, { head: ['topHat', 0], neck: ['scarf', 0x3b4a7a], prop: ['basket', 0] })).toEqual(expect.arrayContaining(['neck-scarf']));
+    expect(models({}, { head: ['topHat', 0], prop: ['basket', 0] }).filter((model) => /^(hat|prop)-/.test(model))).toEqual([]);
+  });
+
+  it('show only the plainest of a driver far off', () => {
+    const parts = (away: number) => new Garage().car(shelfOf(), carOf('van', true), 0, LATER, away)?.parts.length ?? 0;
+    expect(parts(60)).toBeLessThan(parts(2));
+    expect(parts(60)).toBe(4);
   });
 
   it('blink on the side they turn to, and brighten their tail when they brake', () => {

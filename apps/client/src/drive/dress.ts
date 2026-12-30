@@ -2,7 +2,8 @@
 // look gives the same clothes on every screen, and those who only pass by are told apart by more than their colours.
 import type { NeckPiece, PropPiece } from '../game/costumes.js';
 import { palette } from '../game/guardianArt.js';
-import { COLORS, mix } from '../game/palette.js';
+import { mix } from '../game/palette.js';
+import { complexionOf, numberOf } from './complexion.js';
 import { headParts, hoodDown } from './headwear.js';
 import type { PersonLook } from './movers.js';
 import type { SlotLook } from './sculpt.js';
@@ -68,20 +69,12 @@ export function dyed(color: number): number {
   return (R << 16) | (G << 8) | B;
 }
 
-/** The number a text always gives, spread evenly. */
-export function numberOf(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  h ^= h >>> 15;
-  return Math.imul(h, 0x2c1b3c6d) >>> 0;
-}
-
 const pick = <T>(from: readonly [T, ...T[]] | readonly T[], n: number): T => from[n % from.length] as T;
 
 const cloth = (color: number): SlotLook => ({ color, stuff: 'cloth' });
 
-/** The colours of a robe, its hood and its belt. */
-export function robeLooks({ robe, wear }: PersonLook, own: number): Readonly<Record<string, SlotLook>> {
+/** The colours of a robe, its hood and its belt, and of the hands that come out of it. */
+export function robeLooks({ robe, wear }: PersonLook, own: number, skin: number): Readonly<Record<string, SlotLook>> {
   const wool = dyed(robe.lit);
   const [, , third] = palette(wear.outfit);
   const metal = pick(METALS, own >>> 5);
@@ -96,7 +89,7 @@ export function robeLooks({ robe, wear }: PersonLook, own: number): Readonly<Rec
     rope: cloth(pick([0xc4ad86, 0xa58e6c, 0xd8c9a8], own >>> 11)),
     paper: { color: 0xe3d5b4 },
     boot: { color: pick(BOOTS, own >>> 13), stuff: 'leather', shine: 0.3 },
-    hand: { color: mix(COLORS.face, 0x6b4a5a, 0.22), stuff: 'skin', shine: 0.12 },
+    hand: { color: skin, stuff: 'skin', shine: 0.2 },
   };
 }
 
@@ -105,7 +98,7 @@ const NECKS: Partial<Record<NeckPiece, (color: number) => Readonly<Record<string
   chain: (color) => ({ chain: { color, metal: 1, shine: 0.7 } }),
 };
 const PROPS: Partial<Record<PropPiece, { readonly arm: 'left' | 'right' | null; readonly carry: Carry | null; readonly looks: (color: number) => Readonly<Record<string, SlotLook>> }>> = {
-  basket: { arm: 'left', carry: 'basket', looks: (color) => ({ cane: { color, stuff: 'straw' }, cloth: cloth(0xe8e0d0), fruit: { color: 0xc24a34, stuff: 'skin', shine: 0.3 }, leaf: { color: 0x6f9a48, stuff: 'skin', shine: 0.15 }, bread: { color: 0xc28a4a, stuff: 'skin' } }) },
+  basket: { arm: 'left', carry: 'basket', looks: (color) => ({ cane: { color, stuff: 'straw' }, cloth: cloth(0xe8e0d0), fruit: { color: 0xc24a34, shine: 0.3 }, leaf: { color: 0x6f9a48, shine: 0.15 }, bread: { color: 0xc28a4a, stuff: 'leather' } }) },
   satchel: { arm: null, carry: null, looks: (color) => ({ leather: { color, stuff: 'leather', shine: 0.2 }, metal: { color: 0xd2a64a, metal: 1, shine: 0.6 } }) },
   book: { arm: 'left', carry: 'book', looks: (color) => ({ cover: { color, stuff: 'leather', shine: 0.18 }, paper: { color: 0xe9dfc6 }, metal: { color: 0xd2a64a, metal: 1, shine: 0.6 } }) },
   phone: { arm: 'right', carry: 'phone', looks: (color) => ({ case: { color: 0x17161c, shine: 0.5 }, screen: { color, glow: 0.9, shine: 0.3 } }) },
@@ -116,16 +109,18 @@ const BOARDS = ['lime', 'sunset', 'ocean', 'lightning', 'guardian', 'genesis', '
 /** What a look is told apart from others by. */
 export const lookKey = ({ robe, wear, costume }: PersonLook): string => `${String(robe.lit)}|${Object.values(wear).join()}|${costume === null ? '' : JSON.stringify(costume)}`;
 
-/** Dresses somebody. */
-export function dress(look: PersonLook): Outfit {
+/** Dresses somebody. `self` is who they are, which their face and hands go by; their clothes stand in for it if left out. */
+export function dress(look: PersonLook, self?: string): Outfit {
   const { wear, costume } = look;
   const key = lookKey(look);
   const own = numberOf(key);
+  const who = self === undefined ? own : numberOf(self);
+  const { skin } = complexionOf(who);
   const cut = CUT_OF[wear.outfit] ?? pick(ROBES, own >>> 1);
   const hooded = !hoodDown(look);
-  const robe = { key: `robe ${key}`, looks: () => robeLooks(look, own) };
+  const robe = { key: `robe ${key} ${String(skin)}`, looks: () => robeLooks(look, own, skin) };
   const parts: Part[] = [{ model: `body-${cut}`, ...robe }, { model: `${hooded ? 'hood' : 'cowl'}-${HOOD_OF[cut]}`, ...robe }];
-  parts.push(...headParts(look, own));
+  parts.push(...headParts(look, who));
   let [left, right]: [Carry | null, Carry | null] = [null, null];
   const neck = costume?.neck;
   const neckLooks = neck === undefined ? undefined : NECKS[neck[0]];

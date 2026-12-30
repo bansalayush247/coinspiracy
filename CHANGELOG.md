@@ -15,10 +15,20 @@
 - The people you meet are real figures now, in heavy robes that swing as they walk. Each has a face, hair and things at
   the belt, and the townsfolk wear the hats, scarves and baskets of their jobs. They wave, cheer and dance with their arms
   and hands.
+- Faces and hands have natural skin, from pale to deep brown, with eyes, brows and hair to match, in place of the dark
+  faces with glowing eyes. There are eight different faces. Yours goes by your name: you keep it whatever you wear,
+  and everyone who meets you sees the same one.
 - What you buy is modelled down to the stitches: every hat, pair of glasses, hair style and surfboard has a shape of its
   own. Put on a hat and your hood goes down.
 - Cars and ships are detailed models from every side. Wheels steer and roll, there is a driver at the wheel, lamps have
-  glass, and boats ride the swell.
+  glass, and boats ride the swell. The driver is a real person too: get into a car and others see your own face, hair and
+  hood behind the glass.
+- The Reef Docks are a working port. A crane lifts containers off the ship and sets them down on the
+  quay, a forklift carries pallets, and the ship stirs at her lines with her cabins lit at dusk. No two shipping lines have the
+  same containers: some have a cooling machine in one end, others a tarpaulin laced over the top.
+- The fishing yard has boats on props, lobster creels, hanging nets and boxes of fish on ice. Along the quays are iron
+  bollards with ropes round them, tyres, ladders and lifebuoys, and the breakwater is quarried rock with weed at the
+  waterline.
 - Each part of the town has its own street lamps, from old lanterns to steel masts, and the bridges and piers have theirs.
   They light up at dusk.
 - Look through a window and there is a furnished room behind it, or a shop with its goods on the shelves, sometimes with

@@ -20,6 +20,7 @@ import { CITY_PIER, drawBoardingSpot, drawDepartureBoard, drawPierDeck, drawPier
 import { bridgeEdges, drawBridgeEdge } from '../game/bridgeArt.js';
 import { outOf } from '../game/solid.js';
 import { addDocks } from './docksMesh.js';
+import { addDockShade } from './dockside.js';
 import { addTree } from './greenery.js';
 import { atLanding } from './groundLevels.js';
 import { addLampLight, jettyLamps, lampsOn } from './lamps.js';
@@ -116,7 +117,8 @@ export function* buildBlock(cx: number, cy: number, ground: GroundHeight): Gener
   solid((g) => { drawShoreRocks(g, cx, cy); }, 0, 0, SEA_LEVEL * 0.8);
   yield;
 
-  yield* addDocks(cx, cy, here, solid, ground);
+  yield* addDocks(out, here, solid, ground);
+  addDockShade(out, (x, y) => here(Math.floor(x), Math.floor(y)));
   for (const lamp of jettyLamps()) if (here(Math.floor(lamp.x), Math.floor(lamp.y))) addLampLight(out, lamp, ground(lamp.x, lamp.y));
 
   const crane = SCRAP.find((s) => s.kind === 'crane');

@@ -1,6 +1,6 @@
 """Bakes the city's cars, and whoever drives them, for the 3D street view.
 
-    blender -b --factory-startup --python-exit-code 1 -P tools/blender/streetCars.py -- [style ...] [driver] [driver-bare]
+    blender -b --factory-startup --python-exit-code 1 -P tools/blender/streetCars.py -- [style ...] [driver]
 
 The bodies are those of cars.py, which the view from above is photographed from. What only shows from the pavement is made
 here: tyres with a tread, rims with brakes behind them, number plates that can be read, lamps with their insides, a lining
@@ -89,9 +89,12 @@ def ready(slot, points, faces, facing, bones=("root",)):
     return only(sculpt.Piece(slot, points, faces, facing[faces], bones, clear=slot in CLEAR, facings=[facing]), np.arange(len(faces)))
 
 
-def in_sight(pieces, floor=0.0, glances=GLANCES):
+MIDDLE = ((1 / 3, 1 / 3, 1 / 3),)
+
+
+def in_sight(pieces, floor=0.0, glances=GLANCES, spots=MIDDLE):
     """The pieces without the faces nobody outside can ever see, such as what is sunk into the body. Those that are kept as
-    they are lose none."""
+    they are lose none. A face is looked for at `spots`, shares of its three corners."""
     solid = [p for p in pieces if not p.clear]
     ends = np.cumsum([0] + [len(p.points) for p in solid])
     blocks = sculpt.tree_of(np.concatenate([p.points for p in solid]), np.concatenate([p.faces + start for p, start in zip(solid, ends)]))
@@ -109,11 +112,11 @@ def in_sight(pieces, floor=0.0, glances=GLANCES):
         cross = np.cross(b - a, c - a)
         area = np.linalg.norm(cross, axis=1)
         facing = cross / np.maximum(area, 1e-12)[:, None]
-        middle = (a + b + c) / 3
+        places = [a * u + b * v + c * w for u, v, w in spots]
         keep = np.zeros(len(piece.faces), bool)
         for i in np.nonzero(area > 1e-10)[0]:
-            n, m = Vector(facing[i]), Vector(middle[i])
-            for w in ways:
+            n = Vector(facing[i])
+            for m, w in ((Vector(place[i]), w) for place in places for w in ways):
                 side = n.dot(w)
                 if abs(side) < 0.05:
                     continue
@@ -1358,6 +1361,8 @@ def car(style):
 
 # How large someone at the wheel is against `kit.guardian`, whose belt is where they sit.
 SEATED, BELT = 0.2115, 0.8
+# From how high up they are the hood and the head.
+NECK = 1.45
 
 
 def sleeve(side, cloth, lining, trim):
@@ -1386,10 +1391,8 @@ def sleeve(side, cloth, lining, trim):
     return parts + [hand]
 
 
-def person(bare):
-    """Somebody sitting at the wheel, from the belt up, their knees under the dashboard."""
-    import rig
-
+def person():
+    """Somebody sitting at the wheel, from the belt to the neck, their knees under the dashboard. The game gives them a head."""
     kit.reset()
     body = kit.place(kit.guardian(0xA9824E), turn=(0, 0, 90))
     cloth, lining = body[0].data.materials[0], next(p for p in body if p.data.materials and p.data.materials[0].name.startswith("cloth-") and p is not body[0]).data.materials[0]
@@ -1401,25 +1404,10 @@ def person(bare):
         low, high = min(c.z for c in corners), max(c.z for c in corners)
         wide = max(abs(c.y) for c in corners)
         name = part.data.materials[0].name
-        # The arms are made anew, and what hangs under the belt is not seen.
-        if high < 0.9 or name.startswith("leather-4a") or (wide < 0.55 and low > 0.8 and high < 1.5 and max(c.x for c in corners) > 0.36):
+        # The arms are made anew, the hood and all in it are models of their own, and what hangs under the belt is not seen.
+        if high < 0.9 or low > NECK or name.startswith("leather-4a") or (wide < 0.55 and low > 0.8 and high < 1.5 and max(c.x for c in corners) > 0.36):
             continue
         parts.append(part)
-    if bare:
-        parts = [part for part in parts if min((part.matrix_world @ Vector(c)).z for c in part.bound_box) < 1.45]
-        parts += tag([rig.bare_head()], slot="skin")
-        parts += tag([kit.ball((rig.EYES[0] + 0.006, side * rig.EYES[1] * 0.8, rig.EYES[2]), 0.0165, kit.paint(kit.EYE, 0.4, 0, 5.0), 2, (0.5, 1.15, 0.62)) for side in (-1, 1)], slot="eyes")
-        hair = kit.ball((-0.012, 0, 1.745), 1.0, kit.paint(0x3A2418, 0.9), 4, (0.142, 0.128, 0.17))
-        for vertex in hair.data.vertices:
-            p = vertex.co
-            if p.x > 0.35 and p.z < 0.62:
-                vertex.co = p * 0.8
-            else:
-                vertex.co = p * (1 + 0.035 * math.sin(p.y * 23 + p.z * 5) + 0.025 * math.sin(p.x * 17))
-        parts += tag([hair], slot="hair")
-        # The hood lies in folds on their shoulders.
-        turn = np.linspace(0, math.tau, 48, endpoint=False)
-        parts.append(kit.skin([[((r + 0.012 * math.sin(a * 5)) * math.cos(a) - 0.05 - 0.05 * math.cos(a) * (0.5 - 0.5 * math.cos(a)), (r + 0.012 * math.sin(a * 5)) * 0.95 * math.sin(a), z - 0.05 * math.cos(a)) for a in turn] for r, z in ((0.13, 1.5), (0.2, 1.5), (0.235, 1.54), (0.215, 1.6), (0.165, 1.62), (0.12, 1.57))], cloth))
     for side in (-1, 1):
         parts += sleeve(side, cloth, lining, trim)
         knee = [(0.0, side * 0.13, 0.86), (0.25, side * 0.16, 0.9), (0.5, side * 0.17, 0.92), (0.62, side * 0.17, 0.8)]
@@ -1431,13 +1419,11 @@ def person(bare):
         if name.startswith("metal"):
             return "trim"
         if name.startswith("leather"):
-            return "leather"
-        if name.startswith("plain"):
-            return "eyes"
-        return "dark" if name in (lining.name, "cloth-120e16") else "robe" if name == cloth.name else "stole"
+            return "hand" if name.startswith("leather-4a") else "leather"
+        return "dark" if name == lining.name else "robe" if name == cloth.name else "stole"
 
     bpy.context.view_layer.update()
-    worth = {"robe": 1.0, "dark": 0.4, "trim": 1.2, "leather": 2.0, "eyes": 6.0, "stole": 0.7, "skin": 2.0, "hair": 1.6}
+    worth = {"robe": 1.0, "dark": 0.4, "trim": 1.2, "leather": 2.0, "hand": 2.0, "stole": 0.7}
     pieces = in_sight(sorted_pieces(parts, slot, 0, worth), floor=0.0)
     for piece in pieces:
         above = piece.points[:, 2] > BELT - 0.06
@@ -1445,13 +1431,13 @@ def person(bare):
         piece.keep = above
     pieces = [only(p, p.keep[p.faces].any(1)) for p in pieces if p.keep[p.faces].any()]
     slots = list(dict.fromkeys(p.slot for p in pieces))
-    return write("car-driver-bare" if bare else "car-driver", [pieces] * 3, DRIVER_LEVELS, slots, ("root",), floor=None)
+    return write("car-driver", [pieces] * 3, DRIVER_LEVELS, slots, ("root",), floor=None)
 
 
 def main():
     kit._seat = True
     names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    makers = {**{style: (lambda style=style: car(style)) for style in cars.STYLES}, "driver": lambda: person(False), "driver-bare": lambda: person(True)}
+    makers = {**{style: (lambda style=style: car(style)) for style in cars.STYLES}, "driver": person}
     unknown = [name for name in names if name not in makers]
     if unknown:
         raise SystemExit(f"nothing called {', '.join(unknown)}")

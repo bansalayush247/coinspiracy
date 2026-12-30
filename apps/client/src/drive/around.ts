@@ -19,8 +19,8 @@ export interface CarSeen {
   readonly style: CarStyle;
   /** Whether someone is at the wheel, with the lights on. */
   readonly occupied: boolean;
-  /** The robe of whoever is at the wheel; one of its own for a driver nobody knows. */
-  readonly robe?: number;
+  /** Whoever is at the wheel, dressed as on foot; somebody of its own for a driver nobody knows. */
+  readonly driver?: Pick<PersonSeen, 'look' | 'self'>;
   /** 0 to 1: cars fade in and out where the roads meet the sea. */
   readonly alpha: number;
 }
@@ -32,6 +32,8 @@ export interface PersonSeen {
   readonly x: number;
   readonly y: number;
   readonly look: PersonLook;
+  /** Who they are, such as their name: whatever they wear, it always gives them the same face, skin and eyes. */
+  readonly self?: string;
   /** How high off the ground they are, in tiles. */
   readonly hop: number;
   /** Knocked out, and lying down. */
@@ -101,8 +103,9 @@ export interface DriveScene extends Around {
   readonly steer: number;
   readonly throttle: number;
   readonly color: number;
-  /** The driver's robe. */
+  /** The driver's robe, and who they are. */
   readonly robe: PersonLook['robe'];
+  readonly self: string;
 }
 
 /** What the driver has switched on, and what they asked to look at. */

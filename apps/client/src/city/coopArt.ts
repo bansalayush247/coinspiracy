@@ -343,6 +343,9 @@ export interface ForkliftPose {
   readonly forks: number;
 }
 
+/** Where the co-op's own forklift stands within its tiles, and how high its forks were left. */
+export const PARKED = { x: 0.46, y: 0.5, forks: 0.05 } as const;
+
 /** A yellow forklift with its driver's cage and mast; `load` draws whatever sits on the forks, given its middle. */
 export function drawForklift(g: G, { x, y, dir, forks }: ForkliftPose, load?: (middle: V3) => void): void {
   const paint = 0xe3ab35;
@@ -462,7 +465,7 @@ function drawKind(g: G, { kind, box: { c0, r0 } }: DockGear): void {
     case 'floats': floats(g, c0, r0); return;
     case 'buoys': buoys(g, c0, r0); return;
     case 'anchor': anchor(g, c0, r0); return;
-    case 'forklift': drawForklift(g, { x: c0 + 0.46, y: r0 + 0.5, dir: 1, forks: 0.05 }); return;
+    case 'forklift': drawForklift(g, { x: c0 + PARKED.x, y: r0 + PARKED.y, dir: 1, forks: PARKED.forks }); return;
     case 'yacht': yacht(g, c0, r0); return;
   }
 }

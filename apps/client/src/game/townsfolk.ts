@@ -68,7 +68,7 @@ export class Townsfolk {
   /** Adds every walker to the list for the view from the driver's seat. */
   seen(out: PersonSeen[]): void {
     if (!this.#visible) return;
-    for (const w of this.#walkers) out.push({ who: w, x: w.pos.x, y: w.pos.y, look: { robe: seatColors(w.seat), wear: w.wear, costume: w.costume }, hop: 0, down: false, name: null, accent: '' });
+    for (const [i, w] of this.#walkers.entries()) out.push({ who: w, self: `walker ${String(i)}`, x: w.pos.x, y: w.pos.y, look: { robe: seatColors(w.seat), wear: w.wear, costume: w.costume }, hop: 0, down: false, name: null, accent: '' });
   }
 
   // Hides the walkers a viewer cannot see, such as those behind a building.

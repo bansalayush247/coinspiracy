@@ -111,7 +111,7 @@ export function readSculpt(file: ArrayBuffer): Sculpt {
 }
 
 /** What a surface is made of, by the number the shader knows it as. */
-export const STUFFS = { plain: 0, cloth: 1, leather: 2, hair: 3, paint: 4, straw: 5, skin: 6 } as const;
+export const STUFFS = { plain: 0, cloth: 1, leather: 2, hair: 3, paint: 4, straw: 5, skin: 6, steel: 7, post: 8, plank: 9, beam: 10, stone: 11 } as const;
 /** The name of what a surface is made of. */
 export type Stuff = keyof typeof STUFFS;
 

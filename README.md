@@ -85,9 +85,11 @@ brick, stone, wood and ground it lays over walls, roofs and streets (`surfaces.p
 turn.
 
 The street view draws 3D models from `apps/client/src/art/sculpts`: people (`people.py`), what they wear and carry
-(`worn.py`), faces, hair, hats and glasses (`heads.py`), cars (`streetCars.py`), ships (`streetShips.py`) and lamps
-(`streetLamps.py`). They have no colours of their own; the game gives them theirs. Its clouds (`clouds.py`), and the rooms
-and people behind its windows (`townsfolk.ts`, then `behindGlass.py`), are pictures. Give names to make only a few:
+(`worn.py`), faces, hair, hats and glasses (`heads.py`), cars (`streetCars.py`), ships (`streetShips.py`), lamps
+(`streetLamps.py`) and the gear of the docks: along the quays (`quayside.py`, `quaysideCargo.py`), in the fishing yard
+(`coopYard.py`), in the terminal (`terminal.py`, `terminalLifts.py`, `terminalYard.py`), in the open yards (`yardBoxes.py`)
+and on the breakwater (`breakwater.py`). They have no colours of their own; the game gives them theirs. Its clouds (`clouds.py`), and the rooms and people behind its windows
+(`townsfolk.ts`, then `behindGlass.py`), are pictures. Give names to make only a few:
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python tools/blender/heads.py -- hat-straw eyes-

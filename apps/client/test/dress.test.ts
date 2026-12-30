@@ -5,7 +5,8 @@ import { CATALOG } from '@byzantine-council/shared/economy';
 import { EVERYDAY_COSTUMES } from '../src/game/costumes.js';
 import { NO_WEAR, type Wear } from '../src/game/guardianArt.js';
 import { robeColors } from '../src/game/wear.js';
-import { dress, dyed, lookKey, numberOf } from '../src/drive/dress.js';
+import { numberOf } from '../src/drive/complexion.js';
+import { dress, dyed, lookKey } from '../src/drive/dress.js';
 import type { PersonLook } from '../src/drive/movers.js';
 
 const SEATS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;

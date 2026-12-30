@@ -5,6 +5,9 @@ import { TAXI_YELLOW, type CarStyle } from '../city/carArt.js';
 import { lettersAspect, letters } from '../city/strokeFont.js';
 import { noise } from '../game/noise.js';
 import type { CarSeen, ShipSeen } from './around.js';
+import { lookKey, type Part } from './dress.js';
+import { SEATED, seated, strangerAt, type Driver } from './driver.js';
+import { finishLooks } from './finishes.js';
 import { LOOK_BYTES, MOVE_BYTES, bonesAtRest, looksOf, type Sculpt, type SlotLook } from './sculpt.js';
 import { MeshWriter, packColor, packTraits } from './mesh.js';
 import { addShade } from './roundShapes.js';
@@ -191,24 +194,18 @@ export class CarMotion {
   }
 }
 
-// Every so many of the drivers have their hood down.
-const BARE = 3;
-/** The robe of drivers nobody knows. */
-export const DRIVER_ROBE = 0xa9824e;
-const TRAFFIC_ROBES = [DRIVER_ROBE, 0x6f4a7a, 0x3f6a5c, 0x8a3b3b, 0x4a5a86, 0xb9a27c, 0x5a4636, 0x7a7f86] as const;
-
-const driverLooks = (robe: number): Looks => ({
-  robe: { color: robe, stuff: 'cloth' }, dark: { color: 0x15121a, stuff: 'cloth' }, stole: { color: 0xd6cfc0, stuff: 'cloth' },
-  trim: { color: 0xc9a24c, metal: 1, shine: 0.6 }, leather: { color: 0x5a3524, stuff: 'leather', shine: 0.25 },
-  eyes: { color: 0xfff1c9, glow: 1 }, skin: { color: 0x2a2233, stuff: 'skin' }, hair: { color: 0x3a2418, stuff: 'hair', shine: 0.2 },
-});
-
 interface Known {
   readonly motion: CarMotion;
   readonly bones: Float32Array;
-  /** A number of its own, for what differs from car to car. */
-  readonly number: number;
+  /** Who drives it when nobody known does. */
+  readonly stranger: Driver;
+  /** What whoever is at the wheel is made of, and what they were dressed by. */
+  driver: { readonly key: string; readonly parts: readonly Part[] } | null;
 }
+// The robe, the hood and the face of a driver; the rest can come after. From this many tiles off only these are drawn.
+const NEEDED = 3;
+const PLAIN_FAR = 16;
+const ROBE = 'car-driver';
 
 // A model that has just come fades in over this many seconds.
 const COME_S = 0.35;
@@ -231,14 +228,15 @@ export class Garage {
     if (known !== undefined) return known;
     const number = this.#count++;
     // Parked cars were left with their wheels a little to one side, each its own way.
-    const made = { motion: new CarMotion(Math.sin(number * 2.4 + 1) * 0.22), bones: bonesAtRest(), number };
+    const made = { motion: new CarMotion(Math.sin(number * 2.4 + 1) * 0.22), bones: bonesAtRest(), stranger: strangerAt(number), driver: null };
     this.#known.set(who, made);
     return made;
   }
 
-  /** A car as it stands now, `z` being the height of the ground; null until its model is here. */
-  car(shelf: VehicleShelf, { who, x, y, heading, color, style, occupied, alpha, robe }: CarSeen, z: number, seconds: number): Shown | null {
-    const { motion, bones, number } = this.#of(who);
+  /** A car as it stands now, `z` being the height of the ground and `away` how many tiles off it is; null until its model is here. */
+  car(shelf: VehicleShelf, { who, x, y, heading, color, style, occupied, alpha, driver }: CarSeen, z: number, seconds: number, away = 0): Shown | null {
+    const known = this.#of(who);
+    const { motion, bones } = known;
     const made = CHASSIS[style];
     motion.follow({ x, y, heading }, made, seconds);
     const model = shelf.get(`car-${style}`);
@@ -251,13 +249,24 @@ export class Garage {
     const parts: Sculpted[] = [{ ...place, sculpt: model.sculpt, scale: 1, looks: shelf.looks(model, key, () => carLooks(style, color, lamps)), bones: motion.bones(made, model.bones, bones) }];
     const shown = { parts, there: come >= 1 };
     if (!occupied) return shown;
-    const driver = shelf.get(number % BARE === 1 ? 'car-driver-bare' : 'car-driver');
-    if (driver === null) return shown;
+    const people = this.#driverOf(known, driver ?? known.stranger).slice(0, away > PLAIN_FAR ? NEEDED : undefined).map((part) => ({ part, model: shelf.get(part.model) }));
+    if (people.slice(0, NEEDED).some(({ model: one }) => one === null)) return shown;
     const [ahead, left, up] = made.seat;
     const [c, s] = [Math.cos(heading), Math.sin(heading)];
-    const cloth = robe ?? TRAFFIC_ROBES[number % TRAFFIC_ROBES.length] ?? DRIVER_ROBE;
-    parts.push({ ...place, x: x + c * ahead + s * left, y: y + s * ahead - c * left, z: z + up, sculpt: driver.sculpt, scale: 1, looks: shelf.looks(driver, `driver ${String(cloth)} ${String(driver.slots.length)}`, () => driverLooks(cloth)) });
+    const sits = { ...place, x: x + c * ahead + s * left, y: y + s * ahead - c * left };
+    for (const { part, model: one } of people) {
+      if (one === null) continue;
+      // The robe was made as large as it sits there, from the belt up; the rest is made for people on foot.
+      const own = part.model === ROBE;
+      parts.push({ ...sits, z: z + up - (own ? 0 : SEATED.belt * SEATED.scale), sculpt: one.sculpt, scale: own ? 1 : SEATED.scale, looks: shelf.looks(one, `${part.model} ${part.key}`, part.looks) });
+    }
     return shown;
+  }
+
+  #driverOf(known: Known, driver: Driver): readonly Part[] {
+    const key = `${driver.self ?? ''} ${lookKey(driver.look)}`;
+    if (known.driver?.key !== key) known.driver = { key, parts: seated(driver) };
+    return known.driver.parts;
   }
 }
 
@@ -288,33 +297,8 @@ const SHIP_MODELS: Readonly<Partial<Record<string, string>>> = {
 /** The model a ship is drawn with, without the `ship-` of its file; null for one that has none. */
 export const shipModel = (kind: ShipKind, seed: number): string | null => SHIP_MODELS[`${kind}-${String(seed)}`] ?? null;
 
-// What a slot of a ship is painted or made of: its name says that and its colour, as streetShips.py puts them together.
-const FINISHES: Readonly<Record<string, Omit<SlotLook, 'color'>>> = {
-  plate: { stuff: 'paint', shine: 0.36 },
-  gloss: { shine: 0.5 },
-  wood: { stuff: 'leather', shine: 0.2 },
-  deck: { stuff: 'leather', shine: 0.05 },
-  cloth: { stuff: 'cloth' },
-  sail: { stuff: 'cloth', glow: 0.14 },
-  net: { stuff: 'straw' },
-  metal: { metal: 1, shine: 0.5 },
-  rubber: { stuff: 'leather', shine: 0.08 },
-  matt: { shine: 0.06 },
-  glass: { shine: 0.95 },
-  cabin: { shine: 0.95 },
-  lamp: { glow: 1, shine: 0.3 },
-};
-const LIT_CABIN: SlotLook = { color: 0xffd68c, glow: 1, shine: 0.25 };
-
 /** The looks of a ship's slots; `dark` out, somebody has put the lights on below. */
-export function shipLooks(slots: readonly string[], dark: boolean): Looks {
-  return Object.fromEntries(slots.map((slot): [string, SlotLook] => {
-    const [finish = '', color = ''] = slot.split('-');
-    const made = FINISHES[finish];
-    if (made === undefined || !/^[0-9a-f]{6}$/.test(color)) return [slot, { color: 0x808080 }];
-    return [slot, dark && finish === 'cabin' ? LIT_CABIN : { ...made, color: parseInt(color, 16) }];
-  }));
-}
+export const shipLooks: (slots: readonly string[], dark: boolean) => Looks = finishLooks;
 
 // Each hull at the waterline as streetShips.py prints it: how far ahead of her middle, and how wide to either side, in tiles.
 const WATERLINES: Readonly<Record<string, readonly (readonly [ahead: number, half: number])[]>> = {
@@ -530,6 +514,19 @@ export function buildBowName(model: string, text: string): Sculpt | null {
 
 // How a ship rides the swell: how high and how often, how far she rolls and pitches, and how fast she comes round.
 const SWELL = { high: 0.02, often: 1.6, apart: 1.3, roll: 0.022, pitch: 0.007, turning: 1.1 } as const;
+
+/** How the swell lifts what floats, in tiles, and leans it over to the side and ahead; `seed` tells one floating thing from another. */
+export function swellAt(seconds: number, seed: number): { readonly up: number; readonly roll: number; readonly pitch: number } {
+  const beat = seconds * SWELL.often + seed * SWELL.apart;
+  return { up: Math.sin(beat) * SWELL.high, roll: Math.sin(beat * 0.72 + 1) * SWELL.roll, pitch: Math.sin(beat * 0.93) * SWELL.pitch };
+}
+
+/** Leans a bone over by a ship's roll and pitch about its own nought. */
+export function leanBone(bones: Float32Array, bone: number, { roll, pitch }: { readonly roll: number; readonly pitch: number }): void {
+  setBone(bones, bone, [1, 0, pitch], [0, 1, roll], [-pitch, -roll, 1], [0, 0, 0]);
+}
+
+const STILL = { up: 0, roll: 0, pitch: 0 } as const;
 // The speed from which a ship is under way, in tiles a second, and how soon that is noticed.
 const UNDER_WAY = { least: 0.12, settle: 1.6 } as const;
 
@@ -568,11 +565,10 @@ export class Fleet {
     if (name === null || model === null) return null;
     const { x, y, seed, scale = 1 } = seen;
     const voyage = this.#follow(seen, seconds, calm);
-    const beat = seconds * SWELL.often + seed * SWELL.apart;
-    const [roll, pitch] = calm ? [0, 0] : [Math.sin(beat * 0.72 + 1) * SWELL.roll, Math.sin(beat * 0.93) * SWELL.pitch];
-    setBone(voyage.bones, 0, [1, 0, pitch], [0, 1, roll], [-pitch, -roll, 1], [0, 0, 0]);
+    const swell = calm ? STILL : swellAt(seconds, seed);
+    leanBone(voyage.bones, 0, swell);
     const come = comeIn(model, seconds);
-    const place = { x, y, z: sea + (calm ? 0 : Math.sin(beat) * SWELL.high), heading: voyage.heading, scale, alpha: come, bones: voyage.bones };
+    const place = { x, y, z: sea + swell.up, heading: voyage.heading, scale, alpha: come, bones: voyage.bones };
     const parts: Sculpted[] = [{ ...place, sculpt: model.sculpt, looks: shelf.looks(model, `ship ${name} ${String(dark)}`, () => shipLooks(model.slots, dark)) }];
     const painted = this.#painted(name, seen.name ?? '');
     if (painted !== null) parts.push({ ...place, sculpt: painted, looks: BOW_LOOKS });

@@ -3,6 +3,7 @@
 import { colorNumber, getItem } from '@byzantine-council/shared/economy';
 import type { EyePiece, HeadPiece } from '../game/costumes.js';
 import { COLORS, mix } from '../game/palette.js';
+import { chance, complexionOf, pickOf, type Complexion } from './complexion.js';
 import type { PersonLook } from './movers.js';
 import type { SlotLook } from './sculpt.js';
 import type { V3 } from './types.js';
@@ -25,14 +26,7 @@ export interface HeadPart {
   readonly fit?: HeadFit;
 }
 
-// A whole number that looks like chance but is always the same for the same person and question.
-function chance(who: number, question: number): number {
-  let h = Math.imul(who ^ (question * 0x9e3779b1), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return (h ^ (h >>> 16)) >>> 0;
-}
-const pickOf = <T>(list: readonly [T, ...T[]], who: number, question: number): T => list[chance(who, question) % list.length] ?? list[0];
-const QUESTIONS = { face: 1, skin: 2, hair: 3, color: 4, beard: 5, cut: 6 } as const;
+const QUESTIONS = { face: 1, hair: 3, beard: 5, cut: 6 } as const;
 
 const colorsOf = (id: string): readonly number[] => getItem(id)?.hints.colors.map((c) => colorNumber(c)) ?? [];
 const valueOf = (id: string | undefined, category: string): string | null => {
@@ -48,21 +42,22 @@ const INK = 0x1a1020;
 
 // ---- Faces ----
 
-/** The faces there are; the second is the softest. */
-export const FACES = ['head-bare', 'head-bare-b', 'head-bare-c'] as const;
-const SOFT_FACE = FACES[1];
-// Guardians' faces are dark; these are what little they differ by.
-const SKINS: readonly [number, ...number[]] = [COLORS.face, mix(COLORS.face, 0x3a2620, 0.4), mix(COLORS.face, 0x1c1a26, 0.45), mix(COLORS.face, 0x44303a, 0.35)];
-const EYE_WARM = 0xffb648;
+/** The faces there are. */
+export const FACES = ['head-bare', 'head-bare-b', 'head-bare-c', 'head-bare-d', 'head-bare-e', 'head-bare-f', 'head-bare-g', 'head-bare-h'] as const;
+const SOFT_FACES = ['head-bare-b', 'head-bare-f', 'head-bare-h'] as const;
+const EYE_WHITE = 0xe6ddd4;
+const PUPIL = 0x0b0808;
+const LASH = 0x17100e;
 
-function faceLooks(skin: number, brow: number): Looks {
+function faceLooks({ skin, lips, iris }: Complexion, brow: number): Looks {
   return {
-    skin: { color: skin, stuff: 'skin', shine: 0.35 },
-    lips: { color: mix(skin, 0x5a3444, 0.22), stuff: 'skin', shine: 0.45 },
+    skin: { color: skin, stuff: 'skin', shine: 0.22 },
+    lips: { color: lips, stuff: 'skin', shine: 0.34 },
     brow: { color: mix(brow, BLACK, 0.35), stuff: 'hair' },
-    eye: { color: mix(COLORS.eye, EYE_WARM, 0.35), glow: 1 },
-    iris: { color: EYE_WARM, glow: 1 },
-    pupil: { color: 0xfff6dc, glow: 1 },
+    lash: { color: LASH },
+    eye: { color: EYE_WHITE, shine: 0.7 },
+    iris: { color: iris, shine: 0.85 },
+    pupil: { color: PUPIL, shine: 0.95 },
   };
 }
 
@@ -74,7 +69,6 @@ export const HAIR: Readonly<Record<string, string>> = {
   braids: 'hair-braids-under', mohawk: 'hair-mohawk-under', bun: 'hair-bun-under', topknot: 'hair-buzz', afro: 'hair-afro-under',
 };
 const BULKY: ReadonlySet<string> = new Set(['curls', 'afro', 'mohawk', 'bun', 'topknot']);
-const NATURAL: readonly [number, ...number[]] = [0x2b2028, 0x1f191c, 0x33241f, 0x4a3022, 0x6b4229, 0x2b2028, 0x84512f, 0x8f8a86, 0xcfcac2];
 const EVERYDAY: readonly [string, ...string[]] = ['short', 'side', 'buzz', 'curls', 'long', 'bob', 'braids', 'afro', 'bun', 'topknot'];
 const TIDY: readonly [string, ...string[]] = ['short', 'side', 'buzz', 'side', 'short'];
 const FINE: readonly [string, ...string[]] = ['bob', 'long', 'bun', 'curls', 'braids'];
@@ -233,23 +227,25 @@ interface Groomed {
   readonly beard: boolean;
 }
 
-// The hair, beard and face someone has: what they chose, or for townsfolk what suits what they wear.
-function groomed({ wear, costume: worn }: PersonLook, who: number): Groomed {
+// The hair, beard and face someone has: what they chose, or for townsfolk what suits what they wear. `grown` is the colour
+// their hair has of itself; a style from the barber comes in the dark one it is shown in there.
+function groomed({ wear, costume: worn }: PersonLook, who: number, grown: number): Groomed {
   const dyed = valueOf(wear.dye, 'dye') === null ? undefined : colorsOf(wear.dye ?? '')[0];
   const chosen = valueOf(wear.hair, 'hair');
   const beard = valueOf(wear.beard, 'beard') !== null;
-  const natural = colorsOf('dye:dark')[0] ?? NATURAL[0];
   const style = chosen !== null && chosen in HAIR ? chosen : null;
+  const plain = style === null ? grown : (colorsOf('dye:dark')[0] ?? grown);
   const any = pickOf(FACES, who, QUESTIONS.face);
-  if (worn === null || worn.head === undefined) return { face: any, style, color: dyed ?? (style === null ? pickOf(NATURAL, who, QUESTIONS.color) : natural), beard };
+  const soft = pickOf(SOFT_FACES, who, QUESTIONS.face);
+  if (worn === null || worn.head === undefined) return { face: any, style, color: dyed ?? plain, beard };
   const [head, tint] = worn.head;
   const fine = FINE_PIECES.has(head) || worn.neck?.[0] === 'pearls';
   const tidy = !fine && TIDY_PIECES.has(head);
-  if (head === 'bun') return { face: SOFT_FACE, style: style ?? 'bun', color: dyed ?? tint, beard };
+  if (head === 'bun') return { face: soft, style: style ?? 'bun', color: dyed ?? tint, beard };
   const list = head === 'headset' || head === 'nurse' ? FLAT : fine ? FINE : tidy ? TIDY : EVERYDAY;
   const cut = style ?? pickOf(list, who, QUESTIONS.hair);
   const bearded = beard || (tidy && chance(who, QUESTIONS.beard) % 10 < BEARDED_OF_TEN);
-  return { face: fine ? SOFT_FACE : any, style: cut, color: dyed ?? pickOf(NATURAL, who, QUESTIONS.color), beard: bearded };
+  return { face: fine ? soft : any, style: cut, color: dyed ?? grown, beard: bearded };
 }
 
 /** Whether someone goes with the hood of their robe down: to show their hair, or because of what they have on their head. */
@@ -261,13 +257,14 @@ export function hoodDown({ wear, costume: worn }: PersonLook): boolean {
 /**
  * The models on someone's head, all on its bone: a face, hair, what is worn over the eyes, and the hat. Hair is flattened
  * under a hat, and is some plain cut for those who chose none. `who` stays the same for one person, and settles what
- * their clothes do not: which face they have, and for townsfolk how they wear their hair.
+ * their clothes do not: which face and colouring they have, and for townsfolk how they wear their hair.
  */
 export function headParts(look: PersonLook, who: number): readonly HeadPart[] {
   const { wear, costume: worn } = look;
-  const { face, style, color, beard } = groomed(look, who);
-  const skin = pickOf(SKINS, who, QUESTIONS.skin);
-  const parts: HeadPart[] = [piece(face, [skin, color], () => faceLooks(skin, color))];
+  const born = complexionOf(who);
+  const { skin } = born;
+  const { face, style, color, beard } = groomed(look, who, born.hair);
+  const parts: HeadPart[] = [piece(face, [skin, born.iris, color], () => faceLooks(born, color))];
 
   const chosen = valueOf(wear.hat, 'hat');
   const head = worn?.head;

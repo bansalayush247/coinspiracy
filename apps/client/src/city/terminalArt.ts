@@ -318,6 +318,15 @@ export interface TerminalPart {
 
 const FENCE_Y = TERMINAL.r0 + 0.08;
 
+/** Where what stands still in the terminal is, in tiles: the fence along the road with its gate, the hut and the floodlight inside it, the box waiting there, and the short fence across the quay. */
+export const TERMINAL_PLACES = {
+  fence: { y: FENCE_Y, west: TERMINAL.c0 + 0.08, east: TERMINAL.c1 + 1, gate: [15.1, 16.9] },
+  hut: [14.36, 33.72],
+  floodlight: [10.6, 33.8],
+  box: [11.95, 34.42],
+  barrier: { x: 21.97, y0: 40.02, y1: 40.96 },
+} as const;
+
 // Chain link between posts, three strands of barbed wire above it.
 function fenceRun(g: G, a: readonly [number, number], b: readonly [number, number], high = 0.92): void {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -363,7 +372,7 @@ function board(g: G, x: number, y: number, z: number, wide: number, high: number
 }
 
 function gateHut(g: G): void {
-  const [x, y] = [14.36, 33.72];
+  const [x, y] = TERMINAL_PLACES.hut;
   groundShadow(g, x + 0.1, y, 0.6, 0.5, 0.24);
   slab(g, { at: [x, y, 0], size: [0.94, 0.8, 0.92] }, WHITE, ({ side, quad }) => {
     if (side === 'top') return;
@@ -391,8 +400,7 @@ function floodlight(g: G, x: number, y: number): void {
 
 /** Everything of the terminal that stands still, back to front. */
 export function terminalParts(): readonly TerminalPart[] {
-  const [west, east] = [TERMINAL.c0 + 0.08, TERMINAL.c1 + 1];
-  const gate = [15.1, 16.9] as const;
+  const { fence: { west, east, gate }, floodlight: light, box, barrier } = TERMINAL_PLACES;
   const stacked = (x: number, y: number, tiers: number, seed: number): TerminalPart => ({
     area: [x - 1, y - 0.41, x + 1, y + 0.41],
     high: tiers * BOX.high,
@@ -420,14 +428,14 @@ export function terminalParts(): readonly TerminalPart[] {
       },
     },
     { area: [13.8, 33.2, 15.1, 34.3], high: 1.2, faded: 0.4, draw: gateHut },
-    { area: [10.2, 33.4, 11, 34.2], high: 4.6, faded: null, draw: (g) => { floodlight(g, 10.6, 33.8); } },
-    stacked(11.95, 34.42, 1, 6),
+    { area: [10.2, 33.4, 11, 34.2], high: 4.6, faded: null, draw: (g) => { floodlight(g, ...light); } },
+    stacked(...box, 1, 6),
     {
       area: [21.9, 40, 22.1, 41],
       high: 1.3,
       faded: null,
       draw: (g) => {
-        fenceRun(g, [21.97, 40.96], [21.97, 40.02]);
+        fenceRun(g, [barrier.x, barrier.y1], [barrier.x, barrier.y0]);
         // Turned to face whoever comes along the quay.
         const spot = (u: number, v: number): Pt => at(21.99, 40.9 - u * 0.8, 0.28 + v * 0.58);
         if (solidOf(g) !== null) fill(g, 0x8a8f94, ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([u, v]) => at(21.99 - BOARD_THICK, 40.9 - u * 0.8, 0.28 + v * 0.58)));

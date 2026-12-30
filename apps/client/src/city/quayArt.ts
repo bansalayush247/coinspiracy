@@ -30,6 +30,30 @@ const quayLand = (c: number, r: number): boolean => onDocks(c, r) && !wet(c, r) 
 /** Whether the docks build a tile's water edge themselves, so the city adds no kerb or rounded corner of its own. */
 export const dockEdgeAt = (c: number, r: number): boolean => quayLand(c, r) || timber(c, r);
 
+/** What hangs on a wall for the boats: a ladder or a tyre, where along the edge, and how large a tyre is, in tiles. */
+export interface WallGear {
+  readonly kind: 'ladder' | 'tyre';
+  /** Whether it hangs on a jetty's beam rather than on stone. */
+  readonly jetty: boolean;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}
+
+const TYRE = { quay: 0.15, jetty: 0.13 } as const;
+
+/** What hangs on the wall under a tile's south edge, if anything. */
+export function wallGearAt(c: number, r: number): WallGear | null {
+  if (!dockEdgeAt(c, r) || !wet(c, r + 1)) return null;
+  const jetty = timber(c, r);
+  if ((c * 5 + r) % 7 === 2) return { kind: 'ladder', jetty, x: c + 0.5, y: r + 1, radius: 0 };
+  if (!jetty && c % 2 === 0) return { kind: 'tyre', jetty, x: c + 0.5, y: r + 1, radius: TYRE.quay };
+  return jetty && c % 3 === 1 ? { kind: 'tyre', jetty, x: c + 0.96, y: r + 1, radius: TYRE.jetty } : null;
+}
+
+/** Whether a jetty's tile has the water beside it one step `dc`, `dr` away, and so a rail along that edge. */
+export const jettyEdgeAt = (c: number, r: number, dc: number, dr: number): boolean => timber(c, r) && wet(c + dc, r + dr);
+
 // A wall down to the water under one tile's south or east edge: courses of stone, weed at the waterline, foam at its foot.
 function wall(g: G, c: number, r: number, east: boolean, stone: number): void {
   const point = (u: number, z: number): ReturnType<typeof P> => east ? P(c + 1, r + 1 - u, z) : P(c + u, r + 1, z);
@@ -106,7 +130,7 @@ function ladder(g: G, x: number, y: number, east = false): void {
 const SOUTH_FACING = Math.PI / 2;
 
 // A tyre hung on chains down a wall, to take the knocks.
-function fender(g: G, x: number, y: number, radius = 0.15): void {
+function fender(g: G, x: number, y: number, radius: number): void {
   rod(g, [x - radius * 0.6, y + 0.02, 0], [x - radius * 0.6, y + 0.04, -3.2 / TALL], 0.9, IRON);
   rod(g, [x + radius * 0.6, y + 0.02, 0], [x + radius * 0.6, y + 0.04, -3.2 / TALL], 0.9, IRON);
   tyre(g, [x, y + 0.07, -6.2 / TALL], radius, SOUTH_FACING, SOUTH_FACING);
@@ -167,11 +191,9 @@ export function drawQuays(g: G, cx: number, cy: number, size = CHUNK): boolean {
     }
   }
   for (const [c, r] of tiles) {
-    if (!wet(c, r + 1)) continue;
-    const beyond = timber(c, r);
-    if ((c * 5 + r) % 7 === 2) ladder(g, c + 0.5, r + 1);
-    else if (!beyond && c % 2 === 0) fender(g, c + 0.5, r + 1);
-    else if (beyond && c % 3 === 1) fender(g, c + 0.96, r + 1, 0.13);
+    const gear = wallGearAt(c, r);
+    if (gear?.kind === 'ladder') ladder(g, gear.x, gear.y);
+    else if (gear !== null) fender(g, gear.x, gear.y, gear.radius);
   }
   return any;
 }
@@ -184,27 +206,16 @@ function bullRail(g: G, c: number, r: number, dc: number, dr: number): void {
   outOf('wood', () => { prism(g, x0, y0, x1, y1, 0, 4, 0x8a5f40, 0xb88a60); });
 }
 
-/**
- * What stands out from one tile's water edges on every side, for a view in 3D that shapes the quays themselves: a jetty's
- * rails and piles, ladders and tyres.
- */
-export function drawQuayKit(g: G, c: number, r: number): void {
-  if (!dockEdgeAt(c, r)) return;
-  const jetty = timber(c, r);
-  for (const [dc, dr] of [[-1, 0], [0, -1], [1, 0], [0, 1]] as const) {
-    if (!wet(c + dc, r + dr) || !jetty) continue;
-    bullRail(g, c, r, dc, dr);
-    const [px, py] = [c + 0.5 + dc * 0.47, r + 0.5 + dr * 0.47];
-    outOf('planks', () => { prism(g, px - 0.07, py - 0.07, px + 0.07, py + 0.07, -QUAY_DROP - 2, QUAY_DROP + 2, PILE, 0x8f6749); });
-  }
-  if (!wet(c, r + 1)) return;
-  if ((c * 5 + r) % 7 === 2) ladder(g, c + 0.5, r + 1);
-  else if (!jetty && c % 2 === 0) fender(g, c + 0.5, r + 1);
-  else if (jetty && c % 3 === 1) fender(g, c + 0.96, r + 1, 0.13);
-}
+/** What a thing along the quays is. */
+export type FixtureKind = 'bollard' | 'pile' | 'buoy' | 'beacon' | 'lamp' | 'coil';
 
 /** Something upright along the quays: how to draw it, where it stands and how high it reaches, in tiles. */
 export interface Fixture {
+  readonly kind: FixtureKind;
+  /** Whether there is rope round it. */
+  readonly roped?: boolean;
+  /** The colour of a beacon's light. */
+  readonly color?: number;
   readonly draw: (g: G) => void;
   readonly x: number;
   readonly y: number;
@@ -261,6 +272,13 @@ function drawLifebuoy(g: G, x: number, y: number): void {
   }
 }
 
+/** The glow round the lamp of a mole's light, `wide` times as wide as it is seen from above. */
+export function drawMoleGlow(g: G, x: number, y: number, color: number, wide = 1): void {
+  const lamp = at(x, y, 1.42);
+  g.fillStyle(lit(color, 0.3), 0.2);
+  g.fillCircle(lamp.x, lamp.y, 15 * S * wide);
+}
+
 // The light on the end of a mole: a squat round tower, green to one side of the channel and red to the other.
 function drawMoleLight(g: G, x: number, y: number, color: number): void {
   groundShadow(g, x + 0.08, y, 0.4, 0.34, 0.26);
@@ -277,9 +295,7 @@ function drawMoleLight(g: G, x: number, y: number, color: number): void {
   }
   drum(g, x, y, 1.31, 0.14, 0.2, lit(color, 0.45), lit(color, 0.6));
   drum(g, x, y, 1.51, 0.18, 0.05, 0x3b4149, 0x4a4f57);
-  const lamp = at(x, y, 1.42);
-  g.fillStyle(lit(color, 0.3), 0.2);
-  g.fillCircle(lamp.x, lamp.y, 15 * S);
+  drawMoleGlow(g, x, y, color);
   fill(g, 0x59636d, [at(x - 0.07, y + 0.24, 0.12), at(x + 0.07, y + 0.24, 0.12), at(x + 0.07, y + 0.24, 0.5), at(x - 0.07, y + 0.24, 0.5)]);
 }
 
@@ -339,7 +355,7 @@ export const QUAY_BOLLARDS = [11.6, 13.9, 16.2, 18.4, 20.7] as const;
 export function quayFixtures(lamps = true): readonly Fixture[] {
   const out: Fixture[] = [];
   const bollard = (x: number, y: number, tied = false): void => {
-    out.push({ x, y, wide: 0.3, high: 0.4, draw: (g) => { drawBollard(g, x, y, tied); } });
+    out.push({ kind: 'bollard', roped: tied, x, y, wide: 0.3, high: 0.4, draw: (g) => { drawBollard(g, x, y, tied); } });
   };
   for (const [y, tied] of [[41.3, true], [45.1, false], [50.4, false], [53.2, false], [60.5, false], [66.4, false], [70.9, false], [74.4, false]] as const) bollard(22.2, y, tied);
   for (const x of QUAY_BOLLARDS) bollard(x, BERTH.r0 - 0.21, x < 13 || x > 20);
@@ -349,8 +365,8 @@ export function quayFixtures(lamps = true): readonly Fixture[] {
   if (south !== undefined) for (const dx of [2.4, 6, 9.6]) for (const y of [south.r0 + 0.2, south.r1 + 0.8]) bollard(south.c0 + dx, y);
   for (const lamp of harbourLamps()) {
     const [x, y] = lamp.base;
-    if (lamp.kind === 'mole') out.push({ x, y, wide: 0.7, high: 1.8, draw: (g) => { drawMoleLight(g, x, y, lamp.color); } });
-    else if (lamps) out.push({ x, y, wide: 0.9, high: 2.4, draw: (g) => { drawQuayLamp(g, x, y); } });
+    if (lamp.kind === 'mole') out.push({ kind: 'beacon', color: lamp.color, x, y, wide: 0.7, high: 1.8, draw: (g) => { drawMoleLight(g, x, y, lamp.color); } });
+    else if (lamps) out.push({ kind: 'lamp', x, y, wide: 0.9, high: 2.4, draw: (g) => { drawQuayLamp(g, x, y); } });
   }
   for (const [i, { c0, r0, c1, r1 }] of JETTIES.entries()) {
     for (let x = c0 + 0.08; x < c1 + 1; x += 2.98) {
@@ -358,36 +374,54 @@ export function quayFixtures(lamps = true): readonly Fixture[] {
         // Where a mole runs alongside, the jetty has no north edge of its own.
         if (y < r1 && !wet(Math.floor(x), r0 - 1)) continue;
         const roped = Math.round(x + y) % 3 === 0;
-        out.push({ x, y, wide: 0.24, high: 0.6, draw: (g) => { pileHead(g, x, y, roped); } });
+        out.push({ kind: 'pile', roped, x, y, wide: 0.24, high: 0.6, draw: (g) => { pileHead(g, x, y, roped); } });
       }
     }
     const [bx, by] = [c1 + 0.5, r1 + 0.76];
-    out.push({ x: bx, y: by, wide: 0.5, high: 1, draw: (g) => { drawLifebuoy(g, bx, by); } });
+    out.push({ kind: 'buoy', x: bx, y: by, wide: 0.5, high: 1, draw: (g) => { drawLifebuoy(g, bx, by); } });
     const [rx, ry] = [c0 + 4.4 + i, r1 + 0.66];
-    out.push({ x: rx, y: ry, wide: 0.5, high: 0.3, draw: (g) => { ropeCoil(g, rx, ry, 0xc9ab76); } });
+    out.push({ kind: 'coil', x: rx, y: ry, wide: 0.5, high: 0.3, draw: (g) => { ropeCoil(g, rx, ry, 0xc9ab76); } });
   }
-  out.push({ x: 21.3, y: 62.28, wide: 0.5, high: 1, draw: (g) => { drawLifebuoy(g, 21.3, 62.28); } });
+  out.push({ kind: 'buoy', x: 21.3, y: 62.28, wide: 0.5, high: 1, draw: (g) => { drawLifebuoy(g, 21.3, 62.28); } });
+  return out;
+}
+
+/** One tile of the breakwater's edge, or of the lighthouse's rock, and which way the sea lies from it. */
+export interface RockyEdge {
+  readonly c: number;
+  readonly r: number;
+  readonly dc: -1 | 0 | 1;
+  readonly dr: -1 | 0 | 1;
+}
+
+const SEAWARD = [[0, -1], [-1, 0], [1, 0], [0, 1]] as const;
+
+/** Every edge that boulders are heaped along. */
+export function rockyEdges(): readonly RockyEdge[] {
+  const out: RockyEdge[] = [];
+  for (let r = 71; r <= SEA_WALL.r1; r++) {
+    for (let c = 1; c <= SEA_WALL.c1; c++) {
+      if (!wet(c, r)) for (const [dc, dr] of SEAWARD) if (wet(c + dc, r + dr)) out.push({ c, r, dc, dr });
+    }
+  }
   return out;
 }
 
 // The boulders heaped along the breakwater and round the lighthouse's rock, back to front: middle, size and a number for shape.
 function breakwaterRocks(): readonly { readonly x: number; readonly y: number; readonly wide: number; readonly seed: number }[] {
   const rocks: { x: number; y: number; wide: number; seed: number }[] = [];
-  for (let r = 71; r <= SEA_WALL.r1; r++) {
-    for (let c = 1; c <= SEA_WALL.c1; c++) {
-      if (wet(c, r)) continue;
-      const rand = rng(c * 2221 + r * 911);
-      for (const [dc, dr] of [[0, -1], [-1, 0], [1, 0], [0, 1]] as const) {
-        if (!wet(c + dc, r + dr)) continue;
-        // Rocks before a wall the viewer sees lie further out, so the wall's foot stays covered.
-        const near = dc + dr > 0;
-        for (let i = 0; i < 4; i++) {
-          const along = (i + rand() * 0.9) / 4;
-          const far = i % 2 === 1;
-          const out = (near ? 0.2 : 0.06) + (far ? 0.26 + rand() * 0.3 : rand() * 0.16);
-          rocks.push({ x: dr !== 0 ? c + along : dc < 0 ? c - out : c + 1 + out, y: dr === 0 ? r + along : dr < 0 ? r - out : r + 1 + out, wide: far ? 0.13 + rand() * 0.14 : 0.18 + rand() * 0.17, seed: Math.floor(rand() * 1e6) });
-        }
-      }
+  const chances = new Map<number, () => number>();
+  for (const { c, r, dc, dr } of rockyEdges()) {
+    const tileNumber = c * 2221 + r * 911;
+    const rand = chances.get(tileNumber) ?? rng(tileNumber);
+    chances.set(tileNumber, rand);
+    // Rocks before a wall the viewer sees lie further out, so the wall's foot stays covered.
+    const near = dc + dr > 0;
+    for (let i = 0; i < 4; i++) {
+      const along = (i + rand() * 0.9) / 4;
+      const far = i % 2 === 1;
+      const out = (near ? 0.2 : 0.06) + (far ? 0.26 + rand() * 0.3 : rand() * 0.16);
+      rocks.push({ x: dr !== 0 ? c + along : dc < 0 ? c - out : c + 1 + out, y: dr === 0 ? r + along : dr < 0 ? r - out : r + 1 + out, wide: far ? 0.13 + rand() * 0.14 : 0.18 + rand() * 0.17, seed: Math.floor(rand() * 1e6) });
     }
   }
   return rocks.sort((a, b) => a.x + a.y - b.x - b.y);
