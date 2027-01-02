@@ -356,6 +356,7 @@ async function main(): Promise<void> {
           check((await standOn('books')).startsWith('Browse'), 'the bookcase offers its books');
           await rook.keyboard.press('e');
           check(await rook.waitForSelector('#pick .pick-option', { timeout: 5000 }).then(() => true).catch(() => false), 'the bookshelf lists books to pick from');
+          await rook.waitForTimeout(400);
           await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-bookshelf.png` });
           await rook.click('#pick .pick-option');
           const firstPage = (await rook.textContent('#pick-page')) ?? '';
@@ -368,6 +369,7 @@ async function main(): Promise<void> {
           check((await standOn('kitchen')).startsWith('Cook'), 'the kitchen offers to cook');
           await rook.keyboard.press('e');
           await rook.waitForSelector('#pick .pick-option', { timeout: 5000 }).catch(() => undefined);
+          await rook.waitForTimeout(400);
           await rook.screenshot({ path: `${INTERIOR_SHOTS}flat-kitchen.png` });
           await rook.click('#pick .pick-option');
           check(await reads('deed-step', 'Boil fresh water'), 'picking a dish starts Rook cooking at the stove');
@@ -400,6 +402,7 @@ async function main(): Promise<void> {
           await rook.keyboard.press('e');
           const held = await rook.waitForSelector('#pick:not([hidden])', { timeout: 5000 }).then(() => rook.textContent('#pick')).catch(() => '');
           check((held ?? '').includes('holding 300'), `the Mint says what it is holding (${(held ?? '').slice(0, 80)})`);
+          await rook.waitForTimeout(400);
           await rook.screenshot({ path: `${INTERIOR_SHOTS}mint-savings.png` });
           await rook.click('#pick .pick-option');
           check(await toasted('The Mint paid 100 sats'), 'collecting takes only what fits under the eSats cap');
@@ -433,6 +436,7 @@ async function main(): Promise<void> {
           const open = await rook.waitForSelector('#shop:not([hidden])', { timeout: 5000 }).then(() => true).catch(() => false);
           check(open && ((await rook.textContent('#shop-items')) ?? '').includes('Hardware wallet'), 'Keystone Electronics sells a hardware wallet');
           check(((await rook.textContent('#shop-items')) ?? '').includes('1,000') || ((await rook.textContent('#shop-items')) ?? '').includes('1000'), 'the hardware wallet costs 1,000 sats');
+          await rook.waitForTimeout(400);
           await rook.screenshot({ path: `${INTERIOR_SHOTS}electronics-counter.png` });
           await rook.keyboard.press('Escape');
           await rook.waitForSelector('#shop', { state: 'hidden', timeout: 3000 }).catch(() => undefined);
@@ -491,6 +495,7 @@ async function main(): Promise<void> {
           await rook.keyboard.press('e');
           const open = await rook.waitForSelector('#shop:not([hidden])', { timeout: 5000 }).then(() => true).catch(() => false);
           check(open && ((await rook.textContent('#shop-title')) ?? '') === buildingName(door.building.seed) && ((await rook.textContent('#shop-items')) ?? '').includes('Grilled fish'), 'the fish hall sells fish under its own name');
+          await rook.waitForTimeout(400);
           await rook.screenshot({ path: `${INTERIOR_SHOTS}fish-hall-counter.png` });
           await rook.keyboard.press('Escape');
           await rook.waitForSelector('#shop', { state: 'hidden', timeout: 3000 }).catch(() => undefined);
