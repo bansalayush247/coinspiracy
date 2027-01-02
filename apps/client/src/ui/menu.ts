@@ -109,6 +109,11 @@ export class Menu {
     this.clearMessages();
   }
 
+  /** The nickname as it stands in its field, which may still be too short to play with. */
+  get nickname(): string {
+    return this.#nickname.value.trim();
+  }
+
   /** Whether the menu is on screen. */
   get shown(): boolean {
     return !this.#panel.hidden;

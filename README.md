@@ -80,9 +80,9 @@ blender --background --factory-startup --python-exit-code 1 --python tools/blend
 Trees, lamps and flower beds (`greens.py`), the leaves and bark the street view grows its trees from (`foliage.py`), the
 brick, stone, wood and ground it lays over walls, roofs and streets (`surfaces.py`), ground (`ground.py`), bridges
 (`bridges.py`), cars (`cars.py`), ships (`ships.py`), ferry piers (`docks.py`), foam and smoke (`foam.ts`, then
-`foam.py`), rooms (`rooms.ts`, then `rooms.py`), explorer islands (`islands.ts`, then `islands.py`) and Beach Town
-(`beach.py`) each say at the top of the file how to run them. Only one Blender renders at a time; any others wait their
-turn.
+`foam.py`), rooms (`rooms.ts`, then `rooms.py`), food and drink (`pantry.py`), explorer islands (`islands.ts`, then
+`islands.py`) and Beach Town (`beach.py`) each say at the top of the file how to run them. Only one Blender renders at a
+time; any others wait their turn.
 
 The street view draws 3D models from `apps/client/src/art/sculpts`: people (`people.py`), what they wear and carry
 (`worn.py`), faces, hair, hats and glasses (`heads.py`), cars (`streetCars.py`), ships (`streetShips.py`), lamps

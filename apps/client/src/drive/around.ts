@@ -106,6 +106,8 @@ export interface DriveScene extends Around {
   /** The driver's robe, and who they are. */
   readonly robe: PersonLook['robe'];
   readonly self: string;
+  /** The skin tone they picked, if they did. */
+  readonly tone?: number | undefined;
 }
 
 /** What the driver has switched on, and what they asked to look at. */

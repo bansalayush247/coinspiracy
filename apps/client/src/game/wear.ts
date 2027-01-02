@@ -12,12 +12,16 @@ export interface WornFields {
   readonly dye: string;
   readonly beard: string;
   readonly board: string;
+  /** The picked skin tone, 0 for none; only synced where faces are seen. */
+  readonly skin?: number;
 }
 
 const KEYS = ['hat', 'shades', 'outfit', 'hair', 'dye', 'beard', 'board'] as const;
 
+const picked = (skin: number | undefined): Pick<Wear, 'skin'> => (skin === undefined || skin === 0 ? {} : { skin });
+
 /** What a synced player wears. */
-export const wearOf = (p: WornFields): Wear => ({ hat: p.hat, shades: p.shades, outfit: p.outfit, hair: p.hair, dye: p.dye, beard: p.beard, board: p.board });
+export const wearOf = (p: WornFields): Wear => ({ hat: p.hat, shades: p.shades, outfit: p.outfit, hair: p.hair, dye: p.dye, beard: p.beard, board: p.board, ...picked(p.skin) });
 
 /** What a profile's look wears; empty slots become ''. */
 export const lookWear = (look: Look): Wear => ({
@@ -28,10 +32,11 @@ export const lookWear = (look: Look): Wear => ({
   dye: look.dye,
   beard: look.beard ?? '',
   board: look.board ?? '',
+  ...picked(look.skin),
 });
 
 /** Whether two looks draw the same, counting a missing slot as empty. */
-export const sameWear = (a: Wear, b: Wear): boolean => KEYS.every((k) => (a[k] ?? '') === (b[k] ?? ''));
+export const sameWear = (a: Wear, b: Wear): boolean => KEYS.every((k) => (a[k] ?? '') === (b[k] ?? '')) && a.skin === b.skin;
 
 /** The robe a guardian wears out in the city and Beach Town: a bought outfit's own colours, else the seat's, so free robes keep players apart. */
 export function robeColors(seat: number, wear: Wear): GuardianColors {

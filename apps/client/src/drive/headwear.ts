@@ -261,7 +261,7 @@ export function hoodDown({ wear, costume: worn }: PersonLook): boolean {
  */
 export function headParts(look: PersonLook, who: number): readonly HeadPart[] {
   const { wear, costume: worn } = look;
-  const born = complexionOf(who);
+  const born = complexionOf(who, wear.skin);
   const { skin } = born;
   const { face, style, color, beard } = groomed(look, who, born.hair);
   const parts: HeadPart[] = [piece(face, [skin, born.iris, color], () => faceLooks(born, color))];

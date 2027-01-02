@@ -530,6 +530,9 @@ export const hi: Messages = {
   'wardrobe.dye': 'बालों का रंग',
   'wardrobe.beard': 'दाढ़ी',
   'wardrobe.board': 'सर्फ़बोर्ड',
+  'wardrobe.skin': 'Skin tone (seen in Street view)',
+  'wardrobe.skinOwn': 'From your name',
+  'wardrobe.skinTone': 'Skin tone {number} of {total}',
 
   'progress.titleReward': 'उपाधि “{name}”',
   'progress.unavailable': 'उपलब्ध नहीं',

@@ -25,6 +25,7 @@ describe('what people in the street are drawn with', () => {
     expect(lookKey(a)).toBe(lookKey(b));
     expect(dress(a)).toMatchObject({ own: dress(b).own, tall: dress(b).tall, kit: dress(b).kit });
     expect(lookKey(a)).not.toBe(lookKey(lookOf({ outfit: 'outfit:palm' })));
+    expect(lookKey(a)).not.toBe(lookKey(lookOf({ outfit: 'outfit:coral', skin: 4 })));
   });
 
   it('starts with a robe, its hood and a face', () => {

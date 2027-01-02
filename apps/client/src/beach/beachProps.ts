@@ -247,8 +247,8 @@ export function createBeachProps(scene: Phaser.Scene, layer: Phaser.GameObjects.
   };
 }
 
-/** Whether something hides a guardian whose feet are at a point on screen, `tall` world pixels high, at `depth` in the painter's order. */
-export function hidesGuardian({ depth: front, cover: { left, right, top, bottom, peak } }: { readonly depth: number; readonly cover: Cover }, at: Vec2, tall: number, depth: number): boolean {
-  if (front <= depth || at.x < left || at.x > right || at.y - tall > bottom) return false;
+/** Whether something hides a guardian whose feet are at a point on screen, `tall` world pixels high and reaching `aside` to either side, at `depth` in the painter's order. */
+export function hidesGuardian({ depth: front, cover: { left, right, top, bottom, peak } }: { readonly depth: number; readonly cover: Cover }, at: Vec2, tall: number, depth: number, aside = 0): boolean {
+  if (front <= depth || at.x + aside < left || at.x - aside > right || at.y - tall > bottom) return false;
   return at.y > top + (peak === undefined ? 0 : Math.abs(at.x - peak) * (TILE_H / TILE_W));
 }

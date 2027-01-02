@@ -15,6 +15,8 @@ export const CityPlayer = schema(
     dye: t.string().default(''),
     beard: t.string().default(''),
     board: t.string().default(''),
+    // The skin tone they picked, from 1; 0 leaves it to their name.
+    skin: t.uint8().default(0),
     health: t.uint8().default(100),
     down: t.boolean().default(false),
     shielded: t.boolean().default(false),

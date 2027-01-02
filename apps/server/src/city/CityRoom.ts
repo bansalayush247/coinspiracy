@@ -6,7 +6,7 @@ import { StateView } from '@colyseus/schema';
 import { ErrorCode, Room, ServerError, validate, type AuthContext, type Client } from '@colyseus/core';
 import { CLOSE_CODES, MovePayloadSchema, NoPayloadSchema, PLAYER_RADIUS, MAX_MESSAGES_PER_SECOND, SERVER_TICK_HZ, TICK_SECONDS, blockedFrom, cryptoRandom, isBlocked, stepMovement, uniqueNickname, type CitadelMap, type RandomSource } from '@byzantine-council/shared';
 import { findPath } from '@byzantine-council/shared/pathfinding';
-import { LOOK_GAP_MS, dress } from '../hub/look.js';
+import { LOOK_GAP_MS, dress, tint } from '../hub/look.js';
 import { dayFor } from '@byzantine-council/shared/progression';
 import {
   CITY_MAP,
@@ -1303,6 +1303,7 @@ export class CityRoom extends Room<{ state: CityState; client: CityClient }> {
       const player = this.state.players.get(sessionId);
       if (player === undefined) return;
       dress(player, look);
+      tint(player, look);
     } catch (error) {
       log.warn('city look not loaded', { roomId: this.roomId, error: error instanceof Error ? error.name : 'unknown' });
     }

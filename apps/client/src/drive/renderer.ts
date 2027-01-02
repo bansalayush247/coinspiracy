@@ -6,6 +6,7 @@ import { LEAF_FRAGMENT, LEAF_VERTEX } from './foliageShader.js';
 import { foliagePlan } from './foliageSheet.js';
 import { NEAR, Sharpness, lensFor, sighting, type Lens } from './lens.js';
 import { DROPS, RAIN_FRAGMENT, RAIN_VERTEX } from './rainShader.js';
+import { AXES, SCENE_FLOATS, at, lightFor } from './hours.js';
 import { LayerStack, type StackPlan } from './layerStack.js';
 import { roomPlan } from './roomSheets.js';
 import {
@@ -17,7 +18,6 @@ import {
   MASK_FRAGMENT,
   MASK_VERTEX,
   SCENE_BLOCK,
-  SCENE_FIELDS,
   SEA_FRAGMENT,
   SEA_VERTEX,
   SHAPE_FRAGMENT,
@@ -31,9 +31,9 @@ import {
 import { HeldSculpt, reachOf, type GpuSculpt, type Sculpted } from './sculptPass.js';
 import { SCULPT_FRAGMENT, SCULPT_VERTEX } from './sculptShader.js';
 import type { Sculpt } from './sculpt.js';
-import { SunShadows, sunAxes, type Caster, type MovingCaster, type SunAxes } from './sunShadow.js';
+import { SunShadows, type Caster, type MovingCaster } from './sunShadow.js';
 import { paintSurfaces, surfaceTexture } from './surfaces.js';
-import { GROUND_KINDS, VERTEX_BYTES, type Board, type Daylight, type DriveFrame, type DriveWorld, type FigurePose, type GpuMesh, type GpuPicture, type GroundPatch, type MeshData, type Mirror, type Placed } from './types.js';
+import { GROUND_KINDS, VERTEX_BYTES, type Board, type DriveFrame, type DriveWorld, type FigurePose, type GpuMesh, type GpuPicture, type GroundPatch, type MeshData, type Mirror, type Placed } from './types.js';
 
 type Gl = WebGL2RenderingContext;
 
@@ -51,106 +51,6 @@ const LAMPS_AHEAD = 0.85;
 const LAMP_LIGHT = [1.08, 1.02, 0.88] as const;
 // How long the light takes to follow a change of hour or weather.
 const LIGHT_EASES_S = 1.6;
-
-const FIELD_FLOATS = 4;
-const SCENE_FLOATS = SCENE_FIELDS.length * FIELD_FLOATS;
-const placeOf = new Map<SceneField, number>(SCENE_FIELDS.map((name, i) => [name, i * FIELD_FLOATS]));
-const at = (name: SceneField): number => placeOf.get(name) ?? 0;
-
-/** The light of an hour: colours as 0xRRGGBB, the sun or the moon as the way round to it and its height in radians. */
-interface Hour {
-  readonly tint: number;
-  readonly lamps: number;
-  readonly haze: number;
-  readonly clearFor: number;
-  readonly warm: number;
-  readonly warmth: number;
-  readonly mid: number;
-  readonly top: number;
-  readonly round: number;
-  readonly height: number;
-  readonly glitter: number;
-  readonly disc: number;
-  readonly radius: number;
-  /** How strongly it lights the walls that face it, over what their own colours already show. */
-  readonly reach: number;
-  /** What its light and the shade make of a colour, and how much its shadows show; it throws them from `cast` radians up. */
-  readonly sunlit: readonly [number, number, number];
-  readonly sunless: readonly [number, number, number];
-  readonly casts: number;
-  readonly cast: number;
-  readonly puff: number;
-  readonly shade: number;
-  readonly stars: number;
-  /** What rain leaves of the colours, and the colours of its clouds from the horizon up. */
-  readonly rain: { readonly tint: number; readonly lamps: number; readonly sky: readonly [number, number, number]; readonly puff: number; readonly shade: number };
-}
-
-const WEST = Math.PI - 0.35;
-// Where the sun stands by day in every picture of the city: in the south-west, over a third of the way up.
-const NOON = { round: Math.atan2(0.6, -0.62), height: 0.62 } as const;
-// How strongly the sun brings out the grain of what it falls on, and how dark it is where little of the sky is seen.
-const GRAIN = 0.9;
-const CLOSED_IN = 0.42;
-const HOURS: Readonly<Record<Daylight, Hour>> = {
-  day: {
-    tint: 0xffffff, lamps: 0, haze: 0xe3ecea, clearFor: 115, warm: 0xfff0cf, warmth: 0.75, mid: 0x9fcde6, top: 0x4a92ca,
-    ...NOON, glitter: 0.8, disc: 0xfff2cc, radius: 0.021, reach: 0.05, puff: 0xffffff, shade: 0xb4cbdd, stars: 0,
-    sunlit: [1.06, 1.025, 0.96], sunless: [0.61, 0.635, 0.69], casts: 1, cast: NOON.height,
-    rain: { tint: 0xd0d4e0, lamps: 0.3, sky: [0xb9c3c9, 0x97a5b0, 0x7d8c99], puff: 0xa6b2bb, shade: 0x788794 },
-  },
-  sunset: {
-    tint: 0xffd5c6, lamps: 0.5, haze: 0xf0bfa2, clearFor: 100, warm: 0xffb465, warmth: 0.95, mid: 0xcf8f98, top: 0x51629b,
-    round: WEST, height: 0.085, glitter: 1, disc: 0xffd9a0, radius: 0.03, reach: 0.25, puff: 0xffd9b8, shade: 0xa87a93, stars: 0,
-    sunlit: [1.1, 0.98, 0.84], sunless: [0.6, 0.6, 0.74], casts: 0.9, cast: 0.27,
-    rain: { tint: 0xe6bfb6, lamps: 0.65, sky: [0xb59a98, 0x8f7f8c, 0x67657f], puff: 0xad9395, shade: 0x766b80 },
-  },
-  dusk: {
-    tint: 0xa5a0d7, lamps: 1, haze: 0x7d749c, clearFor: 95, warm: 0xe58f78, warmth: 0.85, mid: 0x47518a, top: 0x1b2650,
-    round: 0.62, height: 0.2, glitter: 0.5, disc: 0xe9edff, radius: 0.019, reach: 0.12, puff: 0x8d86b4, shade: 0x444a78, stars: 0.85,
-    sunlit: [1, 1, 1], sunless: [0.86, 0.88, 0.94], casts: 0, cast: 0.2,
-    rain: { tint: 0x8d8dbd, lamps: 1, sky: [0x555876, 0x40455f, 0x2c314a], puff: 0x5d6080, shade: 0x383d57 },
-  },
-};
-
-/** The light's own share of the shared numbers, for an hour and its weather. */
-function lightOf(hour: Hour, raining: boolean): Float32Array {
-  const out = new Float32Array(SCENE_FLOATS);
-  const set = (name: SceneField, color: number, last: number): void => {
-    out.set([((color >> 16) & 255) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255, last], at(name));
-  };
-  const { rain } = hour;
-  set('uTint', raining ? rain.tint : hour.tint, raining ? rain.lamps : hour.lamps);
-  set('uHaze', raining ? rain.sky[0] : hour.haze, raining ? 1.7 / hour.clearFor : 1 / hour.clearFor);
-  set('uWarm', hour.warm, raining ? hour.warmth * 0.12 : hour.warmth);
-  set('uMid', raining ? rain.sky[1] : hour.mid, raining ? 1 : 0);
-  set('uTop', raining ? rain.sky[2] : hour.top, raining ? 1 : 0);
-  const flat = Math.cos(hour.height);
-  out.set([Math.cos(hour.round) * flat, Math.sin(hour.round) * flat, Math.sin(hour.height), raining ? 0 : hour.glitter], at('uSun'));
-  set('uDisc', hour.disc, hour.radius);
-  set('uPuff', raining ? rain.puff : hour.puff, 1);
-  set('uShade', raining ? rain.shade : hour.shade, raining ? 0 : hour.stars);
-  out[at('uPage') + 1] = raining ? 0 : hour.reach;
-  out[at('uSunAcross') + 3] = raining ? 0 : hour.casts;
-  out.set(raining ? [1, 1, 1, 0] : [...hour.sunlit, GRAIN], at('uSunlit'));
-  out.set([...(raining ? [1, 1, 1] : hour.sunless), CLOSED_IN], at('uSunless'));
-  return out;
-}
-
-const LIGHTS = new Map<string, Float32Array>();
-function lightFor(daylight: Daylight, raining: boolean): Float32Array {
-  const key = `${daylight}${raining ? ' rain' : ''}`;
-  const light = LIGHTS.get(key) ?? lightOf(HOURS[daylight], raining);
-  LIGHTS.set(key, light);
-  return light;
-}
-
-// The way each hour's sun throws its shadows.
-const AXES: Readonly<Record<Daylight, SunAxes>> = {
-  day: sunAxes(HOURS.day.round, HOURS.day.cast),
-  sunset: sunAxes(HOURS.sunset.round, HOURS.sunset.cast),
-  dusk: sunAxes(HOURS.dusk.round, HOURS.dusk.cast),
-};
 
 // What the shape and ground programs read of each vertex: place, sticker corner and push, colour, traits.
 const ATTRIBUTES = [[3, 0], [3, 12], [4, 24], [4, 28]] as const;

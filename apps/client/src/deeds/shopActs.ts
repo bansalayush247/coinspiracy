@@ -9,11 +9,12 @@ import { COLORS, mix } from '../game/palette.js';
 import type { Act, Cue } from './act.js';
 import { clamp01, easeBack, easeIn, easeOut, hump, lerp, part, smooth, track, type Clock } from './clock.js';
 import type { ActorPose } from './pose.js';
+import { levelPicture, type FoodSheet } from './foodPictures.js';
 import { drawBowl, drawCape, drawCarton, drawCoconut, drawComb, drawCup, drawFishcakes, drawFolded, drawGrilledFish, drawHatBox, drawPadlock, drawPupusa, drawScissors, drawTintBrush, drawWallet } from './goods.js';
 import type { Ink } from './ink.js';
 import type { Npc } from './npc.js';
 import { mouthful, poseOf, type Place } from './poses.js';
-import { thrown, type Drawn, type Prop, type Spot3, type Stage } from './stage.js';
+import { thrown, type Prop, type Served, type Spot3, type Stage } from './stage.js';
 
 const S = ART_SCALE;
 
@@ -115,24 +116,43 @@ function fetched(counter: Counter, t: number): Spot3 {
   return thrown(start, counter.front, k, counter.spout === null ? 16 : 7);
 }
 
-type Food = { readonly draw: (g: Ink, eaten: number) => void; readonly both: boolean; readonly drink: boolean; readonly crumbs: number; readonly steams: boolean; readonly hold: { readonly x: number; readonly y: number } };
+/** A food and how it is eaten. */
+export interface Food {
+  readonly sheet: FoodSheet;
+  /** Its picture with 0 to 3 bites or sips taken, and the drawing that stands in for that one. */
+  readonly picture: (eaten: number) => string;
+  readonly draw: (g: Ink, eaten: number) => void;
+  /** Its picture on the counter, if it lies there otherwise than it is held. */
+  readonly served?: string;
+  readonly both: boolean;
+  readonly drink: boolean;
+  readonly crumbs: number;
+  readonly steams: boolean;
+  /** Where its foot is held, from the hand, in art units. */
+  readonly hold: { readonly x: number; readonly y: number };
+}
 
-/** Every food sold, as it is drawn with 0 to 3 bites or sips taken. */
-const FOODS: Readonly<Record<string, Food>> = {
-  'food:coffee': { draw: (g, e) => { drawCup(g, 0x5a3420, 1 - e / 3); }, both: false, drink: true, crumbs: 0x8a5e44, steams: true, hold: { x: -2, y: 4 } },
-  'food:pupusa': { draw: (g, e) => { drawPupusa(g, Math.floor(e + 0.4)); }, both: false, drink: false, crumbs: 0xf2cf86, steams: true, hold: { x: 0, y: 6 } },
-  'food:coconut': { draw: (g) => { drawCoconut(g); }, both: true, drink: true, crumbs: 0xd8ecec, steams: false, hold: { x: 0, y: 8 } },
-  'food:fishcake': { draw: (g, e) => { drawFishcakes(g, 3 - e); }, both: true, drink: false, crumbs: 0xd9964a, steams: true, hold: { x: 0, y: 3 } },
-  'food:grilled-fish': { draw: (g, e) => { drawGrilledFish(g, 1 - e / 3); }, both: true, drink: false, crumbs: 0xb8743a, steams: true, hold: { x: 0, y: 3 } },
-  'food:chowder': { draw: (g, e) => { drawBowl(g, 0xf2e2c0, 1 - e / 3, 0x3f7fae, false); }, both: true, drink: true, crumbs: 0xf2e2c0, steams: true, hold: { x: 0, y: 5 } },
+const emptied = (eaten: number): string => levelPicture(1 - eaten / 3);
+const bitten = (eaten: number): number => Math.floor(eaten + 0.4);
+
+const PUPUSA: Food = { sheet: 'pupusa', picture: (e) => `held-${String(bitten(e))}`, served: 'served', draw: (g, e) => { drawPupusa(g, bitten(e)); }, both: false, drink: false, crumbs: 0xf2cf86, steams: true, hold: { x: 0, y: 7 } };
+
+/** Every food sold. */
+export const FOODS: Readonly<Record<string, Food>> = {
+  'food:coffee': { sheet: 'coffee', picture: emptied, draw: (g, e) => { drawCup(g, 0x5a3420, 1 - e / 3); }, both: false, drink: true, crumbs: 0x8a5e44, steams: true, hold: { x: -2, y: 4 } },
+  'food:pupusa': PUPUSA,
+  'food:coconut': { sheet: 'coconut', picture: () => 'whole', draw: (g) => { drawCoconut(g); }, both: true, drink: true, crumbs: 0xd8ecec, steams: false, hold: { x: 0, y: 8 } },
+  'food:fishcake': { sheet: 'fishcake', picture: (e) => `left-${String(Math.round((3 - e) * 2))}`, draw: (g, e) => { drawFishcakes(g, 3 - e); }, both: true, drink: false, crumbs: 0xd9964a, steams: true, hold: { x: 0, y: 3 } },
+  'food:grilled-fish': { sheet: 'grilled-fish', picture: (e) => `left-${String(3 - bitten(e))}`, draw: (g, e) => { drawGrilledFish(g, 1 - e / 3); }, both: true, drink: false, crumbs: 0xb8743a, steams: true, hold: { x: 0, y: 3 } },
+  'food:chowder': { sheet: 'chowder', picture: emptied, draw: (g, e) => { drawBowl(g, 0xf2e2c0, 1 - e / 3, 0x3f7fae, false); }, both: true, drink: true, crumbs: 0xf2e2c0, steams: true, hold: { x: 0, y: 5 } },
 };
-const PLAIN_FOOD: Food = { draw: (g) => { drawPupusa(g, 0); }, both: false, drink: false, crumbs: 0xf2cf86, steams: false, hold: { x: 0, y: 6 } };
+const PLAIN_FOOD: Food = { ...PUPUSA, steams: false };
 
 /** Whether a food takes both hands. */
 export const bulky = (id: string): boolean => (FOODS[id] ?? PLAIN_FOOD).both;
 
 /** Food in the hands of someone eating it, and the sips and bites themselves; `beat` is the beat it is eaten in. */
-export function meal(stage: Stage, c: Clock, food: Pick<Food, 'draw' | 'both' | 'drink' | 'crumbs' | 'steams' | 'hold'>, beat: string, from = 0): { readonly tick: (prop: Drawn) => void; readonly cues: readonly Cue[] } {
+export function meal(stage: Stage, c: Clock, food: Food, beat: string, from = 0): { readonly tick: (prop: Served) => void; readonly cues: readonly Cue[] } {
   const share = (t: number): number => from + (1 - from) * t;
   let eaten = -1;
   let steamAt = 0;
@@ -143,7 +163,7 @@ export function meal(stage: Stage, c: Clock, food: Pick<Food, 'draw' | 'both' | 
       const step = Math.round(now.eaten * 12) / 12;
       if (step !== eaten) {
         eaten = step;
-        food.draw(prop.node, step);
+        prop.serve(food.picture(step), (g) => { food.draw(g, step); });
       }
       const f = stage.figure.pose.facing;
       const near = stage.figure.hand('near');
@@ -151,7 +171,7 @@ export function meal(stage: Stage, c: Clock, food: Pick<Food, 'draw' | 'both' | 
       const x = (near.x + far.x) / 2 + (food.both ? 0 : food.hold.x * f * S);
       const y = (near.y + far.y) / 2 + food.hold.y * S;
       const gone = easeIn(part(t, 0.95, 1));
-      prop.pin(x, y, stage.depth + 1).look(food.drink && !food.both ? -f * 0.5 * now.up : -f * 0.1 * now.up, 1 - gone).show(gone < 1);
+      prop.rest(0).pin(x, y, stage.depth + 1).look(food.drink && !food.both ? -f * 0.5 * now.up : -f * 0.1 * now.up, 1 - gone).show(gone < 1);
       if (food.steams && c.ms > steamAt && eaten < 2.6) {
         steamAt = c.ms + 260;
         const at = stage.place({ x, y: y - 9 * S });
@@ -161,7 +181,7 @@ export function meal(stage: Stage, c: Clock, food: Pick<Food, 'draw' | 'both' | 
     cues: [0.13, 0.43, 0.71].flatMap((at, i) => [
       { at: c.at(beat, share(at)), run: () => {
         stage.sfx(food.drink ? 'sip' : 'bite');
-        if (!food.drink) stage.bits(stage.place({ x: stage.figure.hand('near').x, y: stage.figure.hand('near').y - 2 * S }), food.crumbs, 5, 'fx-shard', 0.3);
+        if (!food.drink) stage.crumbs(stage.place({ x: stage.figure.hand('near').x, y: stage.figure.hand('near').y - 2 * S }), food.crumbs, 9);
       } },
       ...(i === 2 ? [{ at: c.at(beat, share(0.9)), run: () => {
         stage.sfx('yum');
@@ -178,8 +198,7 @@ export function eatAct(stage: Stage, c: Clock, place: Place, counter: Counter, b
   const machine = buy.item.id === 'food:coffee' && counter.spout !== null;
   const at: Counter = machine ? counter : { ...counter, spout: null };
   const cash = money(stage, c, counter, buy);
-  const dish = stage.prop();
-  food.draw(dish.node, 0);
+  const dish = stage.food(food.sheet, 'shade').serve(food.served ?? food.picture(0), (g) => { food.draw(g, 0); });
   const eat = meal(stage, c, food, 'enjoy');
   let steamAt = 0;
   return {
@@ -201,13 +220,14 @@ export function eatAct(stage: Stage, c: Clock, place: Place, counter: Counter, b
       const up = part(serve, 0.46, 0.6);
       if (take < 0.45) {
         const land = hump(part(serve, 0.94, 1)) * 0.16;
-        dish.put(fetched(at, serve), counter.depth + (serve > 0.7 ? 2 : -0.4)).show(up > 0);
+        dish.put(fetched(at, serve), counter.depth + (serve > 0.7 ? 2 : -0.4)).rest(part(serve, 0.9, 0.98)).show(up > 0);
         dish.node.setRotation(0).setScale(easeBack(up) * (1 + land), easeBack(up) * (1 - land)).setAlpha(1);
         return;
       }
       const k = smooth(part(take, 0.45, 0.95));
       const hand = stage.figure.hand('near');
       const goal = stage.place({ x: hand.x + food.hold.x * stage.figure.pose.facing * S, y: hand.y + food.hold.y * S });
+      dish.serve(food.picture(0), (g) => { food.draw(g, 0); }).rest(1 - k * 4);
       dish.put(thrown(counter.front, goal, k, 12), k > 0.5 ? stage.depth + 1 : counter.depth + 2).look(0);
     },
     cues: [

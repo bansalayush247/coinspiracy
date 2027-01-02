@@ -61,7 +61,7 @@ Schemas:
 
 - `CosmeticSlotSchema`, `OptionalSlotSchema`, `ItemCategorySchema`, `ShopIdSchema` and `RewardIdSchema`
 - `ItemIdSchema`, `CosmeticIdSchema` and `FoodIdSchema`, each a `z.enum` of the known ids
-- `LookSchema`: a strict object with exactly one key per slot. Each key is an enum of that slot's ids, and only the optional slots are nullable
+- `LookSchema`: a strict object with exactly one key per slot. Each key is an enum of that slot's ids, and only the optional slots are nullable. It may also have a `skin`, a tone from 1 to `SKIN_TONES` (`SkinToneSchema`) that nobody has to own; without one, a guardian's skin goes by their name
 - `OwnedCosmeticsSchema`: unique cosmetic ids, capped at the catalogue size
 
 Types: `CosmeticSlot`, `RequiredSlot`, `OptionalSlot`, `ItemCategory`, `ShopId`, `RewardId`,

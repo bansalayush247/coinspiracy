@@ -1319,15 +1319,18 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
 .modal.wardrobe { width: min(720px, calc(100% - var(--inset-l) - var(--inset-r))); }
 .wardrobe-body { display: grid; gap: var(--sp-4); align-items: start; }
 @media (min-width: 641px) {
-  .wardrobe-body { grid-template-columns: 180px minmax(0, 1fr); }
+  .wardrobe-body { grid-template-columns: 232px minmax(0, 1fr); }
 }
 .wardrobe-slots { display: grid; gap: var(--sp-3); max-height: min(62vh, 520px); overflow-y: auto; overscroll-behavior: contain; padding-right: var(--sp-1); scrollbar-width: thin; scrollbar-color: var(--fill-4) transparent; }
-.wardrobe-slot h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--c-cream-muted); font-weight: 700; }
+.wardrobe-slot h3, .wardrobe-skin h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--c-cream-muted); font-weight: 700; }
 .wardrobe-items { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .wardrobe-chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--hud-btn); padding: 0 var(--sp-3); font-size: var(--fs-sm); border-radius: var(--r-pill); }
-.wardrobe-chip.worn { border-color: rgba(255, 210, 122, 0.65); background: rgba(255, 210, 122, 0.16); color: var(--c-gold); }
+.wardrobe-chip.worn, .wardrobe-chip.worn:hover:not(:disabled) { border-color: rgba(255, 210, 122, 0.65); background: rgba(255, 210, 122, 0.16); color: var(--c-gold); }
 .wardrobe-chip .swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.4); flex: none; }
 .wardrobe-chip .swatch.none { background: transparent; border-style: dashed; }
+.wardrobe-tone { width: var(--hud-btn); min-height: var(--hud-btn); padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.wardrobe-tone .swatch { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 -3px 6px rgba(42, 26, 51, 0.28), inset 0 2px 4px rgba(255, 255, 255, 0.22); }
+.wardrobe-tone.worn, .wardrobe-tone.worn:hover:not(:disabled) { border-color: var(--c-gold); box-shadow: 0 0 0 2px var(--c-gold); }
 
 /* Beach Town. */
 .beach-hud { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
@@ -1586,13 +1589,19 @@ button.hold { min-height: var(--hud-btn); background: linear-gradient(90deg, var
   .music-picker { padding: 3px 6px 3px 9px; font-size: 11px; }
   .music-picker select { min-width: 98px; max-width: 148px; font-size: 11px; }
 }
-.wardrobe-preview { width: 100%; height: 210px; position: sticky; top: 0; border-radius: var(--r-lg); background: radial-gradient(circle at 50% 35%, rgba(255, 214, 150, 0.24), rgba(255, 214, 150, 0) 72%), var(--c-ink-700); border: 1px solid var(--line); display: grid; place-items: center; }
+.wardrobe-preview { width: 100%; height: 320px; position: sticky; top: 0; z-index: 1; overflow: hidden; border-radius: var(--r-lg); background: radial-gradient(circle at 50% 35%, rgba(255, 214, 150, 0.24), rgba(255, 214, 150, 0) 72%), var(--c-ink-700); border: 1px solid var(--line); display: grid; place-items: center; }
 .wardrobe-preview .portrait { width: 132px; height: 165px; }
+.wardrobe-preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.35s ease; }
+.wardrobe-preview.live { background: linear-gradient(180deg, #8fb9cf 0%, #cfdcd8 58%, #b9a88e 100%); cursor: grab; touch-action: pan-y; }
+.wardrobe-preview.live:active { cursor: grabbing; }
+.wardrobe-preview.live canvas { opacity: 1; }
+.wardrobe-preview.live .portrait { position: absolute; right: 8px; bottom: 8px; width: 54px; height: 68px; padding: 4px; border-radius: var(--r-md); background: rgba(42, 26, 51, 0.55); }
 @media (max-width: 640px) {
-  .wardrobe-preview { position: static; height: 124px; }
+  .wardrobe-preview { height: 200px; }
   .wardrobe-preview .portrait { width: 92px; height: 115px; }
   .wardrobe-slots { max-height: none; overflow: visible; padding-right: 0; }
 }
+@media (prefers-reduced-motion: reduce) { .wardrobe-preview canvas { transition: none; } }
 .result-learn { justify-self: center; color: var(--gold); font-weight: 700; }
 .story-codex { display: block; margin-top: 10px; font-family: var(--font); font-size: 14px; font-weight: 700; color: var(--gold); }
 

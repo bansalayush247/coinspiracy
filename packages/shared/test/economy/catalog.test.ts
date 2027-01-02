@@ -26,6 +26,7 @@ import {
   SHOP_IDS,
   ShopIdSchema,
   categoryOf,
+  SKIN_TONES,
   checkLook,
   checkPurchase,
   colorNumber,
@@ -596,12 +597,23 @@ describe('looks', () => {
     expect(LookSchema.safeParse(DEFAULT_LOOK).success).toBe(true);
   });
 
-  it('has exactly one key per slot, with only the optional slots nullable', () => {
-    expect(Object.keys(LookSchema.shape)).toStrictEqual([...COSMETIC_SLOTS]);
+  it('has exactly one key per slot and one for the skin, with only the optional slots nullable', () => {
+    expect(Object.keys(LookSchema.shape)).toStrictEqual([...COSMETIC_SLOTS, 'skin']);
     for (const slot of COSMETIC_SLOTS) {
       const nullable = LookSchema.shape[slot].safeParse(null).success;
       expect(nullable, slot).toBe((OPTIONAL_SLOTS as readonly string[]).includes(slot));
     }
+  });
+
+  it('takes a skin tone by its number, or none', () => {
+    for (const skin of [1, SKIN_TONES]) expect(LookSchema.parse({ ...DEFAULT_LOOK, skin })).toStrictEqual({ ...DEFAULT_LOOK, skin });
+    for (const skin of [0, SKIN_TONES + 1, 1.5, -1, '3', null]) expect(LookSchema.safeParse({ ...DEFAULT_LOOK, skin }).success, String(skin)).toBe(false);
+    expect(DEFAULT_LOOK.skin).toBeUndefined();
+  });
+
+  it('lets anybody have any skin tone, which nobody has to own', () => {
+    expect(checkLook({ ...DEFAULT_LOOK, skin: SKIN_TONES }, new Set())).toStrictEqual({ ok: true, value: { ...DEFAULT_LOOK, skin: SKIN_TONES } });
+    expect(lookItems({ ...DEFAULT_LOOK, skin: 2 })).toStrictEqual(lookItems(DEFAULT_LOOK));
   });
 
   it('accepts any combination of cosmetics in their own slots', () => {

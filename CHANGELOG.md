@@ -1,5 +1,21 @@
 # Changelog
 
+## 31 December 2026
+
+### Your own skin tone
+- The Wardrobe now has eight skin tones to choose from, from pale to deep brown, for your face and hands in Street view.
+  They are free, and "From your name" gives you back the tone you started with. Everyone who meets you sees your choice.
+- A live picture in the Wardrobe shows you as you will look in the street. Turn yourself round to see a hat, hair style
+  or surfboard from the back.
+
+### Cooking and eating, made real
+- Tea, toast and noodle soup at home are the real thing now: bread that browns as it turns over in the air, jam spread
+  with a knife, and vegetables that drop into the bubbling pot. Tea pours from the spout and soup from the ladle.
+- So is what you order: coffee, fishcakes, grilled fish and chowder in town, pupusas and coconuts in Beach Town. Food
+  gets smaller bite by bite, and leaves crumbs.
+- The hob at home glows red under its glass while something is cooking on it.
+- At Beach Town's coconut stand, the palm in front no longer hides you while you are served.
+
 ## 30 December 2026
 
 ### Street view, made real

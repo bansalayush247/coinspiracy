@@ -217,7 +217,7 @@ export class DriveView {
       mirrors: this.#cockpit.mirrors(turn).map(({ now, ahead }) => ({ glass: now.box, corners: now.corners, ...mirrorSight(seat, fov, ahead, this.#w) })),
     });
     this.#cockpit.draw({
-      x: scene.x, y: scene.y, heading: scene.heading, speed: scene.speed, steer: scene.steer, throttle: scene.throttle, carColor: scene.color, robe: scene.robe, skin: complexionOf(numberOf(scene.self)).skin,
+      x: scene.x, y: scene.y, heading: scene.heading, speed: scene.speed, steer: scene.steer, throttle: scene.throttle, carColor: scene.color, robe: scene.robe, skin: complexionOf(numberOf(scene.self), scene.tone).skin,
       headlights, radio, daylight, raining, seconds, turn, cars: scene.cars, tags: this.#tags,
     });
   }

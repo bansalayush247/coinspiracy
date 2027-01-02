@@ -530,6 +530,9 @@ export const sw: Messages = {
   'wardrobe.dye': 'Rangi ya nywele',
   'wardrobe.beard': 'Ndevu',
   'wardrobe.board': 'Ubao wa mawimbi',
+  'wardrobe.skin': 'Skin tone (seen in Street view)',
+  'wardrobe.skinOwn': 'From your name',
+  'wardrobe.skinTone': 'Skin tone {number} of {total}',
 
   'progress.titleReward': 'lakabu “{name}”',
   'progress.unavailable': 'Haipatikani',

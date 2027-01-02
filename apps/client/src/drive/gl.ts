@@ -5,9 +5,9 @@ import { GROUND_KINDS } from './types.js';
 
 type Gl = WebGL2RenderingContext;
 
-/** Opens a canvas for drawing in 3D, or returns null where the browser or the device cannot. */
-export function openGl(canvas: HTMLCanvasElement): Gl | null {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: 'high-performance' });
+/** Opens a canvas for drawing in 3D, `clear` if the page behind it is to show, or returns null where the browser or the device cannot. */
+export function openGl(canvas: HTMLCanvasElement, clear = false): Gl | null {
+  const gl = canvas.getContext('webgl2', { alpha: clear, antialias: true, depth: true, stencil: false, powerPreference: 'high-performance' });
   return gl === null || gl.isContextLost() ? null : gl;
 }
 

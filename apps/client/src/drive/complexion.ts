@@ -51,9 +51,9 @@ const QUESTIONS = { tone: 2, hair: 4, iris: 7 } as const;
 const BLOOD = 0x8f3a38;
 const LIPS = 0.34;
 
-/** The colouring of the person this number stands for. */
-export function complexionOf(who: number): Complexion {
-  const { skin, eyes, hair } = pickOf(TONES, who, QUESTIONS.tone);
+/** The colouring of the person this number stands for, in the skin `tone` they picked, counted from 1, if they did. */
+export function complexionOf(who: number, tone = 0): Complexion {
+  const { skin, eyes, hair } = TONES[tone - 1] ?? pickOf(TONES, who, QUESTIONS.tone);
   return { skin, lips: mix(skin, BLOOD, LIPS), iris: pickOf(eyes, who, QUESTIONS.iris), hair: pickOf(hair, who, QUESTIONS.hair) };
 }
 

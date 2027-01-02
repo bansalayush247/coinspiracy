@@ -68,7 +68,15 @@ export default defineConfig(({ command, mode }) => {
       // Phaser alone is about 1.3 MB minified; it gets its own long-cached chunk.
       chunkSizeWarningLimit: 1500,
       rolldownOptions: {
-        output: { codeSplitting: { groups: [{ name: 'phaser', test: /node_modules[\\/]phaser[\\/]/ }] } },
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'phaser', test: /node_modules[\\/]phaser[\\/]/ },
+              // zod-jitless.ts sits with zod, so that it runs before any chunk makes a schema.
+              { name: 'zod', test: /node_modules[\\/]zod[\\/]|[\\/]zod-jitless\.ts$/ },
+            ],
+          },
+        },
       },
     },
   };

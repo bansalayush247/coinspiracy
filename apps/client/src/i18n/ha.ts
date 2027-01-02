@@ -530,6 +530,9 @@ export const ha: Messages = {
   'wardrobe.dye': 'Launin gashi',
   'wardrobe.beard': 'Gemu',
   'wardrobe.board': 'Allon igiyar ruwa',
+  'wardrobe.skin': 'Skin tone (seen in Street view)',
+  'wardrobe.skinOwn': 'From your name',
+  'wardrobe.skinTone': 'Skin tone {number} of {total}',
 
   'progress.titleReward': 'take “{name}”',
   'progress.unavailable': 'Babu shi',

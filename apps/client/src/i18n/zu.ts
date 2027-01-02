@@ -530,6 +530,9 @@ export const zu: Messages = {
   'wardrobe.dye': 'Umbala wezinwele',
   'wardrobe.beard': 'Intshebe',
   'wardrobe.board': 'Ibhodi lokusefa',
+  'wardrobe.skin': 'Skin tone (seen in Street view)',
+  'wardrobe.skinOwn': 'From your name',
+  'wardrobe.skinTone': 'Skin tone {number} of {total}',
 
   'progress.titleReward': 'isiqu “{name}”',
   'progress.unavailable': 'Akutholakali',

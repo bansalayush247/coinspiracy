@@ -8,13 +8,16 @@ import { ART_SCALE } from '../game/iso.js';
 import { lit, mix, shade } from '../game/palette.js';
 import type { Act, Cue } from './act.js';
 import { easeIn, easeOut, hump, lerp, part, smooth, track, type Clock } from './clock.js';
+import { levelPicture, turnPicture } from './foodPictures.js';
 import { drawBowl, drawCup, drawFlame, drawJam, drawKettle, drawKnife, drawLadle, drawLid, drawPan, drawPot, drawToast } from './goods.js';
 import { oval, stroke, type Ink } from './ink.js';
 import { poseOf, type Place } from './poses.js';
-import { meal } from './shopActs.js';
-import { thrown, type Cutout, type Prop, type Spot3, type Stage } from './stage.js';
+import { meal, type Food } from './shopActs.js';
+import { thrown, type Cutout, type Served, type Spot3, type Stage } from './stage.js';
 
 const S = ART_SCALE;
+// How much of a tile an art unit across the screen is.
+const ACROSS = S / 128;
 
 /** A bed as a nap needs it: its place in the world, the quilt's colour, and the side of it that is slept on. */
 export interface Bed {
@@ -130,24 +133,16 @@ const LID_SHADE = 0x0c0a10;
 // How far a ring's light reaches, and how strong it is: kept to the glass, for on a vessel beside it orange light turns enamel grey.
 const FIRELIGHT = { size: 1.3, alpha: 0.24 } as const;
 
-// The blue ring of fire under a pan, with the light it throws.
+// The ring of the hob under a vessel, glowing through the glass, with the light it throws.
 function burner(stage: Stage, stove: Stove): (on: number, ms: number) => void {
-  const fire = stage.prop();
+  const ring = stage.food('hob').serve('glow', (g) => {
+    g.clear();
+    oval(g, 0xd8401a, 0, 0, 8.4, 4.2, 0.85);
+  });
   const light = stage.glow(0xffa860);
   return (on, ms) => {
-    fire.show(on > 0.02).put(stove.ring, stove.depth + 1);
-    light.show(on > 0.02).put({ ...stove.ring, z: stove.ring.z + 4 }, stove.depth + 0.9).look(0, FIRELIGHT.size + Math.sin(ms / 60) * 0.06, FIRELIGHT.alpha * on);
-    if (on <= 0.02) return;
-    const g = fire.node;
-    g.clear();
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const x = Math.cos(a) * 6.4;
-      const y = Math.sin(a) * 2.6;
-      const h = (2.4 + Math.sin(ms / 45 + i * 2.1) * 0.9) * on;
-      stroke(g, 0x5fb8ff, 1.5, [[x, y], [x * 1.08, y - h]], 0.9);
-      stroke(g, 0xffc060, 0.8, [[x * 1.06, y - h * 0.6], [x * 1.1, y - h * 1.5]], 0.9);
-    }
+    ring.show(on > 0.02).put(stove.ring, stove.depth + 1).look(0, 1, on * (0.94 + Math.sin(ms / 420) * 0.06));
+    light.show(on > 0.02).put({ ...stove.ring, z: stove.ring.z + 4 }, stove.depth + 0.9).look(0, FIRELIGHT.size + Math.sin(ms / 420) * 0.04, FIRELIGHT.alpha * on);
   };
 }
 
@@ -159,23 +154,53 @@ function drawStream(g: Ink, from: { x: number; y: number }, to: { x: number; y: 
   const b = Math.min(1, t / 0.16);
   const at = (k: number): readonly [number, number] => [(from.x + (to.x - from.x) * k ** 0.6) / S, (from.y + (to.y - from.y) * k) / S];
   const pts = [0, 0.25, 0.5, 0.75, 1].map((k) => at(a + (b - a) * k));
-  stroke(g, color, 1.9, pts, 0.95);
-  stroke(g, mix(color, 0xffffff, 0.5), 0.7, pts, 0.8);
-  if (b >= 1) oval(g, mix(color, 0xffffff, 0.3), to.x / S, to.y / S, 3.4, 1.2, 0.8);
+  stroke(g, shade(color, 0.25), 1.3, pts, 0.8);
+  stroke(g, color, 0.8, pts, 0.9);
+  stroke(g, mix(color, 0xffffff, 0.65), 0.25, pts, 0.75);
+  if (b >= 1) oval(g, mix(color, 0xffffff, 0.35), to.x / S, to.y / S, 1.9, 0.75, 0.55);
 }
 
+// Where a point of something held lies now that it has been turned, both from the point it is held by.
+const turnedPoint = (at: { readonly x: number; readonly y: number }, by: number): { x: number; y: number } => ({ x: at.x * Math.cos(by) - at.y * Math.sin(by), y: at.x * Math.sin(by) + at.y * Math.cos(by) });
+
+// A place this many art units to the right on the screen, over the same height.
+const beside = (at: Spot3, across: number): Spot3 => ({ ...at, x: at.x + across * ACROSS, y: at.y - across * ACROSS });
+
 // Puts something down out of the guardian's hand, `k` of the way there: over their robe first, then where it is put.
-function setDown(stage: Stage, prop: Prop, to: Spot3, k: number, depth: number): void {
-  prop.put(thrown(stage.hand(), to, smooth(k), k < 1 ? 7 : 0), k < 0.5 ? stage.depth + 1 : depth).look(0).show(k > 0);
+function setDown(stage: Stage, prop: Served, to: Spot3, k: number, depth: number): void {
+  prop.put(thrown(stage.hand(), to, smooth(k), k < 1 ? 7 : 0), k < 0.5 ? stage.depth + 1 : depth).look(0).rest(part(k, 0.8, 1)).show(k > 0);
 }
+
+const BOWL = 0x5fb3a8;
+
+// What each dish looks like in the hands of whoever made it, from the first bite or sip to the last.
+const CUP_OF_TEA: Food = { sheet: 'tea', picture: (e) => levelPicture(1 - e / 3), draw: (g, e) => { drawCup(g, TEA, 1 - e / 3, TEACUP); }, both: false, drink: true, crumbs: TEA, steams: true, hold: { x: -2, y: 4 } };
+const SLICE_OF_TOAST: Food = { sheet: 'toast', picture: (e) => `held-${String(Math.floor(e + 0.4))}`, draw: (g, e) => { drawSlice(g, 1, 1, Math.floor(e + 0.4), 1); }, both: false, drink: false, crumbs: 0xc98a3e, steams: false, hold: { x: 0, y: -1 } };
+const BOWL_OF_SOUP: Food = { sheet: 'soup', picture: (e) => levelPicture(1 - e / 3), draw: (g, e) => { drawBowl(g, BROTH, 1 - e / 3, BOWL, true); }, both: true, drink: true, crumbs: BROTH, steams: true, hold: { x: 0, y: 5 } };
+
+// How flat a slice lying down is drawn, and how high the middle of a drawn one is, standing up.
+const FLAT = 0.34;
+const MIDDLE = 6.6;
+
+// A drawn slice about its own middle, `up` from 0 lying flat to 1 standing.
+function drawSlice(g: Ink, done: number, jam: number, bites: number, up: number): void {
+  const high = lerp(FLAT, 1, up);
+  drawToast(g, done, jam, bites);
+  g.setScale(1, high).setPosition(0, MIDDLE * high * S);
+}
+
+// The tip of the kettle's spout from its foot, how far beside the cup it is held to pour, and how high.
+const SPOUT = { x: -10.9, y: -8.7 } as const;
+const KETTLE_ASIDE = 15;
+const KETTLE_UP = 16;
 
 /** A pot of tea: the kettle boils, the pot is swirled, a cup is poured and drunk. */
 export function teaAct(stage: Stage, c: Clock, place: Place, stove: Stove, made: () => void): Act {
   const fire = burner(stage, stove);
   const kettle = stage.lifted(stove.lifted('kettle'), stove.ring, stove.depth + 3, (g) => { drawKettle(g, VESSEL_COLORS.kettle); }, DRAWN.kettle);
   const stream = stage.prop(undefined, true);
-  const cup = stage.prop((g) => { drawCup(g, TEA, 0, TEACUP); });
-  const eat = meal(stage, c, { draw: (g, e) => { drawCup(g, TEA, 1 - e / 3, TEACUP); }, both: false, drink: true, crumbs: TEA, steams: true, hold: { x: -2, y: 4 } }, 'sip', 0.16);
+  const cup = stage.food('tea', 'shade');
+  const eat = meal(stage, c, CUP_OF_TEA, 'sip', 0.16);
   let filled = -1;
   let puff = 0;
   return {
@@ -190,18 +215,19 @@ export function teaAct(stage: Stage, c: Clock, place: Place, stove: Stove, made:
       const lift = smooth(part(swirl, 0.02, 0.22)) * (1 - smooth(part(pour, 0.86, 1)));
       const a = swirl * Math.PI * 4;
       const tip = hump(part(pour, 0.04, 0.9));
-      const at = thrown(stove.ring, { ...stove.side, z: stove.side.z + 15 }, smooth(part(pour, 0, 0.22)) * (1 - smooth(part(pour, 0.84, 1))), 0);
+      const at = thrown(stove.ring, beside({ ...stove.side, z: stove.side.z + KETTLE_UP }, KETTLE_ASIDE), smooth(part(pour, 0, 0.22)) * (1 - smooth(part(pour, 0.84, 1))), 0);
       kettle.put({ ...at, z: at.z + lift * 5 }, stove.depth + 3).look(Math.sin(c.ms / 26) * 0.035 * shake + Math.sin(a) * 0.12 * lift * (pour > 0 ? 0 : 1) - 0.62 * Math.min(1, tip * 1.4));
       const level = Math.round(part(pour, 0.22, 0.8) * 10) / 10;
       if (level !== filled && sip <= 0) {
         filled = level;
-        drawCup(cup.node, TEA, level, TEACUP);
+        cup.serve(levelPicture(level), (g) => { drawCup(g, TEA, level, TEACUP); });
       }
       const k = kettle.node;
       const bowl = stove.side;
       setDown(stage, cup, bowl, part(swirl, 0.5, 0.75), stove.depth + 2);
       const c0 = cup.node;
-      drawStream(stream.node, { x: k.x - 12 * S, y: k.y - 3 * S }, { x: c0.x, y: c0.y - 7 * S }, TEA, part(pour, 0.2, 0.84));
+      const spout = turnedPoint(SPOUT, k.rotation);
+      drawStream(stream.node, { x: k.x + spout.x * S, y: k.y + spout.y * S }, { x: c0.x, y: c0.y - (2.5 + 4 * level) * S }, TEA, part(pour, 0.2, 0.84));
       stream.node.setDepth(1).setVisible(true);
       if (c.ms > puff && boil > 0.4 && pour < 0.9) {
         puff = c.ms + (boil > 0.75 && swirl <= 0 ? 60 : 130);
@@ -210,12 +236,12 @@ export function teaAct(stage: Stage, c: Clock, place: Place, stove: Stove, made:
       if (sip <= 0) return;
       if (sip < 0.16) {
         const hand = stage.figure.hand('near');
-        cup.put(thrown(stove.side, stage.place({ x: hand.x - 2 * S, y: hand.y + 4 * S }), smooth(sip / 0.16), 10), stage.depth + 1).look(0);
+        cup.put(thrown(stove.side, stage.place({ x: hand.x - 2 * S, y: hand.y + 4 * S }), smooth(sip / 0.16), 10), stage.depth + 1).look(0).rest(1 - sip * 40);
       } else eat.tick(cup);
     },
     cues: [
       { at: c.at('boil', 0.08), run: () => { stage.sfx('clink'); } },
-      { at: c.at('boil', 0.2), run: () => { stage.sfx('strike'); } },
+      { at: c.at('boil', 0.2), run: () => { stage.sfx('beep'); } },
       { at: c.at('boil', 0.5), run: () => { stage.sfx('bubble'); } },
       { at: c.at('boil', 0.74), run: () => { stage.sfx('whistle'); } },
       { at: c.at('swirl', 0.55), run: () => { stage.sfx('clink'); } },
@@ -226,15 +252,20 @@ export function teaAct(stage: Stage, c: Clock, place: Place, stove: Stove, made:
   };
 }
 
+// How often a slice turns over in the air, how high it lies in the pan, how many steps the jam is spread in, and how long the knife's blade is.
+const TURNS = 1.5;
+const IN_PAN = 3;
+const JAM_STEPS = 5;
+const BLADE = 9;
+
 /** Toast and jam: the bread fries, flips high in the air, and is spread with jam. */
 export function toastAct(stage: Stage, c: Clock, place: Place, stove: Stove, made: () => void): Act {
   const fire = burner(stage, stove);
   const pan = stage.lifted(stove.lifted('pan'), stove.ring, stove.depth + 2, (g) => { drawPan(g); }, DRAWN.pan);
-  const bread = stage.prop();
-  const jam = stage.prop((g) => { drawJam(g); });
-  const knife = stage.prop((g) => { drawKnife(g); });
-  const eat = meal(stage, c, { draw: (g, e) => { drawToast(g, 1, 1, Math.floor(e + 0.4)); }, both: false, drink: false, crumbs: 0xc98a3e, steams: false, hold: { x: 0, y: 7 } }, 'bite', 0.16);
-  let drawn = '';
+  const bread = stage.food('toast', 'shade');
+  const jam = stage.food('toast', 'jar-shade').serve('jar', drawJam);
+  const knife = stage.food('toast');
+  const eat = meal(stage, c, SLICE_OF_TOAST, 'bite', 0.16);
   let spit = 0;
   return {
     pose: () => poseOf(c, place),
@@ -253,30 +284,31 @@ export function toastAct(stage: Stage, c: Clock, place: Place, stove: Stove, mad
         return;
       }
       const done = Math.round((0.5 * fry + 0.5 * flip) * 8) / 8;
-      const jammy = Math.round(part(spread, 0.3, 0.95) * 10) / 10;
-      const key = `${String(done)}|${String(jammy)}`;
-      if (key !== drawn) {
-        drawn = key;
-        drawToast(bread.node, done, jammy, 0);
-      }
+      const jammy = Math.round(part(spread, 0.3, 0.84) * JAM_STEPS) / JAM_STEPS;
       const air = part(flip, 0.24, 0.84);
-      const flat = 0.34;
-      const inPan = { ...stove.ring, z: stove.ring.z + 2.6 + toss };
+      const flying = air > 0 && air < 1;
+      const inPan = { ...stove.ring, z: stove.ring.z + IN_PAN + toss };
       const laid = part(fry, 0.05, 0.18);
       const up = spread > 0 ? smooth(part(spread, 0.02, 0.24)) : 0;
       const at = thrown(inPan, { ...stove.side, z: stove.side.z + 1 }, up, 9);
-      const spin = air > 0 && air < 1 ? Math.cos(air * Math.PI * 3) : 1;
+      // One and a half turns in the air bring the side that fried up; the crumb is still pale on the other.
+      const picture = spread > 0 ? (bite > 0.08 ? 'held-0' : `spread-${String(Math.round(jammy * JAM_STEPS))}`) : turnPicture(TURNS * air);
+      bread.serve(picture, (g) => { drawSlice(g, done, jammy, 0, bite > 0.08 ? 1 : flying ? Math.abs(Math.cos(TURNS * air * Math.PI * 2)) * 0.5 : 0); });
       if (laid < 1) bread.put(thrown(stage.hand(), inPan, smooth(laid), 9), laid < 0.5 ? stage.depth + 1 : stove.depth + 4);
       else bread.put({ ...at, z: at.z + hump(air) * 34 }, stove.depth + 4);
-      bread.node.setRotation(air > 0 && air < 1 ? Math.sin(air * Math.PI * 2) * 0.35 : 0).setScale(1, Math.max(flat * (air > 0 && air < 1 ? 1.6 : 1) * Math.abs(spin), 0.1) + up * 0.66).setAlpha(1).setVisible(laid > 0);
+      bread.look(0).rest(part(up, 0.8, 1) * (1 - part(bite, 0, 0.03))).show(laid > 0);
       // The jar and the knife come out of the guardian's hand, and go back into it.
-      const away = 1 - smooth(part(bite, 0, 0.16));
+      const away = 1 - smooth(part(spread, 0.86, 1));
       setDown(stage, jam, { x: stove.side.x + 0.24, y: stove.side.y - 0.1, z: stove.side.z }, part(spread, 0, 0.16) * away, stove.depth + 2);
       const b = bread.node;
       const a = spread * Math.PI * 6;
       const held = stage.figure.hand('near');
       const reach = smooth(part(spread, 0.18, 0.3)) * away;
-      knife.pin(lerp(held.x, b.x + (7 + Math.cos(a) * 4) * S, reach), lerp(held.y, b.y - (7 + Math.sin(a) * 2.6) * S, reach), reach < 0.5 ? stage.depth + 1 : stove.depth + 5).look(-0.5 + Math.sin(a) * 0.16).show(reach > 0);
+      const lean = -0.5 + Math.sin(a) * 0.16;
+      // Its point, a blade's length from the handle, goes to and fro over the bread.
+      const tip = { x: b.x + (Math.cos(a) * 3 + Math.cos(lean) * BLADE) * S, y: b.y + (Math.sin(a) * 1.2 + Math.sin(lean) * BLADE - 1) * S };
+      knife.serve(jammy > 0 ? 'knife-jam' : 'knife', drawKnife);
+      knife.pin(lerp(held.x, tip.x, reach), lerp(held.y, tip.y, reach), reach < 0.5 ? stage.depth + 1 : stove.depth + 5).look(lean).show(reach > 0);
       if (c.ms > spit && fry > 0.25 && flip < 0.95 && air <= 0) {
         spit = c.ms + 150;
         stage.spit({ ...stove.ring, z: stove.ring.z + 4 }, 0xffe0a0, 2);
@@ -284,11 +316,11 @@ export function toastAct(stage: Stage, c: Clock, place: Place, stove: Stove, mad
       }
       if (bite > 0) {
         const hand = stage.figure.hand('near');
-        bread.put(thrown({ ...stove.side, z: stove.side.z + 1 }, stage.place({ x: hand.x, y: hand.y + 7 * S }), smooth(bite / 0.16), 10), stage.depth + 1).look(0);
+        bread.put(thrown({ ...stove.side, z: stove.side.z + 1 }, stage.place({ x: hand.x, y: hand.y + SLICE_OF_TOAST.hold.y * S }), smooth(bite / 0.16), 10), stage.depth + 1);
       }
     },
     cues: [
-      { at: c.at('fry', 0.04), run: () => { stage.sfx('strike'); } },
+      { at: c.at('fry', 0.04), run: () => { stage.sfx('beep'); } },
       { at: c.at('fry', 0.18), run: () => { stage.sfx('sizzle'); } },
       { at: c.at('fry', 0.7), run: () => { stage.sfx('sizzle'); } },
       { at: c.at('flip', 0.22), run: () => { stage.sfx('whiff'); } },
@@ -304,23 +336,32 @@ export function toastAct(stage: Stage, c: Clock, place: Place, stove: Stove, mad
 }
 
 const GREENS = [0x6ab04a, 0xff9a5a, 0xf2e6c0, 0x8ac85a, 0xe0574b] as const;
+const BUBBLES = 6;
+// How far the ladle's cup hangs under the hand, where its lip is, and how far beside the bowl it is held to pour.
+const LADLE = 12;
+const LIP = { x: 3.6, y: 10.2 } as const;
+const LADLE_ASIDE = 7;
 
 /** Noodle soup: vegetables into the pot, a long stir, and a ladle into a bowl. */
 export function soupAct(stage: Stage, c: Clock, place: Place, stove: Stove, made: () => void): Act {
   const fire = burner(stage, stove);
   const pot = stage.lifted(stove.lifted('pot'), stove.ring, stove.depth + 2, (g) => { drawPot(g, VESSEL_COLORS.pot, BROTH); }, DRAWN.pot);
-  const ladle = stage.prop((g) => { drawLadle(g, false); });
-  const bowl = stage.prop();
-  const roots = GREENS.map((col) => stage.prop((g) => {
+  const ladle = stage.food('soup');
+  const bowl = stage.food('soup', 'shade');
+  const stream = stage.prop(undefined, true);
+  const roots = GREENS.map((col, i) => stage.food('soup').serve(`root-${String(i)}`, (g) => {
+    g.clear();
     oval(g, shade(col, 0.2), 0.3, 0.3, 4, 3.4);
     oval(g, col, 0, 0, 3.8, 3.2);
   }));
-  const bubbles = stage.prop();
+  const bubbles = Array.from({ length: BUBBLES }, () => stage.food('soup').serve('bubble', (g) => {
+    g.clear();
+    oval(g, mix(BROTH, 0xfff4dc, 0.5), 0, 0, 4, 2.4, 0.9);
+  }));
   const lidShade = stage.prop((g) => { oval(g, LID_SHADE, 0, 0.8, 16, 7.6, 0.5); });
   const lid = stage.lifted(stove.lifted('lid'), stove.ring, stove.depth + 4, (g) => { drawLid(g, VESSEL_COLORS.pot, RIM / DRAWN.pot); }, DRAWN.pot);
-  const eat = meal(stage, c, { draw: (g, e) => { drawBowl(g, BROTH, 1 - e / 3, 0x5fb3a8, true); }, both: true, drink: true, crumbs: BROTH, steams: true, hold: { x: 0, y: 5 } }, 'slurp', 0.16);
+  const eat = meal(stage, c, BOWL_OF_SOUP, 'slurp', 0.16);
   let level = -1;
-  let scoop: boolean | null = null;
   let puff = 0;
   const drops = [0.16, 0.32, 0.48, 0.62, 0.76] as const;
   return {
@@ -341,32 +382,33 @@ export function soupAct(stage: Stage, c: Clock, place: Place, stove: Stove, made
         root.show(k > 0 && k < 1);
         if (k > 0 && k < 1) root.put(thrown(stage.hand(), rim, k, 14), stove.depth + 5).look(k * 6 + i);
       });
-      const g = bubbles.node;
-      bubbles.put(rim, stove.depth + 3).show(off > 0.4);
-      g.clear();
-      for (let i = 0; i < 6; i++) {
+      bubbles.forEach((bubble, i) => {
         const t = (c.ms / 620 + i * 0.37) % 1;
-        const x = Math.cos(i * 2.3) * 4;
-        oval(g, mix(BROTH, 0xfff4dc, 0.5), x, 1 + Math.sin(i * 1.7), 2 * hump(t), 1.2 * hump(t), 0.9);
-      }
+        const across = Math.cos(i * 2.3) * 4;
+        bubble.put(beside({ ...rim, z: rim.z - 1 - Math.sin(i * 1.7) * 1.4 }, across), stove.depth + 3).look(0, 0.2 + 0.8 * hump(t), 1 - t ** 6).show(off > 0.4);
+      });
       const a = stir * Math.PI * 6;
       const over = part(ladling, 0.42, 0.72);
-      const side = { ...stove.side, z: stove.side.z + 20 };
-      const dip = track(ladling, [[0, 0], [0.2, -4], [0.42, 7]]);
-      const working = ladling > 0 ? thrown({ ...rim, z: rim.z + 12 + dip }, side, smooth(over), 6) : { ...rim, x: rim.x + Math.cos(a) * 0.05, y: rim.y + Math.sin(a) * 0.04, z: rim.z + 11 };
+      const side = beside({ ...stove.side, z: stove.side.z + 21 }, LADLE_ASIDE);
+      const dip = track(ladling, [[0, -4], [0.2, -4.6], [0.42, 7]]);
+      const working = ladling > 0 ? thrown({ ...rim, z: rim.z + LADLE + dip }, side, smooth(over), 6) : { ...rim, x: rim.x + Math.cos(a) * 0.05, y: rim.y + Math.sin(a) * 0.04, z: rim.z + LADLE - 4 };
       // The ladle, too, is the guardian's: out of the hand to stir with, and back when the bowl is full.
       const inHand = 1 - smooth(part(stir, 0, 0.1)) + smooth(part(ladling, 0.88, 1));
       const tool = thrown(working, stage.hand(), inHand, 0);
       const full = ladling > 0.24 && ladling < 0.8;
-      if (full !== scoop) {
-        scoop = full;
-        drawLadle(ladle.node, full);
-      }
-      ladle.put(tool, inHand > 0.5 ? stage.depth + 1 : stove.depth + 5).look(Math.sin(a) * 0.2 * (ladling > 0 ? 0 : 1) + 0.7 * hump(part(ladling, 0.7, 0.96))).show(stir > 0 && ladling < 1);
+      // Its cup is under the broth for as long as it stirs.
+      const under = inHand < 0.1 && ladling < 0.24;
+      const lean = 0.7 * hump(part(ladling, 0.7, 0.96));
+      ladle.serve(full ? 'ladle-full' : under ? 'ladle-in' : 'ladle', (g) => { drawLadle(g, full); });
+      ladle.put(tool, inHand > 0.5 ? stage.depth + 1 : stove.depth + 5).look(Math.sin(a) * 0.2 * (ladling > 0 ? 0 : 1) + lean).show(stir > 0 && ladling < 1);
+      const lip = turnedPoint(LIP, lean);
+      const from = { x: ladle.node.x + lip.x * S, y: ladle.node.y + lip.y * S };
+      drawStream(stream.node, from, { x: from.x + S, y: bowl.node.y - 4 * S }, BROTH, part(ladling, 0.74, 0.9));
+      stream.node.setVisible(true);
       const now = Math.round(part(ladling, 0.74, 0.92) * 8) / 8;
       if (now !== level && slurp <= 0) {
         level = now;
-        drawBowl(bowl.node, BROTH, now, 0x5fb3a8, now > 0.4);
+        bowl.serve(levelPicture(now), (g) => { drawBowl(g, BROTH, now, BOWL, now > 0.4); });
       }
       setDown(stage, bowl, stove.side, part(stir, 0.7, 0.95), stove.depth + 3);
       if (c.ms > puff && simmer > 0.2 && slurp < 0.3) {
@@ -376,11 +418,11 @@ export function soupAct(stage: Stage, c: Clock, place: Place, stove: Stove, made
       if (slurp <= 0) return;
       if (slurp < 0.16) {
         const near = stage.figure.hand('near');
-        bowl.put(thrown(stove.side, stage.place({ x: near.x, y: near.y + 5 * S }), smooth(slurp / 0.16), 10), stage.depth + 1).look(0);
+        bowl.put(thrown(stove.side, stage.place({ x: near.x, y: near.y + 5 * S }), smooth(slurp / 0.16), 10), stage.depth + 1).look(0).rest(1 - slurp * 40);
       } else eat.tick(bowl);
     },
     cues: [
-      { at: c.at('simmer', 0.03), run: () => { stage.sfx('strike'); } },
+      { at: c.at('simmer', 0.03), run: () => { stage.sfx('beep'); } },
       ...drops.map((at): Cue => ({ at: c.at('simmer', at), run: () => {
         stage.sfx('pop');
         stage.spit({ ...stove.ring, z: stove.ring.z + 12 }, BROTH, 5);

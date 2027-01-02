@@ -530,6 +530,9 @@ export const fr: Messages = {
   'wardrobe.dye': 'Couleur des cheveux',
   'wardrobe.beard': 'Barbe',
   'wardrobe.board': 'Planche de surf',
+  'wardrobe.skin': 'Skin tone (seen in Street view)',
+  'wardrobe.skinOwn': 'From your name',
+  'wardrobe.skinTone': 'Skin tone {number} of {total}',
 
   'progress.titleReward': 'titre « {name} »',
   'progress.unavailable': 'Indisponible',

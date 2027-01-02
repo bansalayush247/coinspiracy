@@ -14,6 +14,8 @@ export interface Wear {
   readonly dye?: string;
   readonly beard?: string;
   readonly board?: string;
+  /** The skin tone they picked, from 1; left out, their name settles it. */
+  readonly skin?: number;
 }
 export const NO_WEAR: Wear = { hat: '', shades: '', outfit: '' };
 

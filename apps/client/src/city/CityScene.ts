@@ -547,6 +547,7 @@ export class CityScene extends Phaser.Scene {
       color: mine.color,
       robe: robeColors(me.seat, me.wear),
       self: me.label.text,
+      tone: me.wear.skin,
     };
   }
 

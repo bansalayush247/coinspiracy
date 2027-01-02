@@ -6,9 +6,11 @@ import { audio, type Sfx } from '../audio/engine.js';
 import { drawHeart } from '../game/emoteActions.js';
 import { GUARDIAN_HEIGHT } from '../game/guardianArt.js';
 import { ART_SCALE, isoDepth, worldToScreen } from '../game/iso.js';
+import { shade } from '../game/palette.js';
 import type { PhysicsFx } from '../game/physics.js';
 import { clamp01, hump, lerp } from './clock.js';
 import type { Figure } from './figure.js';
+import { FOOD_SCALE, foodFrame, foodKey, withFood, type FoodSheet } from './foodPictures.js';
 import { drawCross, drawNote } from './goods.js';
 import type { Ink } from './ink.js';
 
@@ -84,6 +86,60 @@ export class Prop<T extends Node = Node> {
 /** A prop that is drawn rather than a picture. */
 export type Drawn = Prop<Phaser.GameObjects.Graphics>;
 
+/** Food, a dish or a tool for making it: one picture of its sheet at a time, and a drawing until those have arrived. */
+export class Served extends Prop<Phaser.GameObjects.Container> {
+  readonly #drawing: Phaser.GameObjects.Graphics;
+  #pictures: { readonly shade: Phaser.GameObjects.Image; readonly thing: Phaser.GameObjects.Image } | null = null;
+  #now: { readonly picture: string; readonly draw: (g: Ink) => void } | null = null;
+  #resting = 0;
+
+  /** `shade` is the picture of the shadow it throws when it stands somewhere, if it ever does. */
+  constructor(scene: Phaser.Scene, private readonly sheet: FoodSheet, private readonly shade: string | null) {
+    const drawing = new Phaser.GameObjects.Graphics(scene);
+    super(new Phaser.GameObjects.Container(scene, 0, 0, [drawing]));
+    this.#drawing = drawing;
+    withFood(scene, sheet, () => this.node.active, () => {
+      const image = (): Phaser.GameObjects.Image => new Phaser.GameObjects.Image(scene, 0, 0, foodKey(sheet)).setOrigin(0).setScale(1 / FOOD_SCALE).setVisible(false);
+      this.#pictures = { shade: image(), thing: image() };
+      this.node.add([this.#pictures.shade, this.#pictures.thing]);
+      this.#refresh();
+    });
+  }
+
+  /** Shows it as in one of its pictures; `draw` draws the same thing for as long as there is none. */
+  serve(picture: string, draw: (g: Ink) => void): this {
+    if (this.#now?.picture === picture && this.#pictures !== null) return this;
+    this.#now = { picture, draw };
+    this.#refresh();
+    return this;
+  }
+
+  /** How firmly it stands on something, from 0 in the air to 1: how dark its shadow there is. */
+  rest(on: number): this {
+    this.#resting = clamp01(on);
+    this.#pictures?.shade.setAlpha(this.#resting).setVisible(this.shade !== null && this.#resting > 0);
+    return this;
+  }
+
+  #refresh(): void {
+    if (this.#now === null) return;
+    const { picture, draw } = this.#now;
+    const shown = this.#pictures !== null && this.#place(this.#pictures.thing, picture);
+    this.#drawing.setVisible(!shown);
+    if (!shown) draw(this.#drawing);
+    if (this.#pictures !== null && this.shade !== null) this.#place(this.#pictures.shade, this.shade);
+    this.rest(this.#resting);
+  }
+
+  #place(image: Phaser.GameObjects.Image, name: string): boolean {
+    const frame = foodFrame(this.sheet, name);
+    image.setVisible(frame !== null);
+    if (frame === null) return false;
+    image.setFrame(name).setOrigin(0).setPosition(frame.dx / FOOD_SCALE, frame.dy / FOOD_SCALE);
+    return true;
+  }
+}
+
 const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 
 /** One deed's stage, around the guardian who acts it out. */
@@ -109,6 +165,13 @@ export class Stage {
     const g = new Phaser.GameObjects.Graphics(this.scene);
     draw?.(g);
     return this.#keep(new Prop(g), above);
+  }
+
+  /** Food, a dish or a tool out of a sheet of pictures, hidden until it is put somewhere; `shade` is its shadow's picture. */
+  food(sheet: FoodSheet, shade: string | null = null): Served {
+    const served = new Served(this.scene, sheet, shade);
+    this.#keep(served, false);
+    return served;
   }
 
   /** A play-sat note with its value written on it. */
@@ -208,7 +271,7 @@ export class Stage {
   spit(at: Spot3, color: number, n: number): void {
     if (this.reduced || this.silent) return;
     for (let i = 0; i < n; i++) {
-      this.on.fx.spawn({ x: at.x + rand(-0.05, 0.05), y: at.y + rand(-0.05, 0.05), z: at.z * S, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), vz: rand(90, 170), life: rand(0.24, 0.38), texture: 'fx-dot', color, size: rand(0.08, 0.15) * S, gravity: 0.6, drag: 0.4, wind: 0, bounce: 0 });
+      this.on.fx.spawn({ x: at.x + rand(-0.05, 0.05), y: at.y + rand(-0.05, 0.05), z: at.z * S, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), vz: rand(90, 170), life: rand(0.24, 0.38), texture: 'fx-dot', color, size: rand(0.03, 0.07) * S, gravity: 0.6, drag: 0.4, wind: 0, bounce: 0 });
     }
   }
 
@@ -218,6 +281,14 @@ export class Stage {
     const leaf = texture === 'fx-leaf';
     for (let i = 0; i < n; i++) {
       this.on.fx.spawn({ x: at.x + rand(-0.08, 0.08), y: at.y + rand(-0.08, 0.08), z: at.z * S, vx: rand(-spread, spread), vy: rand(-spread, spread), vz: rand(10, 90), life: rand(0.9, 1.5), texture, color, size: rand(0.22, 0.42) * S, gravity: leaf ? 0.14 : 0.7, drag: leaf ? 1.4 : 0.6, wind: 0, bounce: 0.15, spin: rand(-5, 5) });
+    }
+  }
+
+  /** Crumbs that drop off something being eaten. */
+  crumbs(at: Spot3, color: number, n: number): void {
+    if (this.reduced || this.silent) return;
+    for (let i = 0; i < n; i++) {
+      this.on.fx.spawn({ x: at.x + rand(-0.05, 0.05), y: at.y + rand(-0.05, 0.05), z: at.z * S, vx: rand(-0.25, 0.25), vy: rand(-0.25, 0.25), vz: rand(10, 60), life: rand(0.7, 1.2), texture: 'fx-shard', color: shade(color, rand(0, 0.35)), size: rand(0.06, 0.14) * S, gravity: 0.7, drag: 0.6, wind: 0, bounce: 0.12, spin: rand(-5, 5) });
     }
   }
 

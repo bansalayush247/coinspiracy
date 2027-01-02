@@ -530,6 +530,9 @@ export const en = {
   'wardrobe.dye': 'Hair colour',
   'wardrobe.beard': 'Beard',
   'wardrobe.board': 'Surfboard',
+  'wardrobe.skin': 'Skin tone (seen in Street view)',
+  'wardrobe.skinOwn': 'From your name',
+  'wardrobe.skinTone': 'Skin tone {number} of {total}',
 
   'progress.titleReward': 'title “{name}”',
   'progress.unavailable': 'Not available',

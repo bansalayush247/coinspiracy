@@ -54,6 +54,8 @@ const NOTICE = 4;
 const BESIDE: Vec2 = Object.freeze({ x: -0.8, y: 0.22 });
 // Whatever hides this guardian turns this faint while they walk behind it, and fainter still while they are being served.
 const SEE_THROUGH = Object.freeze({ walking: 0.38, served: 0.16, ms: 160 });
+// How far to either side a guardian's arms go with what they are handed, in world pixels.
+const ARMS = 20 * ART_SCALE;
 // The surf runs up the painted sand, under the ring that marks a shop.
 const SURF_DEPTH = 0.4;
 // A parcel in a guardian's arms: how high they hold it, in art pixels, and how much smaller it is than one on the sand.
@@ -541,10 +543,10 @@ export class BeachScene extends Phaser.Scene {
   // Fades whatever stands between this guardian and the camera, so nobody is lost behind a stall or under a palm.
   #seeThrough(delta: number): void {
     const me = this.#me();
-    const faint = me === null || me.deed === null ? SEE_THROUGH.walking : SEE_THROUGH.served;
+    const [faint, aside] = me === null || me.deed === null ? [SEE_THROUGH.walking, 0] : [SEE_THROUGH.served, ARMS];
     for (const cover of this.#covers) {
       const { g } = cover;
-      const want = me !== null && hidesGuardian(cover, me.root, GUARDIAN_HEIGHT, me.root.depth) ? faint : 1;
+      const want = me !== null && hidesGuardian(cover, me.root, GUARDIAN_HEIGHT, me.root.depth, aside) ? faint : 1;
       if (g.alpha !== want) g.setAlpha(Math.abs(g.alpha - want) < 0.03 ? want : g.alpha + (want - g.alpha) * Math.min(1, delta / SEE_THROUGH.ms));
     }
   }

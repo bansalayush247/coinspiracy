@@ -242,6 +242,11 @@ export const ItemIdSchema = z.enum(ITEM_IDS);
 export const CosmeticIdSchema = z.enum(COSMETIC_IDS);
 export const FoodIdSchema = z.enum(FOOD_IDS);
 
+/** How many skin tones there are to pick from, from the palest to the deepest. */
+export const SKIN_TONES = 8;
+/** A picked skin tone, counted from 1. */
+export const SkinToneSchema = z.int().min(1).max(SKIN_TONES);
+
 // What a guardian wears: one item per required slot, an item or null for the rest.
 export const LookSchema = z.strictObject({
   outfit: z.enum(idsIn('outfit')),
@@ -251,6 +256,8 @@ export const LookSchema = z.strictObject({
   hat: z.enum(idsIn('hat')).nullable(),
   shades: z.enum(idsIn('shades')).nullable(),
   board: z.enum(idsIn('board')).nullable(),
+  // Not an item: everyone may pick any. Left out, a guardian's name settles it.
+  skin: SkinToneSchema.optional(),
 });
 export type Look = Readonly<z.infer<typeof LookSchema>>;
 

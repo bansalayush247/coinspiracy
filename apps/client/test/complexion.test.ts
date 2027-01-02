@@ -69,6 +69,23 @@ describe('somebody in the street', () => {
     }
   });
 
+  it('has the skin they picked, on their face and hands alike, and is still themselves', () => {
+    for (const name of NAMES.slice(0, 12)) {
+      const born = colorsOf(lookOf(), name);
+      TONES.forEach(({ skin, eyes }, i) => {
+        const picked = colorsOf(lookOf({ skin: i + 1 }), name);
+        expect(picked).toMatchObject({ model: born.model, skin, hand: skin });
+        expect(eyes).toContain(picked.iris);
+      });
+    }
+  });
+
+  it('keeps the rest of what they wear when they pick a skin', () => {
+    const [before, after] = [dress(lookOf({ outfit: 'outfit:coral' }), 'Rook'), dress(lookOf({ outfit: 'outfit:coral', skin: 7 }), 'Rook')];
+    expect(after.parts.map(({ model }) => model)).toEqual(before.parts.map(({ model }) => model));
+    expect(after).toMatchObject({ own: before.own, tall: before.tall, kit: before.kit });
+  });
+
   it('is not given the hands of somebody else in the same clothes', () => {
     const seen = new Map<string, number>();
     for (const name of NAMES.slice(0, 60)) {

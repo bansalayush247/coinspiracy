@@ -174,6 +174,13 @@ describe('what hides a guardian', () => {
     expect(hidesGuardian(stall, { x: 0, y: 260 }, TALL, 50)).toBe(false);
   });
 
+  it('reaches past their middle as far as their arms do', () => {
+    expect(hidesGuardian(stall, { x: 150, y: 0 }, TALL, 50)).toBe(false);
+    expect(hidesGuardian(stall, { x: 150, y: 0 }, TALL, 50, 40)).toBe(true);
+    expect(hidesGuardian(stall, { x: -150, y: 0 }, TALL, 50, 40)).toBe(true);
+    expect(hidesGuardian(stall, { x: 200, y: 0 }, TALL, 50, 40)).toBe(false);
+  });
+
   it('is not a stall whose roof falls away below their feet', () => {
     expect(hidesGuardian(stall, { x: 0, y: -170 }, TALL, 50)).toBe(true);
     expect(hidesGuardian(stall, { x: 120, y: -170 }, TALL, 50)).toBe(false);

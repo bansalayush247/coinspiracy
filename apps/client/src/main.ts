@@ -273,6 +273,7 @@ class Controller {
       this.#beach?.holdStill(false);
       this.#city?.holdStill(false);
     };
+    this.#wardrobe.name = () => this.#menu.nickname;
     this.#wardrobe.onWear = async (look) => {
       this.#beach?.dressMe(lookWear(look));
       this.#city?.dressMe(lookWear(look));

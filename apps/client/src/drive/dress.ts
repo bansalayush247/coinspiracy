@@ -106,16 +106,19 @@ const PROPS: Partial<Record<PropPiece, { readonly arm: 'left' | 'right' | null; 
 // Every surfboard is shaped its own way as well.
 const BOARDS = ['lime', 'sunset', 'ocean', 'lightning', 'guardian', 'genesis', 'reef'] as const;
 
+// Without the skin in them, so that picking another leaves everything at their belt as it was.
+const clothesKey = ({ robe, wear, costume }: PersonLook): string => `${String(robe.lit)}|${JSON.stringify({ ...wear, skin: undefined })}|${costume === null ? '' : JSON.stringify(costume)}`;
+
 /** What a look is told apart from others by. */
-export const lookKey = ({ robe, wear, costume }: PersonLook): string => `${String(robe.lit)}|${Object.values(wear).join()}|${costume === null ? '' : JSON.stringify(costume)}`;
+export const lookKey = (look: PersonLook): string => `${clothesKey(look)}|${String(look.wear.skin ?? '')}`;
 
 /** Dresses somebody. `self` is who they are, which their face and hands go by; their clothes stand in for it if left out. */
 export function dress(look: PersonLook, self?: string): Outfit {
   const { wear, costume } = look;
-  const key = lookKey(look);
+  const key = clothesKey(look);
   const own = numberOf(key);
   const who = self === undefined ? own : numberOf(self);
-  const { skin } = complexionOf(who);
+  const { skin } = complexionOf(who, wear.skin);
   const cut = CUT_OF[wear.outfit] ?? pick(ROBES, own >>> 1);
   const hooded = !hoodDown(look);
   const robe = { key: `robe ${key} ${String(skin)}`, looks: () => robeLooks(look, own, skin) };
